@@ -155,6 +155,16 @@
               </router-link>
 
               <router-link
+                to="/writing"
+                @click="isDropdownOpen = false"
+                class="dropdown-item fs-7 py-2 d-flex align-items-center gap-2"
+                :class="authStore.themeMode === 'dark' ? 'text-white' : 'text-dark-emphasis'"
+              >
+                <i class="bi bi-pen-fill text-primary fs-6"></i>
+                <span>Phòng Luyện Viết HiDPI</span>
+              </router-link>
+
+              <router-link
                 to="/history"
                 @click="isDropdownOpen = false"
                 class="dropdown-item fs-7 py-2 d-flex align-items-center gap-2"

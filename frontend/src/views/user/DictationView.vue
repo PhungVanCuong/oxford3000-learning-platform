@@ -101,14 +101,19 @@
             style="border-top: 4px solid var(--primary-teal) !important;"
           >
             <div>
-              <!-- Card Top: Category & Level Badge -->
-              <div class="d-flex justify-content-between align-items-center mb-2.5">
+              <!-- Card Top: Category, Status & Level Badge -->
+              <div class="d-flex justify-content-between align-items-center flex-wrap gap-1.5 mb-2.5">
                 <span class="badge bg-teal-subtle text-teal fw-bold fs-8 rounded-pill px-2.5 py-1">
                   {{ lesson.categoryName }}
                 </span>
-                <span class="badge bg-warning text-dark fw-bold fs-8 rounded-pill px-2.5 py-1 shadow-2xs">
-                  Level {{ lesson.level }}
-                </span>
+                <div class="d-flex align-items-center gap-1.5">
+                  <span class="badge rounded-pill px-2.5 py-1 fs-9 fw-bold" :class="getLessonStatusMeta(lesson).badgeClass">
+                    {{ getLessonStatusMeta(lesson).label }}
+                  </span>
+                  <span class="badge bg-warning text-dark fw-bold fs-8 rounded-pill px-2.5 py-1 shadow-2xs">
+                    Level {{ lesson.level }}
+                  </span>
+                </div>
               </div>
 
               <!-- Lesson Title -->
@@ -116,30 +121,74 @@
                 {{ lesson.title }}
               </h5>
 
-              <!-- Sentence Count & Meta -->
-              <div class="d-flex align-items-center gap-3 text-muted fs-8 mb-3">
+              <!-- Sentence Count & Resume Timestamp Meta -->
+              <div class="d-flex align-items-center gap-3 text-muted fs-8 mb-2.5 flex-wrap">
                 <span class="d-flex align-items-center gap-1">
                   <i class="bi bi-chat-left-text text-teal"></i>
                   <span>{{ lesson.totalChallenges }} câu chính tả</span>
                 </span>
-                <span class="d-flex align-items-center gap-1">
-                  <i class="bi bi-mic text-teal"></i>
-                  <span>Audio giọng bản xứ</span>
+                <span v-if="getLessonProgress(lesson).audioTime > 0" class="d-flex align-items-center gap-1 text-teal fw-semibold">
+                  <i class="bi bi-clock-history"></i>
+                  <span>Câu #{{ getLessonProgress(lesson).currentIndex + 1 }} • {{ formatTime(getLessonProgress(lesson).audioTime) }}</span>
                 </span>
+                <span v-else class="d-flex align-items-center gap-1">
+                  <i class="bi bi-mic text-teal"></i>
+                  <span>Audio bản xứ</span>
+                </span>
+              </div>
+
+              <!-- Real Progress Bar & Percentage -->
+              <div class="mb-2">
+                <div class="d-flex justify-content-between align-items-center fs-9 mb-1">
+                  <span class="text-muted fw-semibold">
+                    Tiến độ: {{ getLessonProgress(lesson).completedCount }}/{{ lesson.totalChallenges }} câu
+                  </span>
+                  <span class="fw-black" :class="getLessonProgress(lesson).percent >= 100 ? 'text-success' : 'text-teal'">
+                    {{ getLessonProgress(lesson).percent }}%
+                  </span>
+                </div>
+                <div class="progress rounded-pill" style="height: 7px;">
+                  <div
+                    class="progress-bar rounded-pill transition-all"
+                    :class="getLessonProgress(lesson).percent >= 100 ? 'bg-success' : 'bg-teal'"
+                    role="progressbar"
+                    :style="{ width: `${getLessonProgress(lesson).percent}%` }"
+                  ></div>
+                </div>
               </div>
             </div>
 
-            <!-- Start Action Button -->
-            <div class="mt-auto pt-3 border-top d-flex align-items-center justify-content-between">
-              <span class="fs-8 text-muted">
-                {{ completedChallengesByLesson[lesson.id] || 0 }}/{{ lesson.totalChallenges }} đã xong
-              </span>
+            <!-- Start / Resume Action Button -->
+            <div class="mt-auto pt-3 border-top d-flex align-items-center justify-content-between gap-2">
               <button
-                @click="openLesson(lesson)"
-                class="btn btn-sm btn-teal text-white rounded-pill px-3.5 py-1.5 fw-bold fs-8 d-inline-flex align-items-center gap-1.5 shadow-2xs"
+                v-if="getLessonProgress(lesson).status === 'in_progress'"
+                type="button"
+                @click="openLesson(lesson, { resume: false })"
+                class="btn btn-sm btn-light border rounded-pill px-2.5 py-1.5 fs-8 fw-semibold text-secondary"
+                title="Bắt đầu lại từ câu 1"
               >
-                <i class="bi bi-play-circle-fill"></i>
-                <span>Vào luyện nghe</span>
+                <i class="bi bi-arrow-counterclockwise"></i>
+              </button>
+              <span v-else class="fs-8 text-muted">
+                {{ getLessonProgress(lesson).completedCount }}/{{ lesson.totalChallenges }} đã xong
+              </span>
+
+              <button
+                type="button"
+                @click="openLesson(lesson, { resume: true })"
+                class="btn btn-sm text-white rounded-pill px-3.5 py-1.5 fw-bold fs-8 d-inline-flex align-items-center gap-1.5 shadow-2xs ms-auto touch-action-btn"
+                :class="getLessonProgress(lesson).status === 'in_progress' ? 'btn-warning text-dark' : 'btn-teal'"
+              >
+                <i class="bi" :class="getLessonProgress(lesson).status === 'completed' ? 'bi-arrow-repeat' : 'bi-play-circle-fill'"></i>
+                <span>
+                  {{
+                    getLessonProgress(lesson).status === 'in_progress'
+                      ? `Nghe tiếp (Câu ${getLessonProgress(lesson).currentIndex + 1})`
+                      : getLessonProgress(lesson).status === 'completed'
+                        ? 'Luyện lại'
+                        : 'Vào luyện nghe'
+                  }}
+                </span>
               </button>
             </div>
           </div>
@@ -161,14 +210,21 @@
             <i class="bi bi-arrow-left fs-7"></i>
           </button>
           <div class="min-w-0">
-            <div class="d-flex align-items-center gap-2">
+            <div class="d-flex align-items-center gap-2 flex-wrap">
               <h4 class="fw-black text-dark-emphasis mb-0 fs-5 text-truncate">{{ currentLesson.title }}</h4>
               <span class="badge bg-teal-subtle text-teal fw-bold fs-8 rounded-pill px-2 py-0.5">
                 Level {{ currentLesson.level }}
               </span>
+              <span class="badge rounded-pill px-2.5 py-0.5 fs-9 fw-bold" :class="getLessonStatusMeta(currentLesson).badgeClass">
+                {{ getLessonStatusMeta(currentLesson).label }} • {{ activeLessonProgress.percent }}%
+              </span>
             </div>
-            <div class="text-muted fs-8">
-              {{ currentLesson.categoryName }} • <strong>{{ currentChallengeIndex + 1 }}</strong> / {{ currentLesson.totalChallenges }} câu
+            <div class="text-muted fs-8 d-flex align-items-center gap-2 flex-wrap mt-0.5">
+              <span>{{ currentLesson.categoryName }} • Câu <strong>{{ currentChallengeIndex + 1 }}</strong>/{{ currentLesson.totalChallenges }}</span>
+              <span>•</span>
+              <span class="text-teal fw-semibold">
+                <i class="bi bi-cloud-check me-1"></i>Đã xong {{ activeLessonProgress.completedCount }}/{{ currentLesson.totalChallenges }} câu (Mốc {{ formatTime(currentTime) }})
+              </span>
             </div>
           </div>
         </div>
@@ -191,6 +247,22 @@
           >
             <i class="bi bi-lightbulb-fill text-warning"></i>
           </button>
+        </div>
+      </div>
+
+      <!-- Active Lesson Progress Strip -->
+      <div class="card px-3 py-2 rounded-3 border bg-card-custom shadow-2xs mb-3">
+        <div class="d-flex align-items-center justify-content-between gap-3">
+          <div class="progress flex-grow-1 rounded-pill" style="height: 8px;">
+            <div
+              class="progress-bar rounded-pill transition-all"
+              :class="activeLessonProgress.percent >= 100 ? 'bg-success' : 'bg-teal'"
+              :style="{ width: `${activeLessonProgress.percent}%` }"
+            ></div>
+          </div>
+          <span class="fs-8 fw-black text-teal shrink-0 font-monospace">
+            {{ activeLessonProgress.completedCount }}/{{ currentLesson.totalChallenges }} ({{ activeLessonProgress.percent }}%)
+          </span>
         </div>
       </div>
 
@@ -662,6 +734,8 @@ import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import axios from 'axios'
 import confetti from 'canvas-confetti'
+import { useAuthStore } from '@/stores/authStore'
+import { useHistoryStore } from '@/stores/historyStore'
 import { useToast } from '@/composables/useToast'
 import { useSpeech } from '@/composables/useSpeech'
 import { validateSentence } from '@/utils/dictationDiff'
@@ -670,6 +744,8 @@ import defaultDataset from '@/data/dictation_dataset.json'
 
 const route = useRoute()
 const router = useRouter()
+const authStore = useAuthStore()
+const historyStore = useHistoryStore()
 const toast = useToast()
 const speech = useSpeech()
 
@@ -691,8 +767,14 @@ const isIncorrect = ref(false)
 const isAnswerRevealed = ref(false)
 const validationResult = ref({})
 
-// Completed Progress Storage (stored in localStorage)
+// Completed Progress & Resume Storage (localStorage fallback + Backend DB Sync)
+const PROGRESS_STORAGE_KEY = 'oxford_dictation_progress_v2'
 const completedChallengesByLesson = ref({})
+const lessonProgressMap = ref({})
+const pendingSeekTime = ref(null)
+let lastLocalSaveAt = 0
+let serverSaveDebounceTimer = null
+
 const loadCompletedProgress = () => {
   try {
     const raw = localStorage.getItem('oxford_dictation_completed')
@@ -700,12 +782,162 @@ const loadCompletedProgress = () => {
       completedChallengesByLesson.value = JSON.parse(raw)
     }
   } catch (e) {}
+
+  try {
+    const rawV2 = localStorage.getItem(PROGRESS_STORAGE_KEY)
+    if (rawV2) {
+      lessonProgressMap.value = JSON.parse(rawV2) || {}
+    }
+  } catch (e) {}
 }
 
 const saveCompletedProgress = () => {
   try {
     localStorage.setItem('oxford_dictation_completed', JSON.stringify(completedChallengesByLesson.value))
+    localStorage.setItem(PROGRESS_STORAGE_KEY, JSON.stringify(lessonProgressMap.value))
   } catch (e) {}
+}
+
+const getCompletedChallengeIdsForLesson = (lesson) => {
+  if (!lesson) return []
+  const lid = String(lesson.id)
+  const set = new Set(
+    (lessonProgressMap.value[lid]?.completed_challenge_ids || []).map(x => Number(x) || x)
+  )
+  const challenges = lesson.challenges || []
+  challenges.forEach(ch => {
+    if (completedChallengesByLesson.value[`${lesson.id}_${ch.id}`]) {
+      set.add(ch.id)
+    }
+  })
+  return Array.from(set)
+}
+
+const getLessonProgress = (lesson) => {
+  if (!lesson) {
+    return { completedCount: 0, total: 1, percent: 0, currentIndex: 0, audioTime: 0, status: 'not_started' }
+  }
+  const lid = String(lesson.id)
+  const saved = lessonProgressMap.value[lid] || {}
+  const completedIds = getCompletedChallengeIdsForLesson(lesson)
+  const total = Math.max(1, Number(lesson.totalChallenges || lesson.challenges?.length || 1))
+  const completedCount = Math.min(total, Math.max(completedIds.length, Number(saved.completed_count || 0)))
+  const currentIndex = Math.min(Math.max(0, Number(saved.current_challenge_index || 0)), total - 1)
+  const audioTime = Number(saved.audio_current_time || 0)
+  const rawPct = Math.round((completedCount / total) * 100)
+  const percent = completedCount >= total ? 100 : rawPct
+
+  let status = 'not_started'
+  if (completedCount >= total) {
+    status = 'completed'
+  } else if (completedCount > 0 || currentIndex > 0 || audioTime > 1) {
+    status = 'in_progress'
+  }
+
+  return {
+    completedIds,
+    completedCount,
+    total,
+    percent,
+    currentIndex,
+    audioTime,
+    status
+  }
+}
+
+const getLessonStatusMeta = (lesson) => {
+  const prog = getLessonProgress(lesson)
+  if (prog.status === 'completed') {
+    return { label: 'Hoàn thành', badgeClass: 'bg-success-subtle text-success border border-success-subtle' }
+  }
+  if (prog.status === 'in_progress') {
+    return { label: 'Đang học', badgeClass: 'bg-warning-subtle text-warning-emphasis border border-warning-subtle' }
+  }
+  return { label: 'Chưa học', badgeClass: 'bg-secondary-subtle text-secondary border border-secondary-subtle' }
+}
+
+const activeLessonProgress = computed(() => {
+  if (!currentLesson.value) {
+    return { completedCount: 0, total: 1, percent: 0, status: 'not_started' }
+  }
+  return getLessonProgress(currentLesson.value)
+})
+
+const persistCurrentLessonSnapshot = ({ syncServer = false, immediateServer = false } = {}) => {
+  const lesson = currentLesson.value
+  if (!lesson) return
+
+  const lid = String(lesson.id)
+  const completedIds = getCompletedChallengeIdsForLesson(lesson)
+  const total = Math.max(1, Number(lesson.totalChallenges || lesson.challenges?.length || 1))
+  const completedCount = Math.min(total, completedIds.length)
+  const pct = completedCount >= total ? 100 : Math.round((completedCount / total) * 100)
+  const status = completedCount >= total ? 'completed' : (completedCount > 0 || currentChallengeIndex.value > 0 || currentTime.value > 1 ? 'in_progress' : 'not_started')
+
+  lessonProgressMap.value[lid] = {
+    ...(lessonProgressMap.value[lid] || {}),
+    lesson_id: lesson.id,
+    lesson_slug: lesson.slug || String(lesson.id),
+    lesson_title: lesson.title,
+    category_id: lesson.categoryId || null,
+    current_challenge_index: currentChallengeIndex.value,
+    audio_current_time: Number(currentTime.value.toFixed(2)),
+    audio_duration: Number((audioDuration.value || 0).toFixed(2)),
+    completed_challenge_ids: completedIds,
+    completed_count: completedCount,
+    total_challenges: total,
+    progress_percent: pct,
+    status
+  }
+  saveCompletedProgress()
+
+  // Update History Store locally (and backend via /api/dictation/progress when logged in)
+  if (status !== 'not_started') {
+    historyStore.logActivity({
+      activity_type: 'listening',
+      reference_id: `dictation_${lesson.id}`,
+      upsert_by_ref: true,
+      title: `Nghe chép chính tả: ${lesson.title}`,
+      category: 'Luyện nghe',
+      route_path: `/dictation/${lesson.slug || lesson.id}`,
+      score: completedCount,
+      total_items: total,
+      accuracy_percent: pct,
+      progress_percent: pct,
+      status,
+      difficulty: `Level ${lesson.level || 1}`,
+      meta: {
+        current_challenge_index: currentChallengeIndex.value,
+        audio_current_time: Number(currentTime.value.toFixed(2))
+      }
+    }, { syncBackend: false })
+  }
+
+  if (!syncServer || !localStorage.getItem('oxford_token')) return
+
+  const sendToApi = () => {
+    const snap = lessonProgressMap.value[lid]
+    if (!snap) return
+    axios.post('/api/dictation/progress', {
+      lesson_id: snap.lesson_id,
+      lesson_slug: snap.lesson_slug,
+      lesson_title: snap.lesson_title,
+      category_id: snap.category_id,
+      current_challenge_index: snap.current_challenge_index,
+      audio_current_time: snap.audio_current_time,
+      audio_duration: snap.audio_duration,
+      completed_challenge_ids: snap.completed_challenge_ids,
+      total_challenges: snap.total_challenges
+    }).catch(() => {})
+  }
+
+  if (immediateServer) {
+    if (serverSaveDebounceTimer) clearTimeout(serverSaveDebounceTimer)
+    sendToApi()
+  } else {
+    if (serverSaveDebounceTimer) clearTimeout(serverSaveDebounceTimer)
+    serverSaveDebounceTimer = setTimeout(sendToApi, 3000)
+  }
 }
 
 // Audio Player & Playback State
@@ -793,37 +1025,63 @@ const filteredLessons = computed(() => {
   })
 })
 
-// Lesson Navigation
-const openLesson = (lesson) => {
+// Lesson Navigation (with exact Resume support & route deep-link)
+const openLesson = (lesson, { resume = true, updateUrl = true } = {}) => {
+  if (!lesson) return
   currentLesson.value = lesson
-  currentChallengeIndex.value = 0
   activeSubTab.value = 'dictation'
-  loadChallenge(0)
+
+  const prog = getLessonProgress(lesson)
+  const targetIndex = resume && prog.status === 'in_progress' ? prog.currentIndex : 0
+  currentChallengeIndex.value = targetIndex
+  pendingSeekTime.value = resume && prog.status === 'in_progress' && prog.audioTime > 0.5 ? prog.audioTime : null
+
+  if (updateUrl) {
+    const slugOrId = lesson.slug || lesson.id
+    if (route.params.topicId !== String(slugOrId)) {
+      router.replace(`/dictation/${slugOrId}`).catch(() => {})
+    }
+  }
+
+  loadChallenge(targetIndex, { preserveSeek: Boolean(pendingSeekTime.value) })
 }
 
 const backToBrowser = () => {
+  persistCurrentLessonSnapshot({ syncServer: true, immediateServer: true })
   stopAudio()
   currentLesson.value = null
+  if (route.params.topicId) {
+    router.replace('/dictation').catch(() => {})
+  }
 }
 
 const jumpToChallenge = (index) => {
   if (!currentLesson.value || index < 0 || index >= currentLesson.value.challenges.length) return
   currentChallengeIndex.value = index
+  pendingSeekTime.value = null
+  persistCurrentLessonSnapshot({ syncServer: true })
   loadChallenge(index)
 }
 
-const loadChallenge = (index) => {
+const loadChallenge = (index, { preserveSeek = false } = {}) => {
   userInput.value = ''
   isIncorrect.value = false
   isAnswerRevealed.value = false
   validationResult.value = {}
   replayRemaining.value = autoReplayCount.value
+  if (!preserveSeek) {
+    currentTime.value = 0
+  }
 
   nextTick(() => {
     if (inputRef.value) {
       inputRef.value.focus()
     }
-    replayAudio()
+    if (preserveSeek && pendingSeekTime.value) {
+      currentTime.value = pendingSeekTime.value
+    } else {
+      replayAudio()
+    }
   })
 }
 
@@ -881,6 +1139,9 @@ const stopAudio = () => {
   if (el) {
     el.pause()
   }
+  if (isPlaying.value) {
+    persistCurrentLessonSnapshot({ syncServer: true })
+  }
   isPlaying.value = false
 }
 
@@ -908,6 +1169,12 @@ const onAudioTimeUpdate = (e) => {
   currentTime.value = el.currentTime
   audioDuration.value = el.duration || 0
 
+  const now = Date.now()
+  if (now - lastLocalSaveAt >= 1500) {
+    lastLocalSaveAt = now
+    persistCurrentLessonSnapshot({ syncServer: true, immediateServer: false })
+  }
+
   // If clipping by timeEnd
   const ch = currentChallenge.value
   if (ch && ch.timeEnd && el.currentTime >= ch.timeEnd) {
@@ -919,6 +1186,11 @@ const onAudioTimeUpdate = (e) => {
 const onAudioLoaded = (e) => {
   const el = e.target
   audioDuration.value = el.duration || 0
+  if (pendingSeekTime.value && pendingSeekTime.value > 0 && (!el.duration || pendingSeekTime.value < el.duration)) {
+    el.currentTime = pendingSeekTime.value
+    currentTime.value = pendingSeekTime.value
+    pendingSeekTime.value = null
+  }
 }
 
 const onAudioEnded = () => {
@@ -1003,17 +1275,23 @@ const markCurrentAsCompleted = () => {
   if (!currentLesson.value || !currentChallenge.value) return
   const key = `${currentLesson.value.id}_${currentChallenge.value.id}`
   completedChallengesByLesson.value[key] = true
-  saveCompletedProgress()
+  persistCurrentLessonSnapshot({ syncServer: false })
 
-  // Submit to backend & sync XP
+  // Submit to backend & sync XP + Progress + History
   axios.post('/api/dictation/submit-challenge', {
     lesson_id: currentLesson.value.id,
+    lesson_title: currentLesson.value.title,
+    lesson_slug: currentLesson.value.slug || String(currentLesson.value.id),
+    total_challenges: currentLesson.value.totalChallenges || currentLesson.value.challenges?.length || 1,
+    current_challenge_index: currentChallengeIndex.value,
+    audio_current_time: Number(currentTime.value.toFixed(2)),
     challenge_id: currentChallenge.value.id,
     accuracy: 100
   }).then(res => {
     if (authStore.user && res.data?.data?.total_xp !== undefined) {
       authStore.user.xp_points = res.data.data.total_xp
     }
+    authStore.fetchMe()
   }).catch(() => {})
 }
 
@@ -1145,12 +1423,65 @@ const readFullStory = () => {
   speech.speak(fullText)
 }
 
-onMounted(() => {
+const tryOpenRouteTopic = () => {
+  const topicParam = route.params.topicId
+  if (!topicParam) return
+  const target = String(topicParam).toLowerCase()
+  const found = lessons.value.find(
+    l => String(l.id).toLowerCase() === target || String(l.slug || '').toLowerCase() === target
+  )
+  if (found && (!currentLesson.value || String(currentLesson.value.id) !== String(found.id))) {
+    openLesson(found, { resume: true, updateUrl: false })
+  }
+}
+
+watch(() => route.params.topicId, (newTopic) => {
+  if (newTopic) {
+    tryOpenRouteTopic()
+  } else if (currentLesson.value) {
+    stopAudio()
+    currentLesson.value = null
+  }
+})
+
+const handleBeforeUnload = () => {
+  if (currentLesson.value) {
+    persistCurrentLessonSnapshot({ syncServer: true, immediateServer: true })
+  }
+}
+
+const fetchServerListeningProgress = async () => {
+  if (!localStorage.getItem('oxford_token')) return
+  try {
+    const res = await axios.get('/api/dictation/progress')
+    const remoteLessons = res.data?.data?.lessons || {}
+    Object.keys(remoteLessons).forEach(lid => {
+      const remote = remoteLessons[lid]
+      const local = lessonProgressMap.value[lid] || {}
+      const mergedIds = Array.from(new Set([
+        ...(local.completed_challenge_ids || []),
+        ...(remote.completed_challenge_ids || [])
+      ]))
+      mergedIds.forEach(cid => {
+        completedChallengesByLesson.value[`${lid}_${cid}`] = true
+      })
+      lessonProgressMap.value[lid] = {
+        ...local,
+        ...remote,
+        completed_challenge_ids: mergedIds,
+        completed_count: Math.max(mergedIds.length, Number(remote.completed_count || 0), Number(local.completed_count || 0))
+      }
+    })
+    saveCompletedProgress()
+  } catch (e) {}
+}
+
+onMounted(async () => {
   loadCompletedProgress()
   loadSettings()
   window.addEventListener('keydown', handleGlobalKeydown)
+  window.addEventListener('beforeunload', handleBeforeUnload)
 
-  // Fetch from backend API if available
   axios.get('/api/dictation/categories').then(res => {
     if (res.data?.data?.categories?.length) {
       categories.value = res.data.data.categories
@@ -1160,17 +1491,39 @@ onMounted(() => {
     }
   }).catch(() => {})
 
-  axios.get('/api/dictation/lessons').then(res => {
-    if (res.data?.data?.length) {
-      // Merge with default dataset challenges
-      lessons.value = defaultDataset.lessons
+  try {
+    const [lessonsRes] = await Promise.allSettled([
+      axios.get('/api/dictation/lessons'),
+      fetchServerListeningProgress()
+    ])
+    if (lessonsRes.status === 'fulfilled' && Array.isArray(lessonsRes.value.data?.data) && lessonsRes.value.data.data.length) {
+      const baseById = new Map((defaultDataset.lessons || []).map(item => [String(item.id), item]))
+      lessons.value = lessonsRes.value.data.data.map(apiItem => {
+        const localBase = baseById.get(String(apiItem.id))
+        const challenges = (Array.isArray(apiItem.challenges) && apiItem.challenges.length)
+          ? apiItem.challenges
+          : (localBase?.challenges || [])
+        return {
+          ...(localBase || {}),
+          ...apiItem,
+          challenges,
+          totalChallenges: apiItem.totalChallenges || challenges.length || localBase?.totalChallenges || 1
+        }
+      })
     }
-  }).catch(() => {})
+  } catch (e) {}
+
+  tryOpenRouteTopic()
 })
 
 onUnmounted(() => {
+  if (currentLesson.value) {
+    persistCurrentLessonSnapshot({ syncServer: true, immediateServer: true })
+  }
+  if (serverSaveDebounceTimer) clearTimeout(serverSaveDebounceTimer)
   stopAudio()
   window.removeEventListener('keydown', handleGlobalKeydown)
+  window.removeEventListener('beforeunload', handleBeforeUnload)
 })
 </script>
 

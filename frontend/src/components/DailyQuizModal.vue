@@ -22,13 +22,25 @@
             </h5>
           </div>
 
-          <button
-            type="button"
-            class="btn-close"
-            :class="authStore.themeMode === 'dark' ? 'btn-close-white' : ''"
-            @click="confirmCloseModal"
-            aria-label="Close"
-          ></button>
+          <div class="d-flex align-items-center gap-2">
+            <template v-if="isConfirmingClose">
+              <span class="fs-8 text-danger fw-bold d-none d-sm-inline">Thoát giữa chừng?</span>
+              <button type="button" class="btn btn-sm btn-danger rounded-pill px-3 fw-bold" @click="dismissModal">
+                Thoát
+              </button>
+              <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 fw-semibold" @click="isConfirmingClose = false">
+                Làm tiếp
+              </button>
+            </template>
+            <button
+              v-else
+              type="button"
+              class="btn-close"
+              :class="authStore.themeMode === 'dark' ? 'btn-close-white' : ''"
+              @click="confirmCloseModal"
+              aria-label="Close"
+            ></button>
+          </div>
         </div>
 
         <!-- Modal Body -->
@@ -333,29 +345,36 @@ const submitFinalQuiz = async () => {
 
     // Đồng bộ ngay vào Lịch sử (HistoryStudyView)
     try {
+      const correctCount = quizResult.value.correct_answers ?? quizResult.value.correct_answers_count ?? userAnswers.value.filter(a => a.is_correct).length
+      const totalCount = quizResult.value.total_questions ?? questions.value.length
+      const accPct = quizResult.value.accuracy_percent ?? (totalCount > 0 ? Math.round((correctCount / totalCount) * 100) : 0)
+      const isPassed = accPct >= 80
       historyStore.addAttemptRecord({
+        activity_type: props.quizData?.quiz_type === 'grammar' ? 'grammar' : 'quiz',
         title: props.quizData?.reference_info || 'Bài kiểm tra trắc nghiệm',
-        category: props.quizData?.quiz_type === 'grammar' ? 'Ngữ pháp' : 'Từ vựng',
-        score: quizResult.value.correct_answers_count ?? 0,
-        total: quizResult.value.total_questions ?? questions.value.length,
-        difficulty: props.quizData?.difficulty || 'Dễ',
-        status_note: `${quizResult.value.correct_answers_count ?? 0}/${quizResult.value.total_questions ?? questions.value.length} câu • ${quizResult.value.is_passed ? 'Đạt chuẩn' : 'Cần cải thiện'}`,
+        category: props.quizData?.quiz_type === 'grammar' ? 'Ngữ pháp' : 'Trắc nghiệm từ vựng',
+        route_path: window.location.pathname || '/daily',
+        score: correctCount,
+        total: totalCount,
+        difficulty: props.quizData?.difficulty || 'Trung bình',
+        status_note: `${correctCount}/${totalCount} câu (${accPct}%) • ${isPassed ? 'Đạt chuẩn' : 'Cần cải thiện'}`,
         questions: questions.value.map((q, qIdx) => {
           const ua = userAnswers.value.find(a => a.question_id === q.id)
-          const isCorrect = ua ? ua.is_correct : false
-          const isTimeout = !ua || !ua.selected_answer
+          const ansText = ua?.user_answer ?? ua?.selected_answer ?? null
+          const isCorrect = ua ? Boolean(ua.is_correct) : false
+          const isTimeout = !ua || !ansText
           return {
             num: qIdx + 1,
             status: isCorrect ? 'correct' : (isTimeout ? 'timeout' : 'incorrect'),
-            status_label: isCorrect ? 'Đúng' : (isTimeout ? 'Hết giờ' : 'Sai'),
+            status_label: isCorrect ? 'Đúng' : (isTimeout ? 'Chưa trả lời' : 'Sai'),
             type_label: q.title || 'Chọn phương án đúng.',
             prompt: q.prompt,
-            user_answer: ua?.selected_answer || null,
+            user_answer: ansText,
             correct_answer: q.correct_answer,
             explanation: q.explanation || ''
           }
         })
-      })
+      }, { syncBackend: false })
     } catch (e) {
       console.warn('Failed to sync history attempt:', e)
     }
@@ -410,17 +429,18 @@ const getBadgeClass = (opt, oIdx) => {
   return 'bg-secondary text-white'
 }
 
+const isConfirmingClose = ref(false)
+
 const confirmCloseModal = () => {
   if (!isSubmitted.value && currentIndex.value > 0) {
-    if (confirm('Bạn đang làm bài kiểm tra. Bạn có chắc chắn muốn thoát không? Tiến độ làm bài hiện tại sẽ không được lưu.')) {
-      dismissModal()
-    }
+    isConfirmingClose.value = true
   } else {
     dismissModal()
   }
 }
 
 const dismissModal = () => {
+  isConfirmingClose.value = false
   stopTimer()
   const modalEl = document.getElementById('dailyQuizModal')
   if (modalEl) {

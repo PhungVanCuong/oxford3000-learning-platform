@@ -416,20 +416,28 @@ const sendChip = (prompt) => {
   handleSend()
 }
 
+let isPendingAiClear = false
 const confirmClearMessages = () => {
-  if (confirm('Bạn có muốn làm mới và xóa toàn bộ lịch sử trò chuyện với AI không?')) {
-    speech.stopSpeech()
-    speakingIdx.value = null
-    messages.value = [
-      {
-        sender: 'bot',
-        text: 'Cuộc trò chuyện đã được làm mới. Bạn cần hỗ trợ từ vựng hoặc điểm ngữ pháp nào tiếp theo?',
-        time: 'Vừa xong'
-      }
-    ]
-    saveHistory()
-    toast.success('Đã làm mới cuộc hội thoại với Gemini AI', 'Làm mới')
+  if (!isPendingAiClear) {
+    isPendingAiClear = true
+    toast.warning('Bấm nút làm mới lần nữa trong 4 giây để xóa lịch sử trò chuyện AI.', 'Xác nhận làm mới')
+    setTimeout(() => {
+      isPendingAiClear = false
+    }, 4000)
+    return
   }
+  isPendingAiClear = false
+  speech.stopSpeech()
+  speakingIdx.value = null
+  messages.value = [
+    {
+      sender: 'bot',
+      text: 'Cuộc trò chuyện đã được làm mới. Bạn cần hỗ trợ từ vựng hoặc điểm ngữ pháp nào tiếp theo?',
+      time: 'Vừa xong'
+    }
+  ]
+  saveHistory()
+  toast.success('Đã làm mới cuộc hội thoại với Gemini AI', 'Làm mới')
 }
 
 const copyText = async (text, idx) => {

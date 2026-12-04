@@ -27,6 +27,8 @@ import VocabularyNotebookView from '@/views/user/VocabularyNotebookView.vue'
 import DictationView from '@/views/user/DictationView.vue'
 import NotFoundView from '@/views/NotFoundView.vue'
 
+const WritingPracticeView = () => import('@/views/user/WritingPracticeView.vue')
+
 // Admin Views
 import AdminDashboardView from '@/views/admin/AdminDashboardView.vue'
 import AdminUsersRolesView from '@/views/admin/AdminUsersRolesView.vue'
@@ -38,11 +40,30 @@ import AdminArenaView from '@/views/admin/AdminArenaView.vue'
 import AdminGrammarsView from '@/views/admin/AdminGrammarsView.vue'
 import AdminCefrView from '@/views/admin/AdminCefrView.vue'
 
+const AdminMediaPracticeView = () => import('@/views/admin/AdminMediaPracticeView.vue')
+
 // Auth Views
 import LoginView from '@/views/auth/LoginView.vue'
 import RegisterView from '@/views/auth/RegisterView.vue'
 import ForgotPasswordView from '@/views/auth/ForgotPasswordView.vue'
 import GoogleCallbackView from '@/views/auth/GoogleCallbackView.vue'
+
+const requireAdminPermission = (requiredPermissions, message) => (to, from, next) => {
+  let user = {}
+  try {
+    user = JSON.parse(localStorage.getItem('oxford_user') || '{}')
+  } catch (e) {}
+  const permissions = Array.isArray(user.permissions) ? user.permissions : []
+  const canAccess = user.role === 'admin'
+    || user.email === 'cuongphung1810@gmail.com'
+    || requiredPermissions.some(p => permissions.includes(p))
+
+  if (!canAccess) {
+    next({ path: '/admin', query: { auth_notice: message } })
+  } else {
+    next()
+  }
+}
 
 const routes = [
   // User Portal Routes (with UserLayout)
@@ -72,6 +93,8 @@ const routes = [
       { path: 'history', name: 'history', component: HistoryStudyView },
       { path: 'dictation', name: 'dictation', component: DictationView },
       { path: 'dictation/:topicId', name: 'dictation-topic', component: DictationView },
+      { path: 'writing', name: 'writing', component: WritingPracticeView },
+      { path: 'writing/:topicId', name: 'writing-topic', component: WritingPracticeView },
       { path: 'vocabulary-notebook', name: 'vocabulary-notebook', component: VocabularyNotebookView },
       { path: 'notebook', redirect: '/vocabulary-notebook' },
       { path: 'profile', name: 'profile', component: ProfileView },
@@ -93,10 +116,9 @@ const routes = [
       const isStaffOrAdmin = user && (['admin', 'moderator', 'editor', 'tutor'].includes(user.role) || user.email === 'cuongphung1810@gmail.com')
 
       if (!token) {
-        next('/login')
+        next({ path: '/login', query: { redirect: to.fullPath } })
       } else if (!isStaffOrAdmin) {
-        alert('Tài khoản của bạn không có quyền truy cập vào Khu Vực Quản Trị Hệ Thống.')
-        next('/')
+        next({ path: '/', query: { auth_notice: 'Tài khoản của bạn không có quyền truy cập vào Khu Vực Quản Trị Hệ Thống.' } })
       } else {
         next()
       }
@@ -107,121 +129,55 @@ const routes = [
         path: 'curriculum',
         name: 'admin-curriculum',
         component: AdminCurriculumView,
-        beforeEnter: (to, from, next) => {
-          const user = JSON.parse(localStorage.getItem('oxford_user') || '{}')
-          const canAccess = user.role === 'admin' || user.email === 'cuongphung1810@gmail.com' || (user.permissions || []).includes('manage_curriculum')
-          if (!canAccess) {
-            alert('Bạn không có quyền truy cập vào mục Lộ trình 25 Chủ đề.')
-            next('/admin')
-          } else {
-            next()
-          }
-        }
+        beforeEnter: requireAdminPermission(['manage_curriculum'], 'Bạn không có quyền truy cập vào mục Lộ trình 25 Chủ đề.')
       },
       {
         path: 'users',
         name: 'admin-users',
         component: AdminUsersRolesView,
-        beforeEnter: (to, from, next) => {
-          const user = JSON.parse(localStorage.getItem('oxford_user') || '{}')
-          const canAccess = user.role === 'admin' || user.email === 'cuongphung1810@gmail.com' || (user.permissions || []).includes('manage_users') || (user.permissions || []).includes('view_students')
-          if (!canAccess) {
-            alert('Bạn không có quyền truy cập vào mục Quản lý Học viên.')
-            next('/admin')
-          } else {
-            next()
-          }
-        }
+        beforeEnter: requireAdminPermission(['manage_users', 'view_students'], 'Bạn không có quyền truy cập vào mục Quản lý Học viên.')
       },
       {
         path: 'roles',
         name: 'admin-roles',
         component: AdminRolesPermissionsView,
-        beforeEnter: (to, from, next) => {
-          const user = JSON.parse(localStorage.getItem('oxford_user') || '{}')
-          const canAccess = user.role === 'admin' || user.email === 'cuongphung1810@gmail.com' || (user.permissions || []).includes('manage_roles')
-          if (!canAccess) {
-            alert('Chỉ Quản trị viên Cấp cao mới có quyền truy cập vào Trung tâm Phân quyền Chức vụ.')
-            next('/admin')
-          } else {
-            next()
-          }
-        }
+        beforeEnter: requireAdminPermission(['manage_roles'], 'Chỉ Quản trị viên Cấp cao mới có quyền truy cập vào Trung tâm Phân quyền Chức vụ.')
       },
       {
         path: 'vocabularies',
         name: 'admin-vocabularies',
         component: AdminVocabulariesView,
-        beforeEnter: (to, from, next) => {
-          const user = JSON.parse(localStorage.getItem('oxford_user') || '{}')
-          const canAccess = user.role === 'admin' || user.email === 'cuongphung1810@gmail.com' || (user.permissions || []).includes('manage_vocab')
-          if (!canAccess) {
-            alert('Bạn không có quyền truy cập vào mục Kho từ vựng & AI.')
-            next('/admin')
-          } else {
-            next()
-          }
-        }
+        beforeEnter: requireAdminPermission(['manage_vocab'], 'Bạn không có quyền truy cập vào mục Kho từ vựng & AI.')
       },
       {
         path: 'phrasal-verbs',
         name: 'admin-phrasal-verbs',
         component: AdminPhrasalVerbsView,
-        beforeEnter: (to, from, next) => {
-          const user = JSON.parse(localStorage.getItem('oxford_user') || '{}')
-          const canAccess = user.role === 'admin' || user.email === 'cuongphung1810@gmail.com' || (user.permissions || []).includes('manage_phrases')
-          if (!canAccess) {
-            alert('Bạn không có quyền truy cập vào mục Cụm từ & Phrasal Verbs.')
-            next('/admin')
-          } else {
-            next()
-          }
-        }
+        beforeEnter: requireAdminPermission(['manage_phrases'], 'Bạn không có quyền truy cập vào mục Cụm từ & Phrasal Verbs.')
       },
       {
         path: 'arena',
         name: 'admin-arena',
         component: AdminArenaView,
-        beforeEnter: (to, from, next) => {
-          const user = JSON.parse(localStorage.getItem('oxford_user') || '{}')
-          const canAccess = user.role === 'admin' || user.email === 'cuongphung1810@gmail.com' || (user.permissions || []).includes('manage_arena')
-          if (!canAccess) {
-            alert('Bạn không có quyền truy cập vào mục Quản lý Đấu trường.')
-            next('/admin')
-          } else {
-            next()
-          }
-        }
+        beforeEnter: requireAdminPermission(['manage_arena'], 'Bạn không có quyền truy cập vào mục Quản lý Đấu trường.')
       },
       {
         path: 'grammars',
         name: 'admin-grammars',
         component: AdminGrammarsView,
-        beforeEnter: (to, from, next) => {
-          const user = JSON.parse(localStorage.getItem('oxford_user') || '{}')
-          const canAccess = user.role === 'admin' || user.email === 'cuongphung1810@gmail.com' || (user.permissions || []).includes('manage_curriculum')
-          if (!canAccess) {
-            alert('Bạn không có quyền truy cập vào mục Quản lý Ngữ pháp.')
-            next('/admin')
-          } else {
-            next()
-          }
-        }
+        beforeEnter: requireAdminPermission(['manage_curriculum'], 'Bạn không có quyền truy cập vào mục Quản lý Ngữ pháp.')
       },
       {
         path: 'cefr',
         name: 'admin-cefr',
         component: AdminCefrView,
-        beforeEnter: (to, from, next) => {
-          const user = JSON.parse(localStorage.getItem('oxford_user') || '{}')
-          const canAccess = user.role === 'admin' || user.email === 'cuongphung1810@gmail.com' || (user.permissions || []).includes('manage_vocab')
-          if (!canAccess) {
-            alert('Bạn không có quyền truy cập vào mục Quản lý Từ vựng CEFR.')
-            next('/admin')
-          } else {
-            next()
-          }
-        }
+        beforeEnter: requireAdminPermission(['manage_vocab'], 'Bạn không có quyền truy cập vào mục Quản lý Từ vựng CEFR.')
+      },
+      {
+        path: 'media-practice',
+        name: 'admin-media-practice',
+        component: AdminMediaPracticeView,
+        beforeEnter: requireAdminPermission(['manage_curriculum', 'manage_vocab'], 'Bạn không có quyền truy cập vào mục Quản lý Nghe & Viết.')
       },
     ],
   },

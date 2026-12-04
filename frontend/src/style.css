@@ -645,6 +645,17 @@ body {
   transform: translateX(3px);
 }
 
+.ox-dropdown-item.active {
+  background: linear-gradient(135deg, rgba(0, 176, 116, 0.16) 0%, rgba(13, 148, 136, 0.12) 100%);
+  color: var(--primary-teal);
+  border-left: 3px solid var(--primary-teal);
+}
+
+.ox-dropdown-item.active .ox-dropdown-item-title {
+  color: var(--primary-teal);
+  font-weight: 700;
+}
+
 .ox-dropdown-item-title {
   font-size: 0.885rem;
   font-weight: 600;
@@ -1996,7 +2007,7 @@ body,
 
 @media (max-width: 767.98px) {
   .flashcard-3d-box {
-    min-height: 350px !important;
+    min-height: 380px !important;
   }
 
   .ox-header-grid {
@@ -2006,6 +2017,24 @@ body,
 
   .ox-header-right {
     gap: 0.35rem !important;
+  }
+
+  .ox-icon-btn {
+    min-width: 44px !important;
+    min-height: 44px !important;
+  }
+
+  .mobile-nav-item {
+    min-height: 48px !important;
+    min-width: 44px !important;
+  }
+
+  .admin-nav-link {
+    min-height: 44px !important;
+  }
+
+  .table-responsive {
+    -webkit-overflow-scrolling: touch;
   }
 
   .modal-dialog {

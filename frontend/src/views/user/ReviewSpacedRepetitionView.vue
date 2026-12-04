@@ -438,65 +438,18 @@
           </div>
 
           <div class="modal-body p-3 p-md-4 text-center">
-            <!-- CHẾ ĐỘ 1: LẬT THẺ 3D (3D FLIP SPACED REPETITION) -->
-            <div v-if="sessionMode === 'flip' && currentActiveReviewCard" class="max-w-xl mx-auto">
-              <div
-                class="review-3d-card-box cursor-pointer mb-3"
-                @click="isCardFlipped = !isCardFlipped"
-                :class="{ 'is-flipped': isCardFlipped }"
-              >
-                <div class="review-3d-card-inner">
-                  <!-- Mặt trước (Front) -->
-                  <div class="review-3d-face review-3d-front p-4 rounded-4 shadow-lg border bg-card-custom d-flex flex-column justify-content-between text-center">
-                    <div class="d-flex justify-content-between align-items-center">
-                      <span class="badge bg-secondary-subtle text-secondary rounded-pill px-2.5 py-1 fs-9 text-uppercase">
-                        {{ currentActiveReviewCard.level || 'TỪ VỰNG' }}
-                      </span>
-                      <button @click.stop="speech.speak(currentActiveReviewCard.word)" class="btn btn-sm btn-outline-teal rounded-pill px-2.5 py-0.5 fs-8">
-                        <i class="bi bi-volume-up-fill"></i> US
-                      </button>
-                    </div>
-
-                    <div class="my-auto py-4 ox-text-break">
-                      <h2 class="display-5 fw-black text-teal mb-1">{{ currentActiveReviewCard.word }}</h2>
-                      <div class="text-muted fs-7 font-monospace" v-if="currentActiveReviewCard.phonetic_us">
-                        {{ currentActiveReviewCard.phonetic_us }}
-                      </div>
-                    </div>
-
-                    <div class="text-muted fs-8">
-                      <i class="bi bi-arrow-repeat me-1"></i> Bấm hoặc nhấn [Space] để lật thẻ
-                    </div>
-                  </div>
-
-                  <!-- Mặt sau (Back) -->
-                  <div class="review-3d-face review-3d-back p-4 rounded-4 shadow-lg border bg-dark text-white d-flex flex-column justify-content-between text-start" @click.stop>
-                    <div>
-                      <div class="d-flex justify-content-between align-items-center mb-2">
-                        <span class="badge bg-warning text-dark rounded-pill px-2.5 py-1 fs-9 fw-bold">
-                          ĐỊNH NGHĨA & BẢN DỊCH
-                        </span>
-                        <button @click.stop="isCardFlipped = false" class="btn btn-sm btn-outline-light rounded-pill px-2 py-0.5 fs-9">
-                          Lật lại mặt trước
-                        </button>
-                      </div>
-                      <h4 class="fw-bold text-warning mb-2 ox-text-break">{{ currentActiveReviewCard.meaning_vi }}</h4>
-                      <div v-if="currentActiveReviewCard.example_en" class="p-2.5 rounded-3 bg-secondary-subtle/20 border border-secondary fs-8 mt-2 text-light ox-text-break">
-                        <div class="fst-italic text-info-emphasis">"{{ currentActiveReviewCard.example_en }}"</div>
-                      </div>
-                    </div>
-
-                    <div class="pt-3 border-top border-secondary d-flex justify-content-center gap-3">
-                      <button @click.stop="handleReviewAnswer(false)" class="btn btn-outline-warning rounded-pill px-4 py-2 fw-bold fs-8 shadow-xs">
-                        <i class="bi bi-arrow-clockwise me-1"></i> Cần ôn [X]
-                      </button>
-                      <button @click.stop="handleReviewAnswer(true)" class="btn btn-success rounded-pill px-4 py-2 fw-bold fs-8 shadow-sm">
-                        <i class="bi bi-check2-circle me-1"></i> Đã nhớ [S]
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </div>
+            <!-- CHẾ ĐỘ 1: LẬT THẺ 3D (DÙNG CHUNG FLASHCARDPLAYER CHUẨN HÓA TOÀN HỆ THỐNG) -->
+            <div v-if="sessionMode === 'flip' && currentActiveReviewCard" class="mx-auto text-start">
+              <FlashcardPlayer
+                :words="activeSessionCards"
+                :initial-index="currentReviewIndex"
+                category-title="ÔN TẬP SPACED REPETITION • THẺ 3D"
+                :compact="true"
+                :allow-guest-status="true"
+                :auto-advance-on-status="false"
+                @index-changed="onReviewIndexChanged"
+                @status-updated="onReviewCardStatusUpdated"
+              />
             </div>
 
             <!-- CHẾ ĐỘ 2: GÕ LẠI TỪ (ACTIVE RECALL TYPING) -->
@@ -621,6 +574,7 @@ import { useAuthStore } from '@/stores/authStore'
 import { useReviewStore } from '@/stores/reviewStore'
 import { useSpeech } from '@/composables/useSpeech'
 import { useToast } from '@/composables/useToast'
+import FlashcardPlayer from '@/components/FlashcardPlayer.vue'
 
 const authStore = useAuthStore()
 const reviewStore = useReviewStore()
@@ -807,6 +761,14 @@ const startReviewSession = (mode = 'flip') => {
   }
 }
 
+const onReviewIndexChanged = (idx) => {
+  currentReviewIndex.value = idx
+}
+
+const onReviewCardStatusUpdated = ({ status }) => {
+  handleReviewAnswer(status === 'mastered')
+}
+
 const handleReviewAnswer = (isSuccess) => {
   if (currentActiveReviewCard.value) {
     reviewStore.recordReviewResult(currentActiveReviewCard.value.id, isSuccess)
@@ -987,38 +949,5 @@ onUnmounted(() => {
   background-color: #032b24 !important;
   color: #5eead4 !important;
   border: 1px solid rgba(0, 176, 116, 0.35);
-}
-
-/* 3D Flip Card Container */
-.review-3d-card-box {
-  perspective: 1200px;
-  width: 100%;
-  height: 420px;
-  user-select: none;
-}
-
-.review-3d-card-inner {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  transition: transform 0.55s cubic-bezier(0.4, 0, 0.2, 1);
-  transform-style: preserve-3d;
-}
-
-.review-3d-card-box.is-flipped .review-3d-card-inner {
-  transform: rotateY(180deg);
-}
-
-.review-3d-face {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-}
-
-.review-3d-back {
-  transform: rotateY(180deg);
 }
 </style>

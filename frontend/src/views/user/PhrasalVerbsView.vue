@@ -1196,24 +1196,6 @@ onUnmounted(() => {
   box-shadow: 0 4px 12px rgba(0, 176, 116, 0.3) !important;
 }
 
-.perspective-1000 {
-  perspective: 1000px;
-}
-
-.transform-style-preserve-3d {
-  transform-style: preserve-3d;
-  transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.backface-hidden {
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-}
-
-.rotate-y-180 {
-  transform: rotateY(180deg);
-}
-
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }

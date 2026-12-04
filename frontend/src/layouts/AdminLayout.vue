@@ -235,6 +235,17 @@
             <i class="bi bi-trophy-fill text-warning"></i>
             <span>Quản lý Đấu trường</span>
           </router-link>
+
+          <router-link
+            v-if="authStore.canManageCurriculum || authStore.canManageVocab || authStore.isAdmin"
+            to="/admin/media-practice"
+            class="admin-nav-link"
+            active-class="admin-nav-active"
+            @click="closeMobileAdminSidebar"
+          >
+            <i class="bi bi-headphones text-info"></i>
+            <span>Bài Nghe & Luyện Viết</span>
+          </router-link>
         </div>
       </div>
 
@@ -381,6 +392,16 @@
                 <i class="bi bi-trophy-fill text-warning"></i>
                 <span>Quản lý Đấu trường</span>
               </router-link>
+
+              <router-link
+                v-if="authStore.canManageCurriculum || authStore.canManageVocab || authStore.isAdmin"
+                to="/admin/media-practice"
+                class="admin-nav-link"
+                active-class="admin-nav-active"
+              >
+                <i class="bi bi-headphones text-info"></i>
+                <span>Bài Nghe & Luyện Viết</span>
+              </router-link>
             </div>
           </div>
 
@@ -407,13 +428,29 @@
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
-import { useRouter } from 'vue-router'
+import { ref, computed, watch } from 'vue'
+import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/authStore'
+import { useToast } from '@/composables/useToast'
 import AuthHeaderWidget from '@/components/AuthHeaderWidget.vue'
 
 const authStore = useAuthStore()
 const router = useRouter()
+const route = useRoute()
+const toast = useToast()
+
+watch(
+  () => route.query.auth_notice,
+  (notice) => {
+    if (notice) {
+      toast.warning(String(notice), 'Phân quyền Quản trị')
+      const cleanQuery = { ...route.query }
+      delete cleanQuery.auth_notice
+      router.replace({ path: route.path, query: cleanQuery })
+    }
+  },
+  { immediate: true }
+)
 
 // Reactive state for Mobile Admin Drawer
 const isMobileAdminSidebarOpen = ref(false)

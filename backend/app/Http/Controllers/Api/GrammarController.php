@@ -181,6 +181,25 @@ class GrammarController extends Controller
             $studyLog->increment('xp_earned', $awardedXp);
             $studyLog->increment('exercises_done', 1);
             $studyLog->increment('minutes_spent', 1);
+
+            \App\Models\UserLearningHistory::recordActivity(
+                $user->id,
+                'grammar',
+                $grammar->title . ' (Dịch câu)',
+                [
+                    'reference_id' => 'grammar_trans_' . $grammar->id,
+                    'category' => 'Ngữ pháp',
+                    'route_path' => '/grammar/' . $grammar->id,
+                    'score' => 1,
+                    'total_items' => 1,
+                    'accuracy_percent' => $result['score'] ?? 100,
+                    'progress_percent' => 100,
+                    'xp_earned' => $awardedXp,
+                    'status' => 'completed',
+                    'difficulty' => $grammar->level ?? 'Cơ bản',
+                ],
+                'grammar_trans_' . $grammar->id
+            );
         }
 
         $score = $result['score'] ?? 0;
@@ -249,6 +268,24 @@ class GrammarController extends Controller
             $studyLog->increment('xp_earned', $earnedXp);
             $studyLog->increment('exercises_done', 1);
             $studyLog->increment('minutes_spent', 3);
+
+            \App\Models\UserLearningHistory::recordActivity(
+                $user->id,
+                'grammar',
+                $grammar->title . ' (Quiz)',
+                [
+                    'reference_id' => 'grammar_quiz_' . $grammar->id,
+                    'category' => 'Ngữ pháp',
+                    'route_path' => '/grammar/' . $grammar->id,
+                    'score' => (int) $score,
+                    'total_items' => 100,
+                    'accuracy_percent' => $score,
+                    'progress_percent' => 100,
+                    'xp_earned' => $earnedXp,
+                    'status' => ($score >= 80) ? 'completed' : 'needs_review',
+                    'difficulty' => $grammar->level ?? 'Cơ bản',
+                ]
+            );
         }
 
         return response()->json([

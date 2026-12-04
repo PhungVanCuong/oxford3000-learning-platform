@@ -294,6 +294,9 @@ class AuthController extends Controller
         CurriculumUserProgress::where('user_id', $user->id)->delete();
         CurriculumStageProgress::where('user_id', $user->id)->delete();
         QuizHistory::where('user_id', $user->id)->delete();
+        \App\Models\UserLearningHistory::where('user_id', $user->id)->delete();
+        \App\Models\UserListeningProgress::where('user_id', $user->id)->delete();
+        \App\Models\UserWritingProgress::where('user_id', $user->id)->delete();
 
         // Đặt lại XP và streak
         $user->xp_points = 0;
@@ -317,6 +320,10 @@ class AuthController extends Controller
                     'curriculum_remembered_terms' => 0,
                     'curriculum_completed_stages' => 0,
                     'curriculum_percent' => 0,
+                    'listening_completed_lessons' => 0,
+                    'listening_completed_sentences' => 0,
+                    'writing_completed_lessons' => 0,
+                    'writing_completed_items' => 0,
                 ],
             ],
         ]);
@@ -352,6 +359,12 @@ class AuthController extends Controller
         $totalPhrases = \App\Models\PhrasalVerb::count();
         $phrasesPercent = $totalPhrases > 0 ? min(100, round(($masteredPhrases / $totalPhrases) * 100, 1)) : 0;
 
+        // Listening & Writing Real Progress
+        $listeningCompletedLessons = \App\Models\UserListeningProgress::where('user_id', $user->id)->where('status', 'completed')->count();
+        $listeningCompletedSentences = (int) \App\Models\UserListeningProgress::where('user_id', $user->id)->sum('completed_count');
+        $writingCompletedLessons = \App\Models\UserWritingProgress::where('user_id', $user->id)->where('status', 'completed')->count();
+        $writingCompletedItems = (int) \App\Models\UserWritingProgress::where('user_id', $user->id)->sum('completed_count');
+
         return response()->json([
             'status' => 'success',
             'data' => [
@@ -371,6 +384,10 @@ class AuthController extends Controller
                     'learning_phrases' => $learningPhrases,
                     'total_phrases' => $totalPhrases,
                     'phrases_percent' => $phrasesPercent,
+                    'listening_completed_lessons' => $listeningCompletedLessons,
+                    'listening_completed_sentences' => $listeningCompletedSentences,
+                    'writing_completed_lessons' => $writingCompletedLessons,
+                    'writing_completed_items' => $writingCompletedItems,
                 ],
             ],
         ]);

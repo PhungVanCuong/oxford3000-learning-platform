@@ -223,133 +223,28 @@
       </div>
     </div>
 
-    <!-- 6. MODE 2: FLASHCARD 3D WITH 3D ROTATION & SHADOW -->
-    <div v-else-if="activeMode === 'flashcard'" class="d-flex flex-column align-items-center py-2">
-      <div class="w-100 max-w-lg">
-        <div class="d-flex justify-content-between align-items-center mb-2 px-1">
-          <span class="fs-8 fw-bold text-muted">Thẻ {{ currentCardIdx + 1 }} / {{ words.length }}</span>
-          <span class="badge bg-teal text-white rounded-pill fs-8">Sổ tay cá nhân</span>
-        </div>
-        <div class="progress mb-3" style="height: 6px;">
-          <div
-            class="progress-bar bg-teal"
-            :style="{ width: ((currentCardIdx + 1) / words.length * 100) + '%' }"
-          ></div>
-        </div>
-
-        <!-- 3D Card Box with Realistic Depth -->
-        <div
-          class="notebook-flashcard-box cursor-pointer"
-          @click="isFlipped = !isFlipped"
-          :class="{ 'is-flipped': isFlipped }"
-        >
-          <div class="notebook-flashcard-inner">
-            <!-- Front Face: English -->
-            <div class="notebook-face notebook-front p-4 rounded-4 shadow-lg border bg-card-custom d-flex flex-column justify-content-between text-center">
-              <div class="d-flex justify-content-between align-items-center w-100">
-                <span class="badge bg-secondary-subtle text-secondary rounded-pill px-2.5 py-1 fs-9 text-uppercase">
-                  {{ currentCard?.pos || 'TỪ MỚI' }}
-                </span>
-                <button
-                  @click.stop="speech.speak(currentCard?.word)"
-                  class="btn btn-sm btn-teal text-white rounded-pill px-3 py-1 fs-8 fw-bold d-flex align-items-center gap-1 shadow-2xs"
-                >
-                  <i class="bi bi-volume-up-fill"></i> US
-                </button>
-              </div>
-
-              <div class="my-auto py-4 ox-text-break">
-                <h2 class="display-5 fw-black text-teal mb-1">{{ currentCard?.word }}</h2>
-                <div class="fs-6 font-monospace text-muted" v-if="currentCard?.phonetic">
-                  {{ currentCard?.phonetic }}
-                </div>
-              </div>
-
-              <div class="text-muted fs-8">
-                <i class="bi bi-arrow-repeat me-1"></i> Bấm để lật thẻ xem nghĩa & gõ nhớ từ
-              </div>
-            </div>
-
-            <!-- Back Face: Vietnamese Meaning + Active Recall -->
-            <div class="notebook-face notebook-back p-4 rounded-4 shadow-lg border bg-dark text-white d-flex flex-column justify-content-between" @click.stop>
-              <div>
-                <div class="d-flex justify-content-between align-items-center mb-2">
-                  <span class="badge bg-warning text-dark rounded-pill px-2.5 py-1 fs-9 fw-bold">
-                    ĐÁP ÁN & NGHĨA
-                  </span>
-                  <button
-                    @click.stop="isFlipped = false"
-                    class="btn btn-sm btn-outline-light rounded-pill px-2.5 py-0.5 fs-8"
-                  >
-                    <i class="bi bi-arrow-return-left me-1"></i> Mặt trước
-                  </button>
-                </div>
-                <h4 class="fw-black text-warning mb-1 ox-text-break">{{ currentCard?.meaning }}</h4>
-                <div v-if="currentCard?.example" class="p-2.5 rounded-3 bg-secondary-subtle/20 border border-secondary fs-8 mt-2 text-light ox-text-break">
-                  <div class="fst-italic text-info-emphasis">"{{ currentCard.example }}"</div>
-                  <div v-if="currentCard.example_vi" class="text-light-emphasis fs-9 mt-0.5">→ {{ currentCard.example_vi }}</div>
-                </div>
-              </div>
-
-              <!-- Active Recall: Nhập lại từ tiếng Anh -->
-              <div class="my-3 p-3 rounded-3 border border-secondary" style="background: rgba(255, 255, 255, 0.05);">
-                <div class="d-flex justify-content-between align-items-center mb-1.5">
-                  <label class="fs-8 fw-bold text-light mb-0">✍️ Gõ lại từ tiếng Anh:</label>
-                  <button
-                    @click.stop="revealCardSpelling"
-                    type="button"
-                    class="btn btn-xs rounded-pill px-2.5 py-1 fw-bold fs-9 shadow-xs"
-                    style="border: 1.5px solid #22c55e; color: #22c55e; background: rgba(34, 197, 94, 0.1);"
-                  >
-                    <i class="bi bi-eye-fill me-1"></i> Xem đáp án
-                  </button>
-                </div>
-                <div class="input-group input-group-sm">
-                  <input
-                    v-model="cardSpellingInput"
-                    @keyup.enter="checkCardSpelling"
-                    type="text"
-                    class="form-control rounded-start-pill fs-7 text-white font-monospace"
-                    style="background: rgba(0, 0, 0, 0.35); border-color: #4b5563;"
-                    placeholder="Nhập từ chính xác..."
-                    autocomplete="off"
-                  />
-                  <button @click.stop="checkCardSpelling" class="btn btn-teal text-white rounded-end-pill px-3 fw-bold">
-                    Kiểm tra
-                  </button>
-                </div>
-
-                <div v-if="cardSpellingFeedback === 'correct'" class="text-success fs-8 fw-bold mt-2">
-                  <i class="bi bi-check-circle-fill me-1"></i> Chính xác tuyệt đối!
-                </div>
-                <div v-else-if="cardSpellingFeedback === 'wrong'" class="text-danger fs-8 fw-bold mt-2">
-                  <i class="bi bi-x-circle-fill me-1"></i> Chưa chuẩn! Bấm [Xem đáp án] hoặc thử lại.
-                </div>
-                <div v-else-if="cardSpellingFeedback === 'revealed'" class="text-warning fs-8 fw-bold mt-2">
-                  Từ đúng là: <span class="text-white">{{ currentCard?.word }}</span>
-                </div>
-              </div>
-
-              <!-- Controls: Trước / Tiếp -->
-              <div class="d-flex justify-content-between align-items-center pt-2 border-top border-secondary">
-                <button @click.stop="prevCard" :disabled="currentCardIdx === 0" class="btn btn-sm btn-outline-light rounded-pill px-3">
-                  ← Trước
-                </button>
-                <button
-                  @click.stop="toggleMastered(currentCard?.id)"
-                  class="btn btn-sm rounded-pill px-3"
-                  :class="currentCard?.mastered ? 'btn-success text-white' : 'btn-outline-warning text-warning'"
-                >
-                  {{ currentCard?.mastered ? '✓ Đã thuộc' : 'Đánh dấu đã thuộc' }}
-                </button>
-                <button @click.stop="nextCard" :disabled="currentCardIdx >= words.length - 1" class="btn btn-sm btn-teal text-white rounded-pill px-3">
-                  Tiếp →
-                </button>
-              </div>
-            </div>
-          </div>
+    <!-- 6. MODE 2: FLASHCARD 3D CHUẨN HÓA (DÙNG CHUNG FLASHCARDPLAYER TOÀN HỆ THỐNG) -->
+    <div v-else-if="activeMode === 'flashcard'" class="py-1">
+      <div v-if="words.length === 0" class="card p-5 text-center rounded-4 border bg-card-custom text-muted">
+        <i class="bi bi-journal-plus fs-1 text-teal mb-2"></i>
+        <h5 class="fw-bold text-dark-emphasis">Sổ tay chưa có từ vựng nào</h5>
+        <p class="fs-7 mb-3">Hãy thêm từ mới vào Sổ tay để luyện tập với Thẻ 3D.</p>
+        <div>
+          <button @click="isAddModalOpen = true" class="btn btn-teal text-white rounded-pill px-4 py-2 fw-bold fs-8">
+            + Thêm từ đầu tiên
+          </button>
         </div>
       </div>
+
+      <FlashcardPlayer
+        v-else
+        :words="words"
+        :initial-index="currentCardIdx"
+        category-title="SỔ TAY CÁ NHÂN • THẺ 3D"
+        :allow-guest-status="true"
+        @index-changed="onNotebookCardIndexChanged"
+        @status-updated="onNotebookCardStatusUpdated"
+      />
     </div>
 
     <!-- 7. MODE 3: TRẮC NGHIỆM PHẢN XẠ -->
@@ -470,6 +365,7 @@ import axios from 'axios'
 import { useSpeech } from '@/composables/useSpeech'
 import { useReviewStore } from '@/stores/reviewStore'
 import { useToast } from '@/composables/useToast'
+import FlashcardPlayer from '@/components/FlashcardPlayer.vue'
 
 const STORAGE_KEY = 'oxford_user_notebook'
 
@@ -661,44 +557,18 @@ const saveNewWord = () => {
   toast.success(`Đã thêm từ "${item.word}" vào Sổ tay!`)
 }
 
-// Flashcard 3D Navigation
-const nextCard = () => {
-  if (currentCardIdx.value < words.value.length - 1) {
-    currentCardIdx.value++
-    isFlipped.value = false
-    cardSpellingInput.value = ''
-    cardSpellingFeedback.value = null
-  }
+// Flashcard 3D Unified Sync
+const onNotebookCardIndexChanged = (idx) => {
+  currentCardIdx.value = idx
 }
 
-const prevCard = () => {
-  if (currentCardIdx.value > 0) {
-    currentCardIdx.value--
-    isFlipped.value = false
-    cardSpellingInput.value = ''
-    cardSpellingFeedback.value = null
-  }
-}
-
-const checkCardSpelling = () => {
-  if (!currentCard.value) return
-  const input = cardSpellingInput.value.trim().toLowerCase()
-  const target = currentCard.value.word.trim().toLowerCase()
-
-  if (input === target) {
-    cardSpellingFeedback.value = 'correct'
-    currentCard.value.mastered = true
+const onNotebookCardStatusUpdated = ({ wordId, status }) => {
+  const found = words.value.find(w => w.id === wordId)
+  if (found) {
+    found.mastered = status === 'mastered'
+    found.status = status
     saveNotebook()
-    speech.speak(currentCard.value.word)
-  } else {
-    cardSpellingFeedback.value = 'wrong'
   }
-}
-
-const revealCardSpelling = () => {
-  cardSpellingFeedback.value = 'revealed'
-  cardSpellingInput.value = currentCard.value?.word || ''
-  speech.speak(currentCard.value?.word)
 }
 
 // Quiz Generation
@@ -777,35 +647,5 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
-.notebook-flashcard-box {
-  perspective: 1200px;
-  width: 100%;
-  height: clamp(380px, 58vh, 480px);
-  user-select: none;
-}
-
-.notebook-flashcard-inner {
-  position: relative;
-  width: 100%;
-  height: 100%;
-  transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1);
-  transform-style: preserve-3d;
-}
-
-.notebook-flashcard-box.is-flipped .notebook-flashcard-inner {
-  transform: rotateY(180deg);
-}
-
-.notebook-face {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-}
-
-.notebook-back {
-  transform: rotateY(180deg);
-}
+/* Unified 3D Flashcards now inherited directly from FlashcardPlayer.vue */
 </style>

@@ -442,7 +442,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/authStore'
 import { useReviewStore } from '@/stores/reviewStore'
@@ -554,6 +554,7 @@ const MOBILE_FULL_NAV = [
   { id: 'daily', label: 'Học theo ngày', desc: 'Flashcard 3D & 20 từ mỗi ngày', to: '/daily', icon: 'bi bi-calendar-check-fill', color: '#0d9488' },
   { id: 'arena', label: 'Đấu trường', desc: 'Thi đấu realtime & BXH liên server', to: '/arena', icon: 'bi bi-trophy-fill', color: '#eab308' },
   { id: 'grammar', label: 'Ngữ pháp', desc: '12 thì chuyên đề, dịch câu & bài tập', to: '/grammar', icon: 'bi bi-journal-bookmark-fill', color: '#6366f1' },
+  { id: 'writing', label: 'Luyện viết', desc: 'Bảng viết HiDPI mượt & chấm điểm câu', to: '/writing', icon: 'bi bi-pen-fill', color: '#4f46e5' },
   { id: 'cefr', label: 'Từ vựng CEFR', desc: '4.922 từ vựng chuẩn Châu Âu 6 phần', to: '/cefr', icon: 'bi bi-award-fill', color: '#10b981' },
   { id: 'vocabulary_notebook', label: 'Sổ tay từ vựng', desc: 'Kho từ đã lưu & ghi chú cá nhân', to: '/vocabulary-notebook', icon: 'bi bi-journal-text', color: '#14b8a6' },
   { id: 'review', label: 'Ôn tập', desc: 'Bộ thẻ Spaced Repetition ôn tập ngắt quãng', to: '/review', icon: 'bi bi-clock-history', color: '#f59e0b' },
@@ -595,9 +596,46 @@ const triggerAiChat = () => {
   window.dispatchEvent(new CustomEvent('open-ai-chat'))
 }
 
+watch(
+  () => route.query.auth_notice,
+  (notice) => {
+    if (notice) {
+      toast.warning(String(notice), 'Phân quyền hệ thống')
+      const cleanQuery = { ...route.query }
+      delete cleanQuery.auth_notice
+      router.replace({ path: route.path, query: cleanQuery })
+    }
+  },
+  { immediate: true }
+)
+
+watch(
+  () => route.fullPath,
+  () => {
+    isMoreMenuOpen.value = false
+    isDropdownOpen.value = false
+    isMobileDrawerOpen.value = false
+  }
+)
+
+const showAuthNoticeIfAny = () => {
+  const notice = route.query?.auth_notice
+  if (typeof notice === 'string' && notice.trim()) {
+    toast.warning(notice, 'Yêu cầu phân quyền')
+    const cleaned = { ...route.query }
+    delete cleaned.auth_notice
+    router.replace({ query: cleaned }).catch(() => {})
+  }
+}
+
+watch(() => route.query?.auth_notice, () => {
+  showAuthNoticeIfAny()
+})
+
 onMounted(() => {
   document.addEventListener('click', handleClickOutside)
   applyDisplayFilters()
+  showAuthNoticeIfAny()
 })
 
 onUnmounted(() => {

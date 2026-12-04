@@ -1,5 +1,5 @@
 <template>
-  <div class="flashcard-player w-100 mx-auto my-3" style="max-width: 920px;">
+  <div ref="playerRootRef" class="flashcard-player w-100 mx-auto" :class="compact ? 'my-1 is-compact-player' : 'my-3'" style="max-width: 920px;">
     <!-- 1. Helper Tips Banner (Desktop: Phím tắt đầy đủ; Mobile: Chỉ dẫn chạm ngón tay) -->
     <div class="alert alert-primary bg-primary-subtle border-primary-subtle text-primary-emphasis d-none d-md-flex align-items-center justify-content-between py-2 px-3 mb-3 rounded-3 shadow-xs fs-7">
       <div class="d-flex align-items-center gap-2 flex-wrap">
@@ -151,8 +151,7 @@
 
         <!-- ================= BACK FACE (Mặt Sau: Nghĩa Tiếng Việt, Cấu Trúc/Mẫu Câu, Ô GÕ LẠI TỪ & NÚT XEM KẾT QUẢ) ================= -->
         <div
-          class="card-face card-face-back position-absolute top-0 start-0 w-100 h-100 rounded-4 p-3.5 p-md-5 d-flex flex-column justify-content-between text-dark border-0 shadow-lg"
-          style="background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);"
+          class="card-face card-face-back position-absolute top-0 start-0 w-100 h-100 rounded-4 p-3.5 p-md-5 d-flex flex-column justify-content-between border-0 shadow-lg"
         >
           <!-- Top Bar Mặt Sau: Có nhãn & Nút Lật Về Mặt Trước -->
           <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
@@ -445,9 +444,11 @@
 
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { useRoute } from 'vue-router'
 import { useSpeech } from '@/composables/useSpeech'
 import { useAuthStore } from '@/stores/authStore'
 import { useReviewStore } from '@/stores/reviewStore'
+import { useHistoryStore } from '@/stores/historyStore'
 import { useToast } from '@/composables/useToast'
 
 const props = defineProps({
@@ -467,14 +468,29 @@ const props = defineProps({
   showTypingInput: {
     type: Boolean,
     default: true,
+  },
+  compact: {
+    type: Boolean,
+    default: false,
+  },
+  allowGuestStatus: {
+    type: Boolean,
+    default: false,
+  },
+  autoAdvanceOnStatus: {
+    type: Boolean,
+    default: true,
   }
 })
 
 const emit = defineEmits(['status-updated', 'update-status', 'index-changed'])
 
+const route = useRoute()
 const speech = useSpeech()
 const authStore = useAuthStore()
+const historyStore = useHistoryStore()
 const toast = useToast()
+const playerRootRef = ref(null)
 
 const currentIndex = ref(props.initialIndex || 0)
 const isFlipped = ref(false)
@@ -514,6 +530,7 @@ const currentWordMeaning = computed(() => {
 const currentWordExampleEn = computed(() => {
   if (!currentWord.value) return ''
   if (currentWord.value.example_en) return currentWord.value.example_en
+  if (currentWord.value.example) return currentWord.value.example
   if (currentWord.value.examples) {
     return Array.isArray(currentWord.value.examples) ? currentWord.value.examples[0] : currentWord.value.examples.split('|')[0]
   }
@@ -535,8 +552,43 @@ const currentCategoryLabel = computed(() => {
 })
 
 const isCurrentMastered = computed(() => {
-  return currentWord.value?.status === 'mastered' || currentWord.value?.is_remembered === true
+  return (
+    currentWord.value?.status === 'mastered' ||
+    currentWord.value?.is_remembered === true ||
+    currentWord.value?.mastered === true
+  )
 })
+
+let historySyncTimer = null
+const recordFlashcardSessionHistory = () => {
+  if (historySyncTimer) clearTimeout(historySyncTimer)
+  historySyncTimer = setTimeout(() => {
+    const total = props.words?.length || 1
+    const masteredCount = (props.words || []).filter(
+      w => w?.status === 'mastered' || w?.is_remembered === true || w?.mastered === true
+    ).length
+    const studiedCount = Math.max(masteredCount, Math.min(total, currentIndex.value + 1))
+    const pct = total > 0 ? Math.round((studiedCount / total) * 100) : 0
+    const currentPath = route?.fullPath || '/daily'
+    const refKey = `flashcard:${route?.path || '/daily'}:${(props.categoryTitle || 'deck').slice(0, 40)}`
+
+    historyStore.logActivity({
+      activity_type: 'flashcard',
+      reference_id: refKey,
+      upsert_by_ref: true,
+      title: props.categoryTitle || currentCategoryLabel.value || 'Học Thẻ 3D Flashcard',
+      category: 'Thẻ 3D',
+      route_path: currentPath,
+      score: masteredCount,
+      total_items: total,
+      accuracy_percent: total > 0 ? Math.round((masteredCount / total) * 100) : pct,
+      progress_percent: pct,
+      xp_earned: masteredCount * 5,
+      status: masteredCount >= total && total > 0 ? 'completed' : 'in_progress',
+      status_note: `Đã thuộc ${masteredCount}/${total} thẻ 3D • Đang xem thẻ ${currentIndex.value + 1}/${total}`
+    })
+  }, 600)
+}
 
 const resetRecallState = () => {
   typedRecallWord.value = ''
@@ -657,7 +709,7 @@ const recordCurrent = () => {
 }
 
 const markCurrentMastered = () => {
-  if (!authStore.isAuthenticated) {
+  if (!authStore.isAuthenticated && !props.allowGuestStatus) {
     authStore.promptLogin('Vui lòng đăng nhập để lưu tiến độ "Đã nhớ" vào tài khoản của bạn.')
     return
   }
@@ -667,17 +719,21 @@ const markCurrentMastered = () => {
     if ('is_remembered' in currentWord.value) {
       currentWord.value.is_remembered = true
     }
+    if ('mastered' in currentWord.value) {
+      currentWord.value.mastered = true
+    }
     toast.mastered(`Tuyệt vời! Đã thuộc: "${wordText}"`, 'Đã nhớ (+5 XP)')
     emit('status-updated', { wordId: currentWord.value.id, status: 'mastered', word: currentWord.value })
     emit('update-status', { wordId: currentWord.value.id, status: 'mastered', word: currentWord.value })
-    if (currentIndex.value < props.words.length - 1) {
+    recordFlashcardSessionHistory()
+    if (props.autoAdvanceOnStatus && currentIndex.value < props.words.length - 1) {
       nextCard()
     }
   }
 }
 
 const markCurrentLearning = () => {
-  if (!authStore.isAuthenticated) {
+  if (!authStore.isAuthenticated && !props.allowGuestStatus) {
     authStore.promptLogin('Vui lòng đăng nhập để lưu tiến độ "Cần ôn" vào tài khoản của bạn.')
     return
   }
@@ -686,6 +742,9 @@ const markCurrentLearning = () => {
     currentWord.value.status = 'learning'
     if ('is_remembered' in currentWord.value) {
       currentWord.value.is_remembered = false
+    }
+    if ('mastered' in currentWord.value) {
+      currentWord.value.mastered = false
     }
     try {
       const reviewStore = useReviewStore()
@@ -696,7 +755,8 @@ const markCurrentLearning = () => {
     toast.review(`Đã đưa "${wordText}" vào danh sách cần ôn tập.`, 'Cần ôn tập')
     emit('status-updated', { wordId: currentWord.value.id, status: 'learning', word: currentWord.value })
     emit('update-status', { wordId: currentWord.value.id, status: 'learning', word: currentWord.value })
-    if (currentIndex.value < props.words.length - 1) {
+    recordFlashcardSessionHistory()
+    if (props.autoAdvanceOnStatus && currentIndex.value < props.words.length - 1) {
       nextCard()
     }
   }
@@ -714,7 +774,8 @@ const handleKeyDown = (e) => {
   const tag = e.target.tagName.toLowerCase()
   // When focus is inside an input, textarea or select, NEVER trigger shortcuts!
   if (tag === 'input' || tag === 'textarea' || tag === 'select') return
-  if (document.querySelector('.modal.show')) return
+  const openModal = document.querySelector('.modal.show, .base-modal-backdrop')
+  if (openModal && (!playerRootRef.value || !openModal.contains(playerRootRef.value))) return
 
   if (e.code === 'Space') {
     e.preventDefault()
@@ -760,15 +821,17 @@ onMounted(() => {
 
 onUnmounted(() => {
   window.removeEventListener('keydown', handleKeyDown)
+  if (historySyncTimer) clearTimeout(historySyncTimer)
   speech.stopSpeech()
   speech.stopListening()
 })
 </script>
 
 <style scoped>
-/* 3D SCENE & PERSPECTIVE */
+/* 3D SCENE & PERSPECTIVE (Safari iOS / Chrome / Android Zero-Flicker GPU Standard) */
 .perspective-1000 {
-  perspective: 1000px;
+  perspective: 1400px;
+  -webkit-perspective: 1400px;
 }
 
 .card-scene {
@@ -779,15 +842,20 @@ onUnmounted(() => {
 }
 
 .flashcard-3d-box {
-  min-height: 440px;
+  min-height: 430px;
   position: relative;
 }
 
+.is-compact-player .flashcard-3d-box,
+.is-compact-player .flashcard-3d-inner {
+  min-height: 390px;
+}
+
 .flashcard-3d-inner {
-  min-height: 440px;
+  min-height: 430px;
   transform-style: preserve-3d;
   -webkit-transform-style: preserve-3d;
-  transition: transform 0.5s cubic-bezier(0.4, 0.2, 0.2, 1), box-shadow 0.3s ease;
+  transition: transform 0.52s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.3s ease;
   will-change: transform;
   border-radius: 1.25rem;
 }
@@ -812,7 +880,7 @@ onUnmounted(() => {
   transform: scale(0.992) rotateY(180deg);
 }
 
-/* CARD FACES WITH SAFE HARDWARE ACCELERATION */
+/* CARD FACES WITH SAFE HARDWARE ACCELERATION & ANTI-Z-FIGHTING */
 .card-face {
   position: absolute;
   top: 0;
@@ -821,22 +889,47 @@ onUnmounted(() => {
   height: 100%;
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
-  transform: translateZ(0);
   border-radius: 1.25rem;
   overflow: hidden;
 }
 
 .card-face-front {
+  transform: rotateY(0deg) translateZ(1px);
+  -webkit-transform: rotateY(0deg) translateZ(1px);
   z-index: 2;
 }
 
 .card-face-back {
-  transform: rotateY(180deg) translateZ(0);
+  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+  color: #0f172a;
+  transform: rotateY(180deg) translateZ(1px);
+  -webkit-transform: rotateY(180deg) translateZ(1px);
   z-index: 1;
+}
+
+:global([data-bs-theme="dark"]) .card-face-back {
+  background: linear-gradient(165deg, #0f1f1c 0%, #162925 100%);
+  color: #f1f5f9;
+  border: 1px solid rgba(94, 234, 212, 0.2) !important;
+}
+
+:global([data-bs-theme="dark"]) .card-face-back .bg-light {
+  background-color: rgba(255, 255, 255, 0.06) !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+}
+
+:global([data-bs-theme="dark"]) .card-face-back .compact-recall-bar {
+  background: rgba(15, 23, 42, 0.85) !important;
+  border-color: rgba(94, 234, 212, 0.3) !important;
+}
+
+:global([data-bs-theme="dark"]) .card-face-back .compact-recall-input {
+  color: #f8fafc !important;
 }
 
 .rotate-y-180 {
   transform: rotateY(180deg);
+  -webkit-transform: rotateY(180deg);
 }
 
 /* ISOLATED INTERACTIVE ZONES & INPUT */

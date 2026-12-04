@@ -471,6 +471,26 @@ class CurriculumRoadmapController extends Controller
             ? min(100, round(($rememberedCount / $topic->total_terms) * 100))
             : 0;
 
+        $accuracy = $totalQuestions > 0 ? round(($finalScore / $totalQuestions) * 100, 1) : 0;
+        \App\Models\UserLearningHistory::recordActivity(
+            $user->id,
+            'curriculum',
+            ($topic->title ?? 'Chủ đề Lộ trình') . " • Giai đoạn {$stageNum}",
+            [
+                'reference_id' => "curr_{$topicId}_{$stageNum}",
+                'category' => 'Lộ trình 25 Chủ đề',
+                'route_path' => "/curriculum/{$topicId}/stage/{$stageNum}",
+                'score' => (int) $finalScore,
+                'total_items' => (int) $totalQuestions,
+                'accuracy_percent' => min(100, $accuracy),
+                'progress_percent' => 100,
+                'xp_earned' => (int) ($finalScore * 10),
+                'status' => ($accuracy >= 80) ? 'completed' : 'needs_review',
+                'difficulty' => $stageNum <= 3 ? 'Dễ' : ($stageNum <= 7 ? 'Trung bình' : 'Khó'),
+            ],
+            "curr_{$topicId}_{$stageNum}"
+        );
+
         return response()->json([
             'status' => 'success',
             'message' => 'Lưu kết quả giai đoạn thành công!',
@@ -559,6 +579,26 @@ class CurriculumRoadmapController extends Controller
         $progressPercent = $topic->total_terms > 0 
             ? min(100, round(($rememberedCount / $topic->total_terms) * 100))
             : 0;
+
+        $accuracy = $totalQuestions > 0 ? round(($finalScore / $totalQuestions) * 100, 1) : 0;
+        \App\Models\UserLearningHistory::recordActivity(
+            $user->id,
+            'curriculum',
+            ($topic->title ?? 'Chủ đề Lộ trình') . " • Giai đoạn {$stageNum}",
+            [
+                'reference_id' => "curr_{$topicId}_{$stageNum}",
+                'category' => 'Lộ trình 25 Chủ đề',
+                'route_path' => "/curriculum/{$topicId}/stage/{$stageNum}",
+                'score' => (int) $finalScore,
+                'total_items' => (int) $totalQuestions,
+                'accuracy_percent' => min(100, $accuracy),
+                'progress_percent' => 100,
+                'xp_earned' => (int) ($finalScore * 10),
+                'status' => ($accuracy >= 80) ? 'completed' : 'needs_review',
+                'difficulty' => $stageNum <= 3 ? 'Dễ' : ($stageNum <= 7 ? 'Trung bình' : 'Khó'),
+            ],
+            "curr_{$topicId}_{$stageNum}"
+        );
 
         return response()->json([
             'status' => 'success',

@@ -300,17 +300,50 @@
               </div>
             </div>
 
-            <!-- Progress 6: Chép chính tả -->
-            <div class="mb-2">
+            <!-- Progress 6: Chép chính tả (Listening) -->
+            <div class="mb-3">
               <div class="d-flex justify-content-between align-items-center mb-1 fs-7">
-                <span class="fw-bold d-flex align-items-center gap-1.5">
+                <router-link to="/dictation" class="fw-bold d-flex align-items-center gap-1.5 text-decoration-none text-body">
                   <i class="bi bi-headphones text-info"></i>
-                  <span>Chép chính tả (Dictation Arena)</span>
-                </span>
+                  <span>Luyện nghe chép chính tả (Dictation)</span>
+                </router-link>
                 <div class="d-flex gap-2">
-                  <span class="text-muted">{{ dictationCompletedCount }} câu đã chép</span>
+                  <span class="text-muted">{{ dictationCompletedCount }} câu • {{ listeningLessonsCount }} bài xong</span>
                 </div>
               </div>
+              <div class="progress" style="height: 10px; border-radius: 999px;">
+                <div
+                  class="progress-bar bg-info rounded-pill"
+                  role="progressbar"
+                  :style="{ width: `${Math.min(100, listeningPercent)}%` }"
+                ></div>
+              </div>
+            </div>
+
+            <!-- Progress 7: Luyện viết (Writing Studio) -->
+            <div class="mb-2">
+              <div class="d-flex justify-content-between align-items-center mb-1 fs-7">
+                <router-link to="/writing" class="fw-bold d-flex align-items-center gap-1.5 text-decoration-none text-body">
+                  <i class="bi bi-pen-fill text-primary"></i>
+                  <span>Luyện viết (HiDPI Canvas & IELTS)</span>
+                </router-link>
+                <div class="d-flex gap-2">
+                  <span class="text-muted">{{ writingCompletedItemsCount }} mục • {{ writingLessonsCount }} bài xong</span>
+                </div>
+              </div>
+              <div class="progress" style="height: 10px; border-radius: 999px;">
+                <div
+                  class="progress-bar bg-primary rounded-pill"
+                  role="progressbar"
+                  :style="{ width: `${Math.min(100, writingPercent)}%` }"
+                ></div>
+              </div>
+            </div>
+
+            <div class="pt-2 text-end">
+              <router-link to="/history" class="btn btn-sm btn-outline-secondary rounded-pill px-3 py-1 fs-8 fw-bold text-decoration-none">
+                <i class="bi bi-clock-history me-1 text-teal"></i> Xem nhật ký Lịch sử chi tiết →
+              </router-link>
             </div>
           </div>
 
@@ -684,12 +717,14 @@
 import { ref, computed, watch, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/authStore'
+import { useHistoryStore } from '@/stores/historyStore'
 import { useSpeech } from '@/composables/useSpeech'
 import { useToast } from '@/composables/useToast'
 import { NAV_CATALOG, DEFAULT_HEADER_NAV_IDS, MAX_HEADER_NAV_ITEMS, MIN_HEADER_NAV_ITEMS, sanitizeHeaderNavIds, buildOrderedMoreItems } from '@/constants/navCatalog'
 import axios from 'axios'
 
 const authStore = useAuthStore()
+const historyStore = useHistoryStore()
 const router = useRouter()
 const speech = useSpeech()
 const toast = useToast()
@@ -871,12 +906,48 @@ const cefrMasteredCount = computed(() => {
 const cefrPercent = computed(() => Math.min(100, (cefrMasteredCount.value / 4922) * 100))
 
 const dictationCompletedCount = computed(() => {
+  const serverVal = Number(authStore.stats?.listening_completed_sentences || 0)
   try {
     const saved = JSON.parse(localStorage.getItem('oxford_dictation_completed') || '{}')
-    return Object.values(saved).filter(Boolean).length
+    const localVal = Object.values(saved).filter(Boolean).length
+    return Math.max(serverVal, localVal)
   } catch (e) {
-    return 0
+    return serverVal
   }
+})
+
+const listeningLessonsCount = computed(() => {
+  return Number(authStore.stats?.listening_completed_lessons || 0)
+})
+
+const listeningPercent = computed(() => {
+  return Math.min(100, Math.round((dictationCompletedCount.value / 120) * 100))
+})
+
+const writingCompletedItemsCount = computed(() => {
+  const serverItems = Number(authStore.stats?.writing_completed_items || 0)
+  try {
+    const localMap = JSON.parse(localStorage.getItem('oxford_writing_progress_v1') || '{}')
+    const localItems = Object.values(localMap).reduce((sum, item) => sum + Number(item?.completed_count || 0), 0)
+    return Math.max(serverItems, localItems)
+  } catch (e) {
+    return serverItems
+  }
+})
+
+const writingLessonsCount = computed(() => {
+  const serverLessons = Number(authStore.stats?.writing_completed_lessons || 0)
+  try {
+    const localMap = JSON.parse(localStorage.getItem('oxford_writing_progress_v1') || '{}')
+    const localDone = Object.values(localMap).filter(item => item?.status === 'completed').length
+    return Math.max(serverLessons, localDone)
+  } catch (e) {
+    return serverLessons
+  }
+})
+
+const writingPercent = computed(() => {
+  return Math.min(100, Math.round((writingCompletedItemsCount.value / 16) * 100))
 })
 
 const plantStage = computed(() => {
@@ -900,6 +971,12 @@ const executeResetProgress = async () => {
   isResetting.value = true
   try {
     const res = await axios.post('/api/auth/reset-progress')
+    localStorage.removeItem('oxford_dictation_completed')
+    localStorage.removeItem('oxford_dictation_progress_v2')
+    localStorage.removeItem('oxford_writing_progress_v1')
+    localStorage.removeItem('oxford_study_history')
+    historyStore.localRecords = []
+    historyStore.serverRecords = []
     await authStore.fetchMe()
     showResetConfirm.value = false
     toast.success(res.data.message || 'Đã đặt lại toàn bộ tiến độ học thành công!', 'Đặt lại tiến độ')

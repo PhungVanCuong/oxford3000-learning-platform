@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Models\UserVocabularyProgress;
 use App\Models\UserGrammarProgress;
 use App\Models\QuizHistory;
+use App\Models\UserLearningHistory;
 use Carbon\Carbon;
 
 class ProgressController extends Controller
@@ -116,6 +117,53 @@ class ProgressController extends Controller
         }
         $user->save();
 
+        // Sync unified UserLearningHistory
+        $routePath = match ($validated['quiz_type']) {
+            'grammar' => '/grammar',
+            'topic_vocab' => '/topics',
+            default => '/daily',
+        };
+        $catLabel = match ($validated['quiz_type']) {
+            'grammar' => 'Ngữ pháp',
+            'topic_vocab' => 'Chủ đề Từ vựng',
+            default => 'Học theo ngày',
+        };
+
+        $mappedQuestions = [];
+        foreach ($answers as $qIdx => $ans) {
+            $isCorrect = !empty($ans['is_correct']);
+            $hasAns = isset($ans['user_answer']) && $ans['user_answer'] !== '' && $ans['user_answer'] !== null;
+            $mappedQuestions[] = [
+                'num' => $qIdx + 1,
+                'status' => $isCorrect ? 'correct' : (!$hasAns ? 'unanswered' : 'incorrect'),
+                'status_label' => $isCorrect ? 'Đúng' : (!$hasAns ? 'Chưa làm' : 'Sai'),
+                'type_label' => 'Trắc nghiệm từ vựng',
+                'prompt' => $ans['prompt'] ?? '',
+                'user_answer' => $ans['user_answer'] ?? null,
+                'correct_answer' => $ans['correct_answer'] ?? '',
+                'explanation' => $ans['explanation'] ?? '',
+            ];
+        }
+
+        UserLearningHistory::recordActivity(
+            $user->id,
+            $validated['quiz_type'] === 'grammar' ? 'grammar' : 'quiz',
+            $validated['reference_info'],
+            [
+                'reference_id' => 'quiz_' . $history->id,
+                'category' => $catLabel,
+                'route_path' => $routePath,
+                'score' => $correctCount,
+                'total_items' => $totalQuestions,
+                'accuracy_percent' => $accuracyPercent,
+                'progress_percent' => 100,
+                'xp_earned' => $xpEarned,
+                'status' => ($accuracyPercent >= 80) ? 'completed' : 'needs_review',
+                'difficulty' => 'Trắc nghiệm',
+                'meta_json' => ['questions' => $mappedQuestions],
+            ]
+        );
+
         return response()->json([
             'status' => 'success',
             'data' => [
@@ -175,6 +223,53 @@ class ProgressController extends Controller
             $user->last_study_date = $today;
         }
         $user->save();
+
+        // Sync unified UserLearningHistory
+        $routePath = match ($validated['quiz_type']) {
+            'grammar' => '/grammar',
+            'topic_vocab' => '/topics',
+            default => '/daily',
+        };
+        $catLabel = match ($validated['quiz_type']) {
+            'grammar' => 'Ngữ pháp',
+            'topic_vocab' => 'Chủ đề Từ vựng',
+            default => 'Học theo ngày',
+        };
+
+        $mappedQuestions = [];
+        foreach ($answers as $qIdx => $ans) {
+            $isCorrect = !empty($ans['is_correct']);
+            $hasAns = isset($ans['user_answer']) && $ans['user_answer'] !== '' && $ans['user_answer'] !== null;
+            $mappedQuestions[] = [
+                'num' => $qIdx + 1,
+                'status' => $isCorrect ? 'correct' : (!$hasAns ? 'unanswered' : 'incorrect'),
+                'status_label' => $isCorrect ? 'Đúng' : (!$hasAns ? 'Chưa làm' : 'Sai'),
+                'type_label' => 'Trắc nghiệm từ vựng',
+                'prompt' => $ans['prompt'] ?? '',
+                'user_answer' => $ans['user_answer'] ?? null,
+                'correct_answer' => $ans['correct_answer'] ?? '',
+                'explanation' => $ans['explanation'] ?? '',
+            ];
+        }
+
+        UserLearningHistory::recordActivity(
+            $user->id,
+            $validated['quiz_type'] === 'grammar' ? 'grammar' : 'quiz',
+            $validated['reference_info'],
+            [
+                'reference_id' => 'quiz_' . $history->id,
+                'category' => $catLabel,
+                'route_path' => $routePath,
+                'score' => $correctCount,
+                'total_items' => $totalQuestions,
+                'accuracy_percent' => $accuracyPercent,
+                'progress_percent' => 100,
+                'xp_earned' => $xpEarned,
+                'status' => ($accuracyPercent >= 80) ? 'completed' : 'needs_review',
+                'difficulty' => 'Trắc nghiệm',
+                'meta_json' => ['questions' => $mappedQuestions],
+            ]
+        );
 
         return response()->json([
             'status' => 'success',

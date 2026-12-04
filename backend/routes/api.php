@@ -18,6 +18,8 @@ use App\Http\Controllers\Api\ActivityController;
 use App\Http\Controllers\Api\GoogleAuthController;
 use App\Http\Controllers\Api\AiController;
 use App\Http\Controllers\Api\DictationController;
+use App\Http\Controllers\Api\HistoryController;
+use App\Http\Controllers\Api\WritingController;
 
 // 1. Authentication & Profile
 Route::post('/auth/login', [AuthController::class, 'login']);
@@ -66,13 +68,17 @@ Route::get('/arena/rooms/{id}', [ArenaController::class, 'show']);
 Route::post('/arena/rooms/{id}/start', [ArenaController::class, 'start']);
 Route::post('/arena/rooms/{id}/answer', [ArenaController::class, 'submitAnswer']);
 
-// 4.2 User Activity, Productivity Charts, Tree & Notebook Sync
+// 4.2 User Activity, Productivity Charts, Tree, History & Notebook Sync
 Route::get('/user/study-stats', [ActivityController::class, 'getStudyStats']);
 Route::get('/user/contribution-heatmap', [ActivityController::class, 'getContributionHeatmap']);
 Route::get('/user/tree-state', [ActivityController::class, 'getTreeState']);
 Route::post('/user/study-action', [ActivityController::class, 'logStudyAction']);
 Route::get('/user/notebook', [ActivityController::class, 'getNotebook']);
 Route::post('/user/notebook/sync', [ActivityController::class, 'syncNotebook']);
+Route::get('/user/history', [HistoryController::class, 'index']);
+Route::post('/user/history', [HistoryController::class, 'store']);
+Route::delete('/user/history', [HistoryController::class, 'clearAll']);
+Route::delete('/user/history/{id}', [HistoryController::class, 'destroy']);
 Route::get('/cefr/overrides', [ActivityController::class, 'getCefrOverrides']);
 
 // 5. 44 IPA Sounds
@@ -105,11 +111,19 @@ Route::post('/ai/chat', [AiController::class, 'chat']);
 Route::post('/ai/explain', [AiController::class, 'explain']);
 Route::post('/ai/generate-examples', [AdminController::class, 'generateAiExamples']);
 
-// 10.1 Dictation (Nghe chép chính tả như DailyDictation)
+// 10.1 Dictation (Nghe chép chính tả & Lưu tiến độ)
 Route::get('/dictation/categories', [DictationController::class, 'getCategories']);
 Route::get('/dictation/lessons', [DictationController::class, 'getLessons']);
+Route::get('/dictation/progress', [DictationController::class, 'getProgress']);
+Route::post('/dictation/progress', [DictationController::class, 'saveProgress']);
 Route::get('/dictation/lesson/{slug}', [DictationController::class, 'getLesson']);
 Route::post('/dictation/submit-challenge', [DictationController::class, 'submitChallenge']);
+
+// 10.2 Writing Studio (Luyện viết Canvas HiDPI & Viết câu + Lưu tiến độ)
+Route::get('/writing/lessons', [WritingController::class, 'getLessons']);
+Route::get('/writing/progress', [WritingController::class, 'getProgress']);
+Route::post('/writing/progress', [WritingController::class, 'saveProgress']);
+Route::post('/writing/evaluate', [WritingController::class, 'evaluateSentence']);
 
 // 11. NEW CURRICULUM ROADMAP (Lộ trình 25 Chủ đề Chuyên sâu từ 25 files CSV x 10 Giai đoạn x 200 câu)
 Route::get('/curriculum', [CurriculumRoadmapController::class, 'index']);
@@ -140,6 +154,12 @@ Route::prefix('admin')->group(function () {
     Route::post('/grammars', [AdminController::class, 'createGrammar']);
     Route::put('/grammars/{id}', [AdminController::class, 'updateGrammar']);
     Route::delete('/grammars/{id}', [AdminController::class, 'deleteGrammar']);
+
+    // Admin Dictation & Writing Sync Management
+    Route::post('/dictation/lessons', [DictationController::class, 'adminSaveLesson']);
+    Route::delete('/dictation/lessons/{id}', [DictationController::class, 'adminDeleteLesson']);
+    Route::post('/writing/lessons', [WritingController::class, 'adminSaveLesson']);
+    Route::delete('/writing/lessons/{id}', [WritingController::class, 'adminDeleteLesson']);
 
     // Admin Curriculum Management
     Route::get('/curriculum/topics', [CurriculumRoadmapController::class, 'adminGetTopics']);
