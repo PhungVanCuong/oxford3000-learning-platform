@@ -735,10 +735,10 @@
         <!-- Unified 3D Flashcard Player (Single Source of Truth) -->
         <FlashcardPlayer
           :words="formattedPhrasalWords"
+          :deck-key="`phrasal_${selectedFlashPart}`"
           :categoryTitle="getFlashPartLabel()"
           :initialIndex="currentFlashIndex"
           @status-updated="handleFlashcardStatusUpdated"
-          @update-status="handleFlashcardStatusUpdated"
           @index-changed="idx => currentFlashIndex = idx"
         />
       </div>
@@ -754,6 +754,7 @@ import { useAuthStore } from '@/stores/authStore'
 import { useSpeech } from '@/composables/useSpeech'
 import { useToast } from '@/composables/useToast'
 import { useReviewStore } from '@/stores/reviewStore'
+import { useCardStatusQueue } from '@/composables/useCardStatusQueue'
 import FlashcardPlayer from '@/components/FlashcardPlayer.vue'
 import SmartPagination from '@/components/SmartPagination.vue'
 
@@ -762,6 +763,11 @@ const router = useRouter()
 const authStore = useAuthStore()
 const speech = useSpeech()
 const toast = useToast()
+const statusQueue = useCardStatusQueue({
+  onError: () => {
+    toast.warning('Mạng chập chờn — chưa kịp lưu trạng thái cụm từ!', 'Lỗi đồng bộ')
+  }
+})
 
 // Tabs
 const activeMainTab = ref('pdf_phrases') // 'pdf_phrases' | 'phrasal_verbs_100' | 'methods' | 'exercises' | 'flashcard'
@@ -904,11 +910,11 @@ const formattedPhrasalWords = computed(() => {
   }))
 })
 
-// Unified status update handler emitted from FlashcardPlayer
+// Unified status update handler emitted from FlashcardPlayer (avoid duplicate toast)
 const handleFlashcardStatusUpdated = ({ wordId, status }) => {
   const item = flashcardItems.value.find(p => p.id === wordId)
   if (item) {
-    markPhraseStatus(item, status)
+    markPhraseStatus(item, status, { silentToast: true })
   }
 }
 
@@ -1079,20 +1085,31 @@ const selectPart = (part) => {
   fetchPhrases()
 }
 
-const markPhraseStatus = async (phrase, status) => {
+const markPhraseStatus = (phrase, status, options = {}) => {
   if (!phrase) return
   if (!authStore.isAuthenticated) {
     authStore.promptLogin('Vui lòng đăng nhập để lưu tiến độ học cụm từ và tích lũy điểm số!')
     return
   }
 
-  try {
-    await axios.post('/api/phrasal-verbs/status', {
-      phrase_id: phrase.id,
-      status,
-    })
-    phrase.status = status
+  const prevStatus = phrase.status
+  // Optimistic local state update (never resets Flashcard index!)
+  phrase.status = status
 
+  if (prevStatus !== status) {
+    if (status === 'mastered') {
+      stats.value.mastered = (stats.value.mastered || 0) + 1
+      if (prevStatus === 'learning') stats.value.learning = Math.max(0, (stats.value.learning || 0) - 1)
+    } else if (status === 'learning') {
+      stats.value.learning = (stats.value.learning || 0) + 1
+      if (prevStatus === 'mastered') stats.value.mastered = Math.max(0, (stats.value.mastered || 0) - 1)
+    }
+    if (stats.value.total_phrases > 0) {
+      stats.value.percent = Math.min(100, Math.round((stats.value.mastered / stats.value.total_phrases) * 100))
+    }
+  }
+
+  if (!options.silentToast) {
     if (status === 'learning') {
       try {
         const reviewStore = useReviewStore()
@@ -1111,64 +1128,26 @@ const markPhraseStatus = async (phrase, status) => {
     } else if (status === 'mastered') {
       toast.remembered(`Đã đánh dấu "${phrase.phrase}" là đã nhớ.`, 'Đã nhớ cụm từ')
     }
-
-    await fetchStats()
-    await authStore.fetchMe()
-  } catch (err) {
-    console.error('Failed to mark phrase status:', err)
   }
+
+  statusQueue.enqueue(`phrase_${phrase.id}`, () =>
+    axios.post('/api/phrasal-verbs/status', {
+      phrase_id: phrase.id,
+      status,
+    }),
+    {
+      onSuccess: (res) => {
+        const totalXp = res?.data?.data?.total_xp ?? res?.data?.data?.xp_points
+        if (authStore.user && totalXp !== undefined) {
+          authStore.user.xp_points = totalXp
+        }
+      }
+    }
+  )
 }
 
-const prevFlash = () => {
-  if (currentFlashIndex.value > 0) {
-    currentFlashIndex.value--
-    isFlipped.value = false
-    flashScoreResult.value = null
-  }
-}
-
-const nextFlash = () => {
-  if (currentFlashIndex.value < flashcardItems.value.length - 1) {
-    currentFlashIndex.value++
-    isFlipped.value = false
-    flashScoreResult.value = null
-  }
-}
-
-const handleKeyDown = (e) => {
-  // FlashcardPlayer already handles keyboard shortcuts in flashcard mode
-  if (activeMainTab.value === 'flashcard') return
-  if (tag === 'input' || tag === 'textarea' || tag === 'select') return
-  if (document.querySelector('.modal.show')) return
-
-  if (e.code === 'Space') {
-    e.preventDefault()
-    isFlipped.value = !isFlipped.value
-  } else if (e.key === 'ArrowLeft' || e.key === 'q' || e.key === 'Q') {
-    e.preventDefault()
-    prevFlash()
-  } else if (e.key === 'ArrowRight' || e.key === 'e' || e.key === 'E') {
-    e.preventDefault()
-    nextFlash()
-  } else if (e.key === 'a' || e.key === 'A') {
-    e.preventDefault()
-    if (currentFlashItem.value?.phrase) {
-      speech.speak(currentFlashItem.value.phrase)
-    }
-  } else if (e.key === 'd' || e.key === 'D') {
-    e.preventDefault()
-    toggleSpeechForFlashcard()
-  } else if (e.key === 's' || e.key === 'S') {
-    e.preventDefault()
-    if (currentFlashItem.value) {
-      markPhraseStatus(currentFlashItem.value, 'mastered')
-    }
-  } else if (e.key === 'x' || e.key === 'X') {
-    e.preventDefault()
-    if (currentFlashItem.value) {
-      markPhraseStatus(currentFlashItem.value, 'learning')
-    }
-  }
+const handleKeyDown = () => {
+  // FlashcardPlayer handles all 3D flashcard keyboard shortcuts natively via event.code
 }
 
 onMounted(async () => {

@@ -1,22 +1,22 @@
 <template>
   <div ref="playerRootRef" class="flashcard-player w-100 mx-auto" :class="compact ? 'my-1 is-compact-player' : 'my-3'" style="max-width: 920px;">
     <!-- 1. Helper Tips Banner (Desktop: Phím tắt đầy đủ; Mobile: Chỉ dẫn chạm ngón tay) -->
-    <div class="alert alert-primary bg-primary-subtle border-primary-subtle text-primary-emphasis d-none d-md-flex align-items-center justify-content-between py-2 px-3 mb-3 rounded-3 shadow-xs fs-7">
+    <div class="flashcard-tip-banner alert alert-primary bg-primary-subtle border-primary-subtle text-primary-emphasis d-none d-md-flex align-items-center justify-content-between py-2 px-3 mb-3 rounded-3 shadow-xs fs-7">
       <div class="d-flex align-items-center gap-2 flex-wrap">
         <i class="bi bi-lightbulb-fill text-warning fs-6"></i>
         <span>
           <strong>Phím tắt:</strong>
           <code>Space</code>: Lật thẻ |
-          <code>Q / ←</code>: Trước |
-          <code>E / →</code>: Tiếp |
-          <code>A</code>: Nghe |
-          <code>D</code>: Luyện nói |
+          <code>A / ←</code>: Trước |
+          <code>D / →</code>: Tiếp |
+          <code>Q</code>: Nghe |
+          <code>E</code>: Luyện nói |
           <code>S</code>: Đã nhớ |
-          <code>X</code>: Cần ôn
+          <code>W</code>: Cần ôn
         </span>
       </div>
-      <div class="badge bg-primary text-white ms-2 fs-7 px-2.5 py-1 rounded-pill shrink-0">
-        {{ currentIndex + 1 }} / {{ words.length }}
+      <div class="badge bg-primary text-white ms-2 fs-7 px-2.5 py-1 rounded-pill flex-shrink-0">
+        {{ words.length > 0 ? currentIndex + 1 : 0 }} / {{ words.length }}
       </div>
     </div>
 
@@ -172,18 +172,18 @@
 
         <!-- ================= BACK FACE (Mặt Sau: Nghĩa Tiếng Việt, Cấu Trúc/Mẫu Câu, Ô GÕ LẠI TỪ & NÚT XEM KẾT QUẢ) ================= -->
         <div
-          class="card-face card-face-back position-absolute top-0 start-0 w-100 h-100 rounded-4 p-3.5 p-md-5 d-flex flex-column justify-content-between border-0 shadow-lg"
+          class="card-face card-face-back position-absolute top-0 start-0 w-100 h-100 rounded-4 p-3.5 p-md-5 d-flex flex-column justify-content-between shadow-lg"
         >
           <!-- Top Bar Mặt Sau: Có nhãn, Copy, Tra nhanh & Nút Lật Về Mặt Trước -->
           <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
-            <span class="badge bg-success-subtle text-success fw-bold fs-8 px-3 py-1.5 rounded-pill border border-success-subtle shadow-2xs">
+            <span class="back-badge-pill badge bg-success-subtle text-success fw-bold fs-8 px-3 py-1.5 rounded-pill border border-success-subtle shadow-2xs">
               MẶT SAU • NGHĨA & BẢN DỊCH
             </span>
             <div class="d-inline-flex align-items-center gap-1.5 interactive-zone" @click.stop>
               <button
                 type="button"
                 @click.stop="copyWord(currentWordMeaning)"
-                class="btn btn-sm btn-outline-secondary rounded-pill px-2.5 py-1 fs-9 fw-bold d-inline-flex align-items-center gap-1"
+                class="back-action-ghost btn btn-sm btn-outline-secondary rounded-pill px-2.5 py-1 fs-9 fw-bold d-inline-flex align-items-center gap-1"
                 title="Sao chép nghĩa tiếng Việt"
               >
                 <i class="bi bi-clipboard"></i>
@@ -201,7 +201,7 @@
               <button
                 type="button"
                 @click.stop="toggleFlip"
-                class="interactive-zone btn btn-sm btn-outline-secondary rounded-pill px-3 py-1 fs-8 fw-bold d-inline-flex align-items-center gap-1.5 shadow-2xs transition-all hover-shadow"
+                class="back-action-ghost interactive-zone btn btn-sm btn-outline-secondary rounded-pill px-3 py-1 fs-8 fw-bold d-inline-flex align-items-center gap-1.5 shadow-2xs transition-all hover-shadow"
                 title="Lật thẻ về mặt trước"
               >
                 <i class="bi bi-arrow-return-left"></i>
@@ -212,30 +212,30 @@
 
           <!-- Meaning & Vietnamese Translation Section (Scrollable with Compact Input) -->
           <div class="card-face-body flex-grow-1 overflow-y-auto custom-card-scrollbar py-1 text-center d-flex flex-column justify-content-center">
-            <div class="text-muted fs-9 mb-0.5 fw-bold text-uppercase letter-spacing-1">Dịch nghĩa tiếng Việt:</div>
-            <h2 class="fw-bold text-success mb-1 card-selectable-text" style="font-size: clamp(1.3rem, 3.2vw, 2rem); line-height: 1.25; word-break: break-word;">
+            <div class="back-eyebrow fs-9 mb-0.5 fw-bold text-uppercase letter-spacing-1">Dịch nghĩa tiếng Việt:</div>
+            <h2 class="back-meaning-heading fw-bold mb-1 card-selectable-text" style="font-size: clamp(1.3rem, 3.2vw, 2rem); line-height: 1.25; word-break: break-word;">
               {{ currentWordMeaning }}
             </h2>
 
             <!-- Grammar Pattern / Structure (if present in curriculum data) -->
-            <div v-if="currentWord?.pattern" class="p-1.5 px-2.5 rounded-3 bg-light text-muted fs-9 mb-1.5 border text-start interactive-zone shadow-2xs" @click.stop>
+            <div v-if="currentWord?.pattern" class="back-info-box p-1.5 px-2.5 rounded-3 fs-9 mb-1.5 border text-start interactive-zone shadow-2xs" @click.stop>
               <i class="bi bi-diagram-2 me-1 text-teal"></i>
-              <strong>Mẫu câu / Cấu trúc:</strong> <span class="text-dark-emphasis font-monospace card-selectable-text">{{ currentWord.pattern }}</span>
+              <strong>Mẫu câu / Cấu trúc:</strong> <span class="back-info-text font-monospace card-selectable-text">{{ currentWord.pattern }}</span>
             </div>
 
             <!-- Vietnamese translation / Examples list -->
-            <div v-if="currentWord?.example_vi" class="bg-light p-2 rounded-3 text-start border my-1 interactive-zone shadow-2xs" @click.stop>
-              <span class="badge bg-secondary text-white fs-9 mb-0.5 py-0.5 px-2">BẢN DỊCH CÂU VÍ DỤ</span>
-              <p class="fs-8 text-dark-emphasis mb-0 fst-italic card-selectable-text">
+            <div v-if="currentWord?.example_vi" class="back-info-box p-2 rounded-3 text-start border my-1 interactive-zone shadow-2xs" @click.stop>
+              <span class="back-info-badge badge fs-9 mb-0.5 py-0.5 px-2">BẢN DỊCH CÂU VÍ DỤ</span>
+              <p class="back-info-text fs-8 mb-0 fst-italic card-selectable-text">
                 "{{ currentWord.example_vi }}"
               </p>
             </div>
 
             <!-- Multiple Curriculum Examples (if split by |) -->
-            <div v-if="curriculumExamplesList.length > 0" class="bg-light p-2 rounded-3 text-start border my-1 interactive-zone shadow-2xs" @click.stop>
-              <span class="badge bg-secondary text-white fs-9 mb-0.5 py-0.5 px-2">CÂU VÍ DỤ THỰC TẾ ({{ curriculumExamplesList.length }})</span>
+            <div v-if="curriculumExamplesList.length > 0" class="back-info-box p-2 rounded-3 text-start border my-1 interactive-zone shadow-2xs" @click.stop>
+              <span class="back-info-badge badge fs-9 mb-0.5 py-0.5 px-2">CÂU VÍ DỤ THỰC TẾ ({{ curriculumExamplesList.length }})</span>
               <ul class="list-unstyled mb-0 fs-9">
-                <li v-for="(ex, exIdx) in curriculumExamplesList" :key="exIdx" class="text-dark-emphasis mb-0.5 card-selectable-text">
+                <li v-for="(ex, exIdx) in curriculumExamplesList" :key="exIdx" class="back-info-text mb-0.5 card-selectable-text">
                   • <em>{{ ex }}</em>
                 </li>
               </ul>
@@ -249,11 +249,10 @@
             >
               <!-- Slim Pill Input Container -->
               <div
-                class="compact-recall-bar d-flex align-items-center gap-1.5 px-2 py-1 rounded-pill border bg-white shadow-xs transition-all"
+                class="compact-recall-bar d-flex align-items-center gap-1.5 px-2 py-1 rounded-pill border shadow-xs transition-all"
                 :class="{
-                  'border-success bg-success-subtle': isSpellCorrect === true,
-                  'border-danger bg-danger-subtle': isSpellCorrect === false,
-                  'border-teal-subtle': isSpellCorrect === null
+                  'is-correct': isSpellCorrect === true,
+                  'is-wrong': isSpellCorrect === false
                 }"
               >
                 <i class="bi bi-pencil-fill text-teal fs-8 ms-1"></i>
@@ -267,7 +266,7 @@
                   @keydown.stop
                   @click.stop
                   class="compact-recall-input form-control form-control-sm border-0 bg-transparent p-0 fs-8 flex-grow-1"
-                  placeholder="Gõ lại từ..."
+                  placeholder="Gõ lại từ tiếng Anh..."
                   autocomplete="off"
                   autocorrect="off"
                   autocapitalize="off"
@@ -286,7 +285,7 @@
                 <button
                   type="button"
                   @click.stop="revealResultNow"
-                  class="btn btn-xs btn-outline-teal rounded-pill px-2.5 py-1 fw-bold flex-shrink-0 shadow-2xs bg-white d-inline-flex align-items-center gap-1 hover-bg-teal"
+                  class="btn-reveal-answer btn btn-xs btn-outline-teal rounded-pill px-2.5 py-1 fw-bold flex-shrink-0 shadow-2xs d-inline-flex align-items-center gap-1 hover-bg-teal"
                   style="font-size: 11px; height: 28px;"
                   title="Xem đáp án ngay không bị lật thẻ"
                 >
@@ -307,10 +306,10 @@
               </div>
 
               <!-- Answer Reveal Banner (When 'Xem kết quả' is pressed) -->
-              <div v-if="showAnswer" class="mt-1 d-inline-flex align-items-center gap-1.5 px-2.5 py-1 rounded-pill bg-teal-subtle text-teal border border-teal shadow-2xs">
+              <div v-if="showAnswer" class="back-answer-pill mt-1 d-inline-flex align-items-center gap-1.5 px-2.5 py-1 rounded-pill bg-teal-subtle text-teal border border-teal shadow-2xs">
                 <span class="badge bg-teal text-white rounded-pill px-1.5 py-0.5" style="font-size: 8px;">ĐÁP ÁN</span>
-                <strong class="font-monospace fs-8 text-teal">{{ currentWordText }}</strong>
-                <span v-if="currentWordPhonetic" class="text-muted font-monospace" style="font-size: 10px;">({{ currentWordPhonetic }})</span>
+                <strong class="font-monospace fs-8">{{ currentWordText }}</strong>
+                <span v-if="currentWordPhonetic" class="back-eyebrow font-monospace" style="font-size: 10px;">({{ currentWordPhonetic }})</span>
                 <button
                   type="button"
                   @click.stop="speakCurrent"
@@ -325,7 +324,7 @@
           </div>
 
           <!-- Bottom hint to flip back: Click anywhere on whitespace to flip -->
-          <div class="text-center pt-2 border-top text-muted fs-8">
+          <div class="back-footer-hint text-center pt-2 border-top fs-8">
             <i class="bi bi-arrow-repeat me-1"></i>Chạm vào bất kỳ vùng trống nào của thẻ để lật lại mặt trước
           </div>
         </div>
@@ -405,21 +404,44 @@
       </div>
     </div>
 
-    <!-- 4. DESKTOP-ONLY SINGLE-ROW CONTROL BAR (>= 768px, giữ nguyên 100% phím tắt và thiết kế PC / Laptop) -->
-    <div class="d-none d-md-flex align-items-center justify-content-center gap-1.5 flex-nowrap py-1 w-100 flashcard-controls-row">
-      <!-- [← / Q] Prev -->
+    <!-- Inline Completion Notice when finishing the last card (never resets to card 1!) -->
+    <div
+      v-if="deckCompletedNotice && words.length > 0"
+      class="flashcard-complete-banner d-flex align-items-center justify-content-between flex-wrap gap-2 px-3 py-2 mb-2.5 rounded-3 border shadow-2xs fs-8"
+    >
+      <div class="d-flex align-items-center gap-2">
+        <i class="bi bi-trophy-fill text-warning fs-6"></i>
+        <span>
+          <strong>Hoàn thành lượt thẻ 3D!</strong>
+          Đã ghi nhớ <strong class="text-success">{{ masteredDeckCount }} / {{ words.length }}</strong> thẻ trong bộ này.
+        </span>
+      </div>
       <button
+        type="button"
+        @click="restartDeck"
+        class="btn btn-xs btn-outline-teal rounded-pill px-2.5 py-1 fw-bold fs-9"
+      >
+        <i class="bi bi-arrow-counterclockwise me-1"></i> Học lại từ thẻ 1
+      </button>
+    </div>
+
+    <!-- 4. DESKTOP-ONLY SINGLE-ROW CONTROL BAR (>= 768px, chuẩn phím tắt WASD + Q/E + Space) -->
+    <div class="d-none d-md-flex align-items-center justify-content-center gap-1.5 flex-nowrap py-1 w-100 flashcard-controls-row">
+      <!-- [← / A] Prev -->
+      <button
+        type="button"
         @click="prevCard"
         :disabled="currentIndex === 0"
         class="btn btn-outline-secondary btn-sm px-2.5 py-1.5 rounded-3 shadow-sm d-inline-flex align-items-center gap-1 text-nowrap flex-shrink-0 fs-8 border"
-        title="Lùi thẻ (Phím ← hoặc Q)"
+        title="Lùi thẻ (Phím A hoặc ←)"
       >
         <i class="bi bi-chevron-left"></i>
-        <span>[Q] Trước</span>
+        <span>[A] Trước</span>
       </button>
 
       <!-- [Space] Flip -->
       <button
+        type="button"
         @click="toggleFlip"
         class="btn btn-teal btn-sm px-2.5 py-1.5 rounded-3 shadow-sm d-inline-flex align-items-center gap-1 text-nowrap flex-shrink-0 fs-8 fw-bold text-white border"
         title="Lật thẻ (Phím Space)"
@@ -428,29 +450,32 @@
         <span>[Space] Lật thẻ</span>
       </button>
 
-      <!-- [A] Listen -->
+      <!-- [Q] Listen -->
       <button
+        type="button"
         @click="speakCurrent"
         class="btn btn-primary btn-sm px-2.5 py-1.5 rounded-3 shadow-sm d-inline-flex align-items-center gap-1 text-nowrap flex-shrink-0 fs-8 fw-bold border"
-        title="Nghe phát âm chuẩn US (Phím A)"
+        title="Nghe phát âm chuẩn US (Phím Q)"
       >
         <i class="bi bi-volume-up-fill"></i>
-        <span>[A] Nghe US</span>
+        <span>[Q] Nghe US</span>
       </button>
 
-      <!-- [D] Speak -->
+      <!-- [E] Speak -->
       <button
+        type="button"
         @click="recordCurrent"
         class="btn btn-sm px-2.5 py-1.5 rounded-3 shadow-sm d-inline-flex align-items-center gap-1 text-nowrap flex-shrink-0 fs-8 fw-bold border"
         :class="speech.isListening.value ? 'btn-danger animate-mic-pulse text-white' : 'btn-info text-white'"
-        title="Luyện nói Micro (Phím D)"
+        title="Luyện nói Micro (Phím E)"
       >
         <i class="bi" :class="speech.isListening.value ? 'bi-record-fill' : 'bi-mic-fill'"></i>
-        <span>[D] {{ speech.isListening.value ? 'Đang nghe...' : 'Luyện nói' }}</span>
+        <span>[E] {{ speech.isListening.value ? 'Đang nghe...' : 'Luyện nói' }}</span>
       </button>
 
       <!-- [S] Mastered -->
       <button
+        type="button"
         @click="markCurrentMastered"
         class="btn btn-success btn-sm px-2.5 py-1.5 rounded-3 shadow-sm d-inline-flex align-items-center gap-1 text-nowrap flex-shrink-0 fs-8 fw-bold border"
         title="Đã nhớ từ này (Phím S)"
@@ -459,24 +484,26 @@
         <span>[S] Đã nhớ</span>
       </button>
 
-      <!-- [X] Need Review -->
+      <!-- [W] Need Review -->
       <button
+        type="button"
         @click="markCurrentLearning"
         class="btn btn-warning btn-sm text-dark px-2.5 py-1.5 rounded-3 shadow-sm d-inline-flex align-items-center gap-1 text-nowrap flex-shrink-0 fs-8 fw-bold border"
-        title="Cần ôn lại từ này (Phím X)"
+        title="Cần ôn lại từ này (Phím W)"
       >
         <i class="bi bi-arrow-clockwise"></i>
-        <span>[X] Cần ôn</span>
+        <span>[W] Cần ôn</span>
       </button>
 
-      <!-- [→ / E] Next -->
+      <!-- [→ / D] Next -->
       <button
+        type="button"
         @click="nextCard"
-        :disabled="currentIndex === words.length - 1"
+        :disabled="currentIndex >= words.length - 1"
         class="btn btn-outline-secondary btn-sm px-2.5 py-1.5 rounded-3 shadow-sm d-inline-flex align-items-center gap-1 text-nowrap flex-shrink-0 fs-8 border"
-        title="Tiếp thẻ (Phím → hoặc E)"
+        title="Tiếp thẻ (Phím D hoặc →)"
       >
-        <span>[E] Tiếp</span>
+        <span>[D] Tiếp</span>
         <i class="bi bi-chevron-right"></i>
       </button>
     </div>
@@ -497,6 +524,10 @@ const props = defineProps({
     type: Array,
     required: true,
     default: () => [],
+  },
+  deckKey: {
+    type: [String, Number],
+    default: '',
   },
   initialIndex: {
     type: Number,
@@ -524,7 +555,7 @@ const props = defineProps({
   }
 })
 
-const emit = defineEmits(['status-updated', 'update-status', 'index-changed'])
+const emit = defineEmits(['status-updated', 'index-changed', 'deck-completed'])
 
 const route = useRoute()
 const speech = useSpeech()
@@ -535,12 +566,32 @@ const playerRootRef = ref(null)
 
 const currentIndex = ref(props.initialIndex || 0)
 const isFlipped = ref(false)
+const deckCompletedNotice = ref(false)
 const recallInputRef = ref(null)
+
+// Anti-double-trigger guard per cardId (150ms lock for same-card bounce while keeping rapid consecutive cards instant!)
+let lastStatusActionAt = 0
+let lastStatusCardKey = null
 
 // Active recall spelling states
 const typedRecallWord = ref('')
 const showAnswer = ref(false)
 const isSpellCorrect = ref(null) // null | true | false
+
+// Stable deck identity signature — NEVER changes when only a card's status mutates!
+const deckIdentity = computed(() => {
+  if (props.deckKey !== '' && props.deckKey !== null && props.deckKey !== undefined) {
+    return `key:${props.deckKey}`
+  }
+  const list = props.words || []
+  return `ids:${list.map((w, i) => w?.id ?? w?.word ?? w?.term ?? i).join('|')}`
+})
+
+const masteredDeckCount = computed(() => {
+  return (props.words || []).filter(
+    w => w?.status === 'mastered' || w?.is_remembered === true || w?.mastered === true
+  ).length
+})
 
 const currentWord = computed(() => {
   if (!props.words || props.words.length === 0) return null
@@ -771,6 +822,7 @@ const nextCard = () => {
   if (currentIndex.value < props.words.length - 1) {
     currentIndex.value++
     isFlipped.value = false
+    deckCompletedNotice.value = false
     resetRecallState()
     emit('index-changed', currentIndex.value)
   }
@@ -780,9 +832,18 @@ const prevCard = () => {
   if (currentIndex.value > 0) {
     currentIndex.value--
     isFlipped.value = false
+    deckCompletedNotice.value = false
     resetRecallState()
     emit('index-changed', currentIndex.value)
   }
+}
+
+const restartDeck = () => {
+  currentIndex.value = 0
+  isFlipped.value = false
+  deckCompletedNotice.value = false
+  resetRecallState()
+  emit('index-changed', 0)
 }
 
 const speakCurrent = () => {
@@ -803,28 +864,59 @@ const recordCurrent = () => {
   }
 }
 
+const canTriggerStatusAction = (cardKey) => {
+  const now = Date.now()
+  if (lastStatusCardKey === cardKey && now - lastStatusActionAt < 150) {
+    return false
+  }
+  lastStatusCardKey = cardKey
+  lastStatusActionAt = now
+  return true
+}
+
 const markCurrentMastered = () => {
   if (!authStore.isAuthenticated && !props.allowGuestStatus) {
     authStore.promptLogin('Vui lòng đăng nhập để lưu tiến độ "Đã nhớ" vào tài khoản của bạn.')
     return
   }
-  if (currentWord.value) {
-    const wordText = currentWordText.value || 'từ vựng'
-    currentWord.value.status = 'mastered'
-    if ('is_remembered' in currentWord.value) {
-      currentWord.value.is_remembered = true
-    }
-    if ('mastered' in currentWord.value) {
-      currentWord.value.mastered = true
-    }
-    toast.mastered(`Tuyệt vời! Đã thuộc: "${wordText}"`, 'Đã nhớ (+5 XP)')
-    emit('status-updated', { wordId: currentWord.value.id, status: 'mastered', word: currentWord.value })
-    emit('update-status', { wordId: currentWord.value.id, status: 'mastered', word: currentWord.value })
-    recordFlashcardSessionHistory()
-    if (props.autoAdvanceOnStatus && currentIndex.value < props.words.length - 1) {
-      nextCard()
+  const targetCard = currentWord.value
+  if (!targetCard) return
+
+  const cardKey = targetCard.id ?? `${currentIndex.value}:${currentWordText.value}`
+  if (!canTriggerStatusAction(cardKey)) return
+
+  const wordText = currentWordText.value || 'từ vựng'
+  const wasAlreadyMastered = isCurrentMastered.value
+  const isLastCard = currentIndex.value >= props.words.length - 1
+
+  // 1. Optimistic local state update on exact card
+  targetCard.status = 'mastered'
+  if ('is_remembered' in targetCard) {
+    targetCard.is_remembered = true
+  }
+  if ('mastered' in targetCard) {
+    targetCard.mastered = true
+  }
+
+  // 2. Advance IMMEDIATELY (never wait for API, never reset to index 0!)
+  if (props.autoAdvanceOnStatus) {
+    if (!isLastCard) {
+      currentIndex.value = currentIndex.value + 1
+      isFlipped.value = false
+      deckCompletedNotice.value = false
+      resetRecallState()
+      emit('index-changed', currentIndex.value)
+    } else {
+      isFlipped.value = false
+      deckCompletedNotice.value = true
+      resetRecallState()
+      emit('deck-completed', { total: props.words.length, mastered: masteredDeckCount.value })
     }
   }
+
+  toast.mastered(`Tuyệt vời! Đã thuộc: "${wordText}"`, wasAlreadyMastered ? 'Đã ghi nhớ' : 'Đã nhớ (+5 XP)')
+  emit('status-updated', { wordId: targetCard.id, status: 'mastered', word: targetCard })
+  recordFlashcardSessionHistory()
 }
 
 const markCurrentLearning = () => {
@@ -832,29 +924,50 @@ const markCurrentLearning = () => {
     authStore.promptLogin('Vui lòng đăng nhập để lưu tiến độ "Cần ôn" vào tài khoản của bạn.')
     return
   }
-  if (currentWord.value) {
-    const wordText = currentWordText.value || 'từ vựng'
-    currentWord.value.status = 'learning'
-    if ('is_remembered' in currentWord.value) {
-      currentWord.value.is_remembered = false
-    }
-    if ('mastered' in currentWord.value) {
-      currentWord.value.mastered = false
-    }
-    try {
-      const reviewStore = useReviewStore()
-      reviewStore.addWordToReview(currentWord.value)
-    } catch (e) {
-      console.warn('Failed to sync to reviewStore:', e)
-    }
-    toast.review(`Đã đưa "${wordText}" vào danh sách cần ôn tập.`, 'Cần ôn tập')
-    emit('status-updated', { wordId: currentWord.value.id, status: 'learning', word: currentWord.value })
-    emit('update-status', { wordId: currentWord.value.id, status: 'learning', word: currentWord.value })
-    recordFlashcardSessionHistory()
-    if (props.autoAdvanceOnStatus && currentIndex.value < props.words.length - 1) {
-      nextCard()
+  const targetCard = currentWord.value
+  if (!targetCard) return
+
+  const cardKey = targetCard.id ?? `${currentIndex.value}:${currentWordText.value}`
+  if (!canTriggerStatusAction(cardKey)) return
+
+  const wordText = currentWordText.value || 'từ vựng'
+  const isLastCard = currentIndex.value >= props.words.length - 1
+
+  // 1. Optimistic local state update on exact card
+  targetCard.status = 'learning'
+  if ('is_remembered' in targetCard) {
+    targetCard.is_remembered = false
+  }
+  if ('mastered' in targetCard) {
+    targetCard.mastered = false
+  }
+
+  // 2. Advance IMMEDIATELY (never wait for API, never reset to index 0!)
+  if (props.autoAdvanceOnStatus) {
+    if (!isLastCard) {
+      currentIndex.value = currentIndex.value + 1
+      isFlipped.value = false
+      deckCompletedNotice.value = false
+      resetRecallState()
+      emit('index-changed', currentIndex.value)
+    } else {
+      isFlipped.value = false
+      deckCompletedNotice.value = true
+      resetRecallState()
+      emit('deck-completed', { total: props.words.length, mastered: masteredDeckCount.value })
     }
   }
+
+  try {
+    const reviewStore = useReviewStore()
+    reviewStore.addWordToReview(targetCard)
+  } catch (e) {
+    console.warn('Failed to sync to reviewStore:', e)
+  }
+
+  toast.review(`Đã đưa "${wordText}" vào danh sách cần ôn tập.`, 'Cần ôn tập')
+  emit('status-updated', { wordId: targetCard.id, status: 'learning', word: targetCard })
+  recordFlashcardSessionHistory()
 }
 
 const highlightWord = (sentence, word) => {
@@ -864,48 +977,91 @@ const highlightWord = (sentence, word) => {
   return sentence.replace(regex, '<span class="text-decoration-underline fw-bold text-success">$1</span>')
 }
 
-// Global Keyboard Shortcuts
+// Global Keyboard Shortcuts (Uses event.code so Vietnamese Telex/VNI never breaks WASD/QE!)
 const handleKeyDown = (e) => {
-  const tag = e.target.tagName.toLowerCase()
-  // When focus is inside an input, textarea or select, NEVER trigger shortcuts!
-  if (tag === 'input' || tag === 'textarea' || tag === 'select') return
-  const openModal = document.querySelector('.modal.show, .base-modal-backdrop')
+  // Never intercept browser/OS modifier shortcuts (Ctrl+C, Ctrl+A, Alt+..., Meta+...) or IME composition
+  if (e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return
+
+  const target = e.target
+  const tag = (target?.tagName || '').toLowerCase()
+  // When focus is inside an input, textarea, select, or contenteditable, NEVER trigger shortcuts!
+  if (
+    tag === 'input' ||
+    tag === 'textarea' ||
+    tag === 'select' ||
+    target?.isContentEditable ||
+    target?.closest?.('[contenteditable="true"]')
+  ) {
+    return
+  }
+
+  // Ignore when any modal or Quick Lookup popup is open above this player
+  const openModal = document.querySelector('.modal.show, .base-modal-backdrop, .ox-quick-dict-backdrop')
   if (openModal && (!playerRootRef.value || !openModal.contains(playerRootRef.value))) return
 
-  if (e.code === 'Space') {
-    e.preventDefault()
-    toggleFlip()
-  } else if (e.key === 'ArrowLeft' || e.key === 'q' || e.key === 'Q') {
-    e.preventDefault()
-    prevCard()
-  } else if (e.key === 'ArrowRight' || e.key === 'e' || e.key === 'E') {
-    e.preventDefault()
-    nextCard()
-  } else if (e.key === 'a' || e.key === 'A') {
-    e.preventDefault()
-    speakCurrent()
-  } else if (e.key === 'd' || e.key === 'D') {
-    e.preventDefault()
-    recordCurrent()
-  } else if (e.key === 's' || e.key === 'S') {
-    e.preventDefault()
-    markCurrentMastered()
-  } else if (e.key === 'x' || e.key === 'X') {
-    e.preventDefault()
-    markCurrentLearning()
+  switch (e.code) {
+    case 'Space':
+      if (e.repeat) return
+      e.preventDefault()
+      toggleFlip()
+      break
+    case 'KeyA':
+    case 'ArrowLeft':
+      e.preventDefault()
+      prevCard()
+      break
+    case 'KeyD':
+    case 'ArrowRight':
+      e.preventDefault()
+      nextCard()
+      break
+    case 'KeyQ':
+      if (e.repeat) return
+      e.preventDefault()
+      speakCurrent()
+      break
+    case 'KeyE':
+      if (e.repeat) return
+      e.preventDefault()
+      recordCurrent()
+      break
+    case 'KeyS':
+      if (e.repeat) return
+      e.preventDefault()
+      markCurrentMastered()
+      break
+    case 'KeyW':
+      if (e.repeat) return
+      e.preventDefault()
+      markCurrentLearning()
+      break
   }
 }
 
-watch(() => props.words, () => {
-  currentIndex.value = props.initialIndex || 0
-  isFlipped.value = false
-  resetRecallState()
+// CRITICAL FIX: ONLY reset currentIndex when the actual deck identity changes (topic/stage/lesson switch),
+// NEVER when props.words gets a new array reference after a status mutation!
+watch(deckIdentity, (newSig, oldSig) => {
+  if (newSig !== oldSig) {
+    const maxIdx = Math.max(0, (props.words?.length || 1) - 1)
+    currentIndex.value = Math.min(Math.max(0, props.initialIndex || 0), maxIdx)
+    isFlipped.value = false
+    deckCompletedNotice.value = false
+    resetRecallState()
+  }
+})
+
+// Safe clamp only if array shrinks below currentIndex (never jumps back to 0!)
+watch(() => props.words?.length || 0, (newLen) => {
+  if (newLen > 0 && currentIndex.value >= newLen) {
+    currentIndex.value = newLen - 1
+  }
 })
 
 watch(() => props.initialIndex, (newIdx) => {
-  if (newIdx !== undefined && newIdx !== currentIndex.value) {
+  if (newIdx !== undefined && newIdx !== currentIndex.value && newIdx >= 0 && newIdx < (props.words?.length || 0)) {
     currentIndex.value = newIdx
     isFlipped.value = false
+    deckCompletedNotice.value = false
     resetRecallState()
   }
 })
@@ -995,31 +1151,53 @@ onUnmounted(() => {
 }
 
 .card-face-back {
-  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
-  color: #0f172a;
+  background: linear-gradient(155deg, #F3F9F6 0%, #E8F3EE 100%);
+  color: #0F2A24;
+  border: 1px solid #CFE4DC;
+  box-shadow: 0 16px 36px -10px rgba(6, 78, 64, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.7);
   transform: rotateY(180deg) translateZ(1px);
   -webkit-transform: rotateY(180deg) translateZ(1px);
   z-index: 1;
 }
 
-:global([data-bs-theme="dark"]) .card-face-back {
-  background: linear-gradient(165deg, #0f1f1c 0%, #162925 100%);
-  color: #f1f5f9;
-  border: 1px solid rgba(94, 234, 212, 0.2) !important;
+.back-eyebrow {
+  color: #52736B;
 }
 
-:global([data-bs-theme="dark"]) .card-face-back .bg-light {
-  background-color: rgba(255, 255, 255, 0.06) !important;
-  border-color: rgba(255, 255, 255, 0.12) !important;
+.back-meaning-heading {
+  color: #047857;
 }
 
-:global([data-bs-theme="dark"]) .card-face-back .compact-recall-bar {
-  background: rgba(15, 23, 42, 0.85) !important;
-  border-color: rgba(94, 234, 212, 0.3) !important;
+.back-info-box {
+  background: rgba(255, 255, 255, 0.72);
+  border-color: #CFE4DC !important;
+  color: #1E3A34;
 }
 
-:global([data-bs-theme="dark"]) .card-face-back .compact-recall-input {
-  color: #f8fafc !important;
+.back-info-badge {
+  background-color: #476A61;
+  color: #FFFFFF;
+}
+
+.back-info-text {
+  color: #13352D;
+}
+
+.back-footer-hint {
+  color: #52736B;
+  border-top-color: #CFE4DC !important;
+}
+
+.flashcard-complete-banner {
+  background: linear-gradient(135deg, #ECFDF5 0%, #F0FDF9 100%);
+  border-color: #A7F3D0 !important;
+  color: #064E3B;
+}
+
+.btn-reveal-answer {
+  background: #F4FBF8;
+  color: #047857;
+  border-color: #99D6C0;
 }
 
 .rotate-y-180 {
@@ -1096,10 +1274,19 @@ onUnmounted(() => {
 /* COMPACT RECALL BAR (38px - 42px) */
 .compact-recall-bar {
   min-height: 38px;
-  max-height: 42px;
-  background: rgba(255, 255, 255, 0.95);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+  max-height: 44px;
+  background: #FAFDFB;
+  border-color: #B8DDD0 !important;
+  box-shadow: 0 2px 8px rgba(6, 78, 64, 0.06);
   transition: all 0.2s ease;
+}
+.compact-recall-bar.is-correct {
+  border-color: #10B981 !important;
+  background: #ECFDF5;
+}
+.compact-recall-bar.is-wrong {
+  border-color: #EF4444 !important;
+  background: #FEF2F2;
 }
 .compact-recall-bar:focus-within {
   border-color: #00b074 !important;
@@ -1108,12 +1295,12 @@ onUnmounted(() => {
 
 .compact-recall-input {
   font-size: 15px !important;
-  color: #1e293b;
+  color: #0F2A24;
   outline: none !important;
   box-shadow: none !important;
 }
 .compact-recall-input::placeholder {
-  color: #94a3b8;
+  color: #6B8B82;
   font-size: 13px;
 }
 
@@ -1124,19 +1311,141 @@ onUnmounted(() => {
     min-height: 420px !important;
   }
   .card-selectable-text,
-.card-face-back .card-selectable-text,
-.card-face-front .card-selectable-text,
-.card-face-body p,
-.card-face-body h1,
-.card-face-body h2,
-.card-face-body li {
-  user-select: text !important;
-  -webkit-user-select: text !important;
-  cursor: text;
-}
+  .card-face-back .card-selectable-text,
+  .card-face-front .card-selectable-text,
+  .card-face-body p,
+  .card-face-body h1,
+  .card-face-body h2,
+  .card-face-body li {
+    user-select: text !important;
+    -webkit-user-select: text !important;
+    cursor: text;
+  }
 
-.card-face-body {
+  .card-face-body {
     max-height: calc(100% - 64px);
   }
+}
+</style>
+
+<!-- Unscoped Dark Mode overrides (Vite 8 + LightningCSS safe: avoids broken :global() inside scoped CSS) -->
+<style>
+[data-bs-theme="dark"] .flashcard-player .flashcard-3d-inner {
+  background-color: #0B1F1B;
+}
+
+[data-bs-theme="dark"] .flashcard-player .card-face-back {
+  background: linear-gradient(145deg, #102A24 0%, #163830 55%, #0E231E 100%) !important;
+  color: #F1F5F9 !important;
+  border: 1px solid rgba(52, 211, 153, 0.28) !important;
+  box-shadow: 0 22px 48px -12px rgba(0, 0, 0, 0.58), inset 0 1px 0 rgba(167, 243, 208, 0.1) !important;
+}
+
+[data-bs-theme="dark"] .flashcard-player .card-face-back .back-badge-pill {
+  background: rgba(16, 185, 129, 0.18) !important;
+  color: #6EE7B7 !important;
+  border-color: rgba(52, 211, 153, 0.34) !important;
+}
+
+[data-bs-theme="dark"] .flashcard-player .card-face-back .back-action-ghost {
+  background: rgba(255, 255, 255, 0.08) !important;
+  color: #E2F2EE !important;
+  border-color: rgba(148, 210, 190, 0.28) !important;
+}
+
+[data-bs-theme="dark"] .flashcard-player .card-face-back .back-action-ghost:hover {
+  background: rgba(52, 211, 153, 0.18) !important;
+  color: #FFFFFF !important;
+  border-color: rgba(52, 211, 153, 0.45) !important;
+}
+
+[data-bs-theme="dark"] .flashcard-player .card-face-back .back-eyebrow {
+  color: #93B8AF !important;
+}
+
+[data-bs-theme="dark"] .flashcard-player .card-face-back .back-meaning-heading {
+  color: #34D399 !important;
+}
+
+[data-bs-theme="dark"] .flashcard-player .card-face-back .back-info-box {
+  background: rgba(8, 23, 19, 0.68) !important;
+  border-color: rgba(52, 211, 153, 0.22) !important;
+  color: #E2F2EE !important;
+}
+
+[data-bs-theme="dark"] .flashcard-player .card-face-back .back-info-badge {
+  background: rgba(52, 211, 153, 0.22) !important;
+  color: #A7F3D0 !important;
+}
+
+[data-bs-theme="dark"] .flashcard-player .card-face-back .back-info-text {
+  color: #E6F4F0 !important;
+}
+
+[data-bs-theme="dark"] .flashcard-player .card-face-back .compact-recall-bar {
+  background: rgba(7, 20, 17, 0.9) !important;
+  border-color: rgba(52, 211, 153, 0.34) !important;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3) !important;
+}
+
+[data-bs-theme="dark"] .flashcard-player .card-face-back .compact-recall-bar.is-correct {
+  background: rgba(6, 78, 59, 0.55) !important;
+  border-color: #34D399 !important;
+}
+
+[data-bs-theme="dark"] .flashcard-player .card-face-back .compact-recall-bar.is-wrong {
+  background: rgba(127, 29, 29, 0.45) !important;
+  border-color: #F87171 !important;
+}
+
+[data-bs-theme="dark"] .flashcard-player .card-face-back .compact-recall-input {
+  color: #F8FAFC !important;
+  caret-color: #34D399;
+}
+
+[data-bs-theme="dark"] .flashcard-player .card-face-back .compact-recall-input::placeholder {
+  color: #8BB5AC !important;
+}
+
+[data-bs-theme="dark"] .flashcard-player .card-face-back .btn-reveal-answer {
+  background: rgba(16, 185, 129, 0.14) !important;
+  color: #6EE7B7 !important;
+  border-color: rgba(52, 211, 153, 0.38) !important;
+}
+
+[data-bs-theme="dark"] .flashcard-player .card-face-back .btn-reveal-answer:hover {
+  background: #00b074 !important;
+  color: #FFFFFF !important;
+  border-color: #00b074 !important;
+}
+
+[data-bs-theme="dark"] .flashcard-player .card-face-back .back-answer-pill {
+  background: rgba(16, 185, 129, 0.16) !important;
+  color: #6EE7B7 !important;
+  border-color: rgba(52, 211, 153, 0.4) !important;
+}
+
+[data-bs-theme="dark"] .flashcard-player .card-face-back .back-footer-hint {
+  color: #8DB2A9 !important;
+  border-top-color: rgba(148, 210, 190, 0.18) !important;
+}
+
+[data-bs-theme="dark"] .flashcard-player .flashcard-tip-banner {
+  background: rgba(14, 38, 34, 0.88) !important;
+  border-color: rgba(52, 211, 153, 0.26) !important;
+  color: #D7EFE9 !important;
+}
+
+[data-bs-theme="dark"] .flashcard-player .flashcard-tip-banner code {
+  background: rgba(52, 211, 153, 0.14);
+  color: #6EE7B7;
+  padding: 1px 6px;
+  border-radius: 5px;
+}
+
+[data-bs-theme="dark"] .flashcard-player .flashcard-complete-banner {
+  background: linear-gradient(135deg, rgba(16, 52, 43, 0.92) 0%, rgba(12, 39, 33, 0.92) 100%) !important;
+  border-color: rgba(52, 211, 153, 0.35) !important;
+  color: #E2F2EE !important;
 }
 </style>

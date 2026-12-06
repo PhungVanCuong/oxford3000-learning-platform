@@ -72,8 +72,8 @@
       <div v-if="dayStudyMode === 'flashcard'">
         <FlashcardPlayer
           :words="dailyStore.currentDayWords"
+          :deck-key="`daily_${activeDayView}`"
           @status-updated="handleWordStatusUpdated"
-          @update-status="handleWordStatusUpdated"
         />
       </div>
 
@@ -224,6 +224,8 @@ import { ref, computed, onMounted } from 'vue'
 import { useDailyStudyStore } from '@/stores/dailyStudyStore'
 import { useAuthStore } from '@/stores/authStore'
 import { useSpeech } from '@/composables/useSpeech'
+import { useToast } from '@/composables/useToast'
+import { useCardStatusQueue } from '@/composables/useCardStatusQueue'
 import FlashcardPlayer from '@/components/FlashcardPlayer.vue'
 import DailyQuizModal from '@/components/DailyQuizModal.vue'
 import * as bootstrap from 'bootstrap'
@@ -231,6 +233,12 @@ import * as bootstrap from 'bootstrap'
 const dailyStore = useDailyStudyStore()
 const authStore = useAuthStore()
 const speech = useSpeech()
+const toast = useToast()
+const statusQueue = useCardStatusQueue({
+  onError: () => {
+    toast.warning('Mạng chập chờn — chưa đồng bộ kịp trạng thái từ vừa rồi. Hãy thử lại sau giây lát!', 'Lỗi đồng bộ')
+  }
+})
 
 const activeDayView = ref(null)
 const dayStudyMode = ref('flashcard') // 'flashcard' | 'list'
@@ -293,8 +301,14 @@ const startMultiDayQuiz = async () => {
   }
 }
 
-const handleWordStatusUpdated = async ({ wordId, status }) => {
-  await dailyStore.markWordStatus(wordId, status)
+const handleWordStatusUpdated = ({ wordId, status }) => {
+  statusQueue.enqueue(`daily_${wordId}`, () => dailyStore.markWordStatus(wordId, status), {
+    onSuccess: (data) => {
+      if (authStore.user && data?.total_xp !== undefined) {
+        authStore.user.xp_points = data.total_xp
+      }
+    }
+  })
 }
 
 const handleQuizCompleted = () => {

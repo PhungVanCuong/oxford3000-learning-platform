@@ -337,8 +337,9 @@
         <div v-if="activeMode === 'flashcard'">
           <FlashcardPlayer
             :words="currentLessonWordsFormatted"
+            :deck-key="`${selectedLevelId}_lesson_${currentLessonNumber}`"
+            :allow-guest-status="true"
             @status-updated="handleWordStatusUpdated"
-            @update-status="handleWordStatusUpdated"
           />
         </div>
 
@@ -354,7 +355,7 @@
             </span>
           </div>
 
-          <div v-if="currentDictationWord" class="p-4 rounded-4 border bg-white text-center shadow-xs">
+          <div v-if="currentDictationWord" class="cefr-surface-box p-4 rounded-4 border text-center shadow-xs">
             <!-- Audio trigger button -->
             <button
               @click="speech.speak(currentDictationWord.term)"
@@ -460,7 +461,7 @@
               :key="word.id"
               class="col-12 col-md-6"
             >
-              <div class="card p-3 rounded-4 border bg-white shadow-2xs h-100 d-flex flex-column justify-content-between">
+              <div class="cefr-surface-box card p-3 rounded-4 border shadow-2xs h-100 d-flex flex-column justify-content-between">
                 <div>
                   <div class="d-flex justify-content-between align-items-start mb-2">
                     <div>
@@ -533,7 +534,7 @@
             <div
               v-for="(q, idx) in quizQuestions"
               :key="idx"
-              class="p-3.5 rounded-4 border bg-white shadow-2xs"
+              class="cefr-surface-box p-3.5 rounded-4 border shadow-2xs"
             >
               <div class="d-flex justify-content-between align-items-center mb-2">
                 <span class="badge bg-teal text-white rounded-pill px-2.5 py-1 fs-8 fw-bold">
@@ -716,6 +717,7 @@ import { useAuthStore } from '@/stores/authStore'
 import { useSpeech } from '@/composables/useSpeech'
 import LearningNavHeader from '@/components/LearningNavHeader.vue'
 import FlashcardPlayer from '@/components/FlashcardPlayer.vue'
+import { useCardStatusQueue } from '@/composables/useCardStatusQueue'
 
 // Import manifest & level datasets
 import manifestData from '@/data/cefr/manifest.json'
@@ -911,11 +913,33 @@ const selectLesson = (lessonNum) => {
   generateQuiz()
 }
 
-// Word status handling
+const statusQueue = useCardStatusQueue()
+
+// Word status handling (optimistic local update + sequential background XP sync, ZERO deck reset)
 const handleWordStatusUpdated = ({ wordId, status }) => {
+  const prevStatus = userWordStatus.value[wordId]
   userWordStatus.value[wordId] = status
   saveProgress()
   checkAndMarkLessonCompletion()
+
+  if (authStore.isAuthenticated && status === 'mastered' && prevStatus !== 'mastered') {
+    statusQueue.enqueue(`cefr_${wordId}`, () =>
+      axios.post('/api/user/study-action', {
+        action: 'cefr_flashcard',
+        xp_delta: 5,
+        words_count: 1,
+        reference_id: `cefr_word_${wordId}`,
+      }),
+      {
+        onSuccess: (res) => {
+          const totalXp = res?.data?.data?.total_xp ?? res?.data?.data?.xp_points
+          if (authStore.user && totalXp !== undefined) {
+            authStore.user.xp_points = totalXp
+          }
+        },
+      }
+    )
+  }
 }
 
 const checkAndMarkLessonCompletion = () => {
@@ -1152,5 +1176,27 @@ onUnmounted(() => {
 
 .mobile-drawer-content.show {
   transform: translateX(0);
+}
+
+.cefr-surface-box {
+  background-color: #ffffff;
+}
+</style>
+
+<style>
+[data-bs-theme="dark"] .cefr-vocabulary-page .cefr-surface-box {
+  background-color: rgba(14, 34, 29, 0.85) !important;
+  border-color: rgba(52, 211, 153, 0.22) !important;
+  color: #e2f2ee !important;
+}
+
+[data-bs-theme="dark"] .cefr-vocabulary-page .mobile-drawer-content {
+  background-color: #0d1f1b !important;
+  color: #e2f2ee !important;
+}
+
+[data-bs-theme="dark"] .cefr-vocabulary-page .bg-light {
+  background-color: rgba(255, 255, 255, 0.06) !important;
+  border-color: rgba(52, 211, 153, 0.2) !important;
 }
 </style>

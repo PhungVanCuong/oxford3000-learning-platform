@@ -59,11 +59,11 @@
         :key="cat.key"
         @click="selectedCategory = cat.key"
         class="btn btn-sm rounded-pill px-3.5 py-2 fw-bold text-nowrap transition-all shadow-2xs"
-        :class="selectedCategory === cat.key ? 'btn-teal text-white shadow-sm' : 'btn-outline-secondary bg-white text-secondary'"
+        :class="selectedCategory === cat.key ? 'btn-teal text-white shadow-sm' : 'btn-outline-secondary'"
       >
         <i :class="cat.icon" class="me-1.5"></i>
         <span>{{ cat.label }}</span>
-        <span class="badge ms-1.5 px-2 py-0.5 rounded-pill" :class="selectedCategory === cat.key ? 'bg-white text-dark' : 'bg-light text-secondary'">
+        <span class="badge ms-1.5 px-2 py-0.5 rounded-pill" :class="selectedCategory === cat.key ? 'bg-white text-dark' : 'bg-secondary-subtle text-secondary-emphasis'">
           {{ getCategoryCount(cat.key) }}
         </span>
       </button>
@@ -79,7 +79,7 @@
     <div v-else class="row row-cols-1 row-cols-md-2 row-cols-lg-3 g-4">
       <div v-for="g in filteredGrammars" :key="g.id" class="col">
         <div 
-          class="card rounded-4 border p-4 h-100 d-flex flex-column justify-content-between grammar-card shadow-sm hover-shadow transition-all bg-white"
+          class="card rounded-4 border p-4 h-100 d-flex flex-column justify-content-between grammar-card shadow-sm hover-shadow transition-all bg-card-custom"
           :style="{ borderTop: `4px solid ${g.badge_color || '#00b074'}` }"
         >
           <!-- Top Row: Icon + Level + Status -->
@@ -138,13 +138,29 @@
             </div>
 
             <!-- Feature Badges within Card -->
-            <div class="d-flex flex-wrap gap-1.5 mb-2 fs-8">
-              <span class="badge bg-light text-secondary border px-2 py-1">
+            <div class="d-flex flex-wrap gap-1.5 mb-2.5 fs-8">
+              <span class="badge bg-secondary-subtle text-secondary-emphasis border px-2 py-1">
                 <i class="bi bi-translate text-teal me-1"></i> {{ getGrammarTotalCount(g) }} bài tập thực hành
               </span>
-              <span class="badge bg-light text-secondary border px-2 py-1">
+              <span class="badge bg-secondary-subtle text-secondary-emphasis border px-2 py-1">
                 <i class="bi bi-robot text-primary me-1"></i> Chấm điểm AI
               </span>
+            </div>
+
+            <!-- 4 CEFR Quick-Launch Skill Buttons -->
+            <div class="d-flex flex-wrap gap-1.5 mb-1">
+              <router-link :to="`/grammar/${g.id}?tab=flashcard`" class="btn btn-xs btn-outline-teal rounded-pill px-2 py-0.5 fw-bold fs-9">
+                <i class="bi bi-layers-fill me-0.5"></i> Thẻ 3D
+              </router-link>
+              <router-link :to="`/grammar/${g.id}?tab=dictation`" class="btn btn-xs btn-outline-primary rounded-pill px-2 py-0.5 fw-bold fs-9">
+                <i class="bi bi-headphones me-0.5"></i> Nghe viết
+              </router-link>
+              <router-link :to="`/grammar/${g.id}?tab=speech`" class="btn btn-xs btn-outline-info rounded-pill px-2 py-0.5 fw-bold fs-9">
+                <i class="bi bi-mic-fill me-0.5"></i> Phát âm
+              </router-link>
+              <router-link :to="`/grammar/${g.id}?tab=quiz`" class="btn btn-xs btn-outline-warning rounded-pill px-2 py-0.5 fw-bold fs-9">
+                <i class="bi bi-patch-check-fill me-0.5"></i> Trắc nghiệm
+              </router-link>
             </div>
           </div>
 
@@ -156,7 +172,7 @@
               :style="{ backgroundColor: isGrammarCompleted(g) ? '#059669' : (g.badge_color || '#00b074') }"
             >
               <i :class="isGrammarCompleted(g) ? 'bi bi-check2-circle' : 'bi bi-play-circle-fill'"></i>
-              <span>{{ isGrammarCompleted(g) ? 'Xem lại kết quả & Ôn tập ✓' : 'Học lý thuyết & Làm bài tập' }}</span>
+              <span>{{ isGrammarCompleted(g) ? 'Ôn tập 4 kỹ năng ✓' : 'Vào học 4 kỹ năng chuẩn CEFR' }}</span>
               <i class="bi bi-arrow-right"></i>
             </router-link>
           </div>

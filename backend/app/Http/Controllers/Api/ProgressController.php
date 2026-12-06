@@ -174,11 +174,17 @@ class ProgressController extends Controller
     }
 
     /**
-     * Update Word status (Flashcard shortcuts: [S] Mastered, [X] Learning)
+     * Update Word status (Flashcard shortcuts: [S] Mastered, [W] Learning) — idempotent & race-safe
      */
     public function updateWordStatus(Request $request)
     {
-        $user = auth('sanctum')->user();
+        $user = auth('sanctum')->user() ?? $request->user();
+        if (!$user && $request->bearerToken()) {
+            $accessToken = \Laravel\Sanctum\PersonalAccessToken::findToken($request->bearerToken());
+            if ($accessToken) {
+                $user = $accessToken->tokenable;
+            }
+        }
         if (!$user) {
             return response()->json([
                 'status' => 'error',
@@ -191,35 +197,83 @@ class ProgressController extends Controller
             'status' => 'required|in:unlearned,learning,mastered',
         ]);
 
-        $prog = UserVocabularyProgress::firstOrNew([
-            'user_id' => $user->id,
-            'vocabulary_id' => $validated['vocabulary_id'],
-        ]);
+        $vocabId = (int) $validated['vocabulary_id'];
+        $newStatus = $validated['status'];
 
-        $prog->status = $validated['status'];
-        if ($validated['status'] === 'mastered') {
-            $prog->correct_count = max(3, ($prog->correct_count ?? 0) + 1);
-        }
-        $prog->last_reviewed_at = Carbon::now();
-        $prog->save();
+        $result = \Illuminate\Support\Facades\DB::transaction(function () use ($user, $vocabId, $newStatus) {
+            $now = Carbon::now();
+            $existing = UserVocabularyProgress::where('user_id', $user->id)
+                ->where('vocabulary_id', $vocabId)
+                ->lockForUpdate()
+                ->first();
 
-        // Update XP, Streak & Daily Activity via ActivityTrackerService
-        $xpGain = $validated['status'] === 'mastered' ? 5 : 0;
-        ActivityTrackerService::record($user, 'flashcard', $xpGain, [
-            'words_learned' => $validated['status'] === 'mastered' ? 1 : 0,
-            'reference_id' => 'vocab_' . $validated['vocabulary_id'],
-            'description' => $xpGain > 0 ? "Thuộc từ vựng thẻ 3D (#{$validated['vocabulary_id']})" : "Ôn lại thẻ 3D (#{$validated['vocabulary_id']})",
-        ]);
+            $wasMastered = $existing && $existing->status === 'mastered';
+            $nextCorrect = $existing ? (int) ($existing->correct_count ?? 0) : 0;
+            if ($newStatus === 'mastered') {
+                $nextCorrect = max(3, $nextCorrect + 1);
+            }
+
+            if (\Illuminate\Support\Facades\DB::getDriverName() === 'mysql') {
+                \Illuminate\Support\Facades\DB::statement(
+                    'INSERT INTO user_vocabulary_progress
+                        (user_id, vocabulary_id, status, correct_count, wrong_count, last_reviewed_at, created_at, updated_at)
+                     VALUES (?, ?, ?, ?, 0, ?, ?, ?)
+                     ON DUPLICATE KEY UPDATE
+                        status = VALUES(status),
+                        correct_count = VALUES(correct_count),
+                        last_reviewed_at = VALUES(last_reviewed_at),
+                        updated_at = VALUES(updated_at)',
+                    [
+                        $user->id,
+                        $vocabId,
+                        $newStatus,
+                        $nextCorrect,
+                        $now,
+                        $now,
+                        $now,
+                    ]
+                );
+            } else {
+                UserVocabularyProgress::updateOrCreate(
+                    [
+                        'user_id' => $user->id,
+                        'vocabulary_id' => $vocabId,
+                    ],
+                    [
+                        'status' => $newStatus,
+                        'correct_count' => $nextCorrect,
+                        'last_reviewed_at' => $now,
+                    ]
+                );
+            }
+
+            // Only award XP on first transition to 'mastered' (prevents duplicate XP on rapid clicks)
+            $xpGain = ($newStatus === 'mastered' && !$wasMastered) ? 5 : 0;
+            if ($xpGain > 0) {
+                ActivityTrackerService::record($user, 'flashcard', $xpGain, [
+                    'words_learned' => 1,
+                    'reference_id' => 'vocab_' . $vocabId,
+                    'description' => "Thuộc từ vựng thẻ 3D (#{$vocabId})",
+                ]);
+            }
+
+            $freshUser = \App\Models\User::find($user->id) ?? $user;
+
+            return [
+                'card_id' => $vocabId,
+                'vocabulary_id' => $vocabId,
+                'status' => $newStatus,
+                'total_xp' => (int) ($freshUser->xp_points ?? 0),
+                'xp_points' => (int) ($freshUser->xp_points ?? 0),
+                'xp_gained' => $xpGain,
+                'streak_days' => (int) ($freshUser->streak_days ?? 0),
+            ];
+        });
 
         return response()->json([
             'status' => 'success',
             'message' => 'Đã lưu trạng thái từ vựng thành công!',
-            'data' => [
-                'vocabulary_id' => $validated['vocabulary_id'],
-                'status' => $prog->status,
-                'xp_points' => $user->xp_points,
-                'streak_days' => $user->streak_days,
-            ],
+            'data' => $result,
         ]);
     }
 }

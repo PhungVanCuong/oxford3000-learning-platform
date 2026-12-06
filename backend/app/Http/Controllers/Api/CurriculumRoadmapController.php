@@ -501,6 +501,8 @@ class CurriculumRoadmapController extends Controller
             "curr_{$topicId}_{$stageNum}"
         );
 
+        $freshUser = \App\Models\User::find($user->id) ?? $user;
+
         return response()->json([
             'status' => 'success',
             'message' => 'Lưu kết quả giai đoạn thành công!',
@@ -511,16 +513,25 @@ class CurriculumRoadmapController extends Controller
                 'is_completed' => true,
                 'topic_progress_percent' => $progressPercent,
                 'remembered_terms_count' => $rememberedCount,
+                'xp_gained' => $stageXp,
+                'total_xp' => (int) ($freshUser->xp_points ?? 0),
+                'xp_points' => (int) ($freshUser->xp_points ?? 0),
             ],
         ]);
     }
 
     /**
-     * Mark an individual term as remembered / learning
+     * Mark an individual term as remembered / learning (idempotent & concurrency-safe)
      */
     public function updateTermStatus(Request $request)
     {
-        $user = auth('sanctum')->user();
+        $user = auth('sanctum')->user() ?? $request->user();
+        if (!$user && $request->bearerToken()) {
+            $accessToken = \Laravel\Sanctum\PersonalAccessToken::findToken($request->bearerToken());
+            if ($accessToken) {
+                $user = $accessToken->tokenable;
+            }
+        }
         if (!$user) {
             return response()->json(['status' => 'error', 'message' => 'Vui lòng đăng nhập'], 401);
         }
@@ -531,106 +542,196 @@ class CurriculumRoadmapController extends Controller
         ]);
 
         $term = CurriculumTerm::findOrFail($validated['term_id']);
+        $topic = CurriculumTopic::findOrFail($term->topic_id);
+        $newStatus = $validated['status'];
 
-        $prog = CurriculumUserProgress::updateOrCreate(
-            [
-                'user_id' => $user->id,
-                'term_id' => $term->id,
-            ],
-            [
-                'topic_id' => $term->topic_id,
-                'status' => $validated['status'],
-                'last_reviewed_at' => now(),
-            ]
-        );
+        $result = DB::transaction(function () use ($user, $term, $topic, $newStatus) {
+            $now = now();
+            $existing = CurriculumUserProgress::where('user_id', $user->id)
+                ->where('term_id', $term->id)
+                ->lockForUpdate()
+                ->first();
 
-        // Count how many terms in this stage are now remembered
-        $stageCount = self::STAGE_CONFIG[$term->stage_num]['count'] ?? 10;
-        $stageRememberedCount = DB::table('curriculum_user_progress')
-            ->join('curriculum_terms', 'curriculum_user_progress.term_id', '=', 'curriculum_terms.id')
-            ->where('curriculum_user_progress.user_id', $user->id)
-            ->where('curriculum_user_progress.status', 'remembered')
-            ->where('curriculum_terms.topic_id', $term->topic_id)
-            ->where('curriculum_terms.stage_num', $term->stage_num)
-            ->count();
+            $wasRemembered = $existing && $existing->status === 'remembered';
 
-        $stageProgress = CurriculumStageProgress::firstOrNew([
-            'user_id' => $user->id,
-            'topic_id' => $term->topic_id,
-            'stage_num' => $term->stage_num,
-        ]);
-
-        $stageProgress->total_questions = $stageCount;
-
-        if ($validated['status'] === 'remembered') {
-            $stageProgress->score = max($stageProgress->score ?? 0, $stageRememberedCount);
-            if ($stageRememberedCount >= $stageCount) {
-                $stageProgress->is_completed = true;
-                $stageProgress->score = $stageCount;
-                $stageProgress->completed_at = now();
+            if (DB::getDriverName() === 'mysql') {
+                DB::statement(
+                    'INSERT INTO curriculum_user_progress
+                        (user_id, topic_id, term_id, status, last_reviewed_at, created_at, updated_at)
+                     VALUES (?, ?, ?, ?, ?, ?, ?)
+                     ON DUPLICATE KEY UPDATE
+                        topic_id = VALUES(topic_id),
+                        status = VALUES(status),
+                        last_reviewed_at = VALUES(last_reviewed_at),
+                        updated_at = VALUES(updated_at)',
+                    [
+                        $user->id,
+                        $term->topic_id,
+                        $term->id,
+                        $newStatus,
+                        $now,
+                        $now,
+                        $now,
+                    ]
+                );
+            } else {
+                CurriculumUserProgress::updateOrCreate(
+                    [
+                        'user_id' => $user->id,
+                        'term_id' => $term->id,
+                    ],
+                    [
+                        'topic_id' => $term->topic_id,
+                        'status' => $newStatus,
+                        'last_reviewed_at' => $now,
+                    ]
+                );
             }
-        } else {
-            // When user changes to learning
-            $stageProgress->score = $stageRememberedCount;
-            if ($stageRememberedCount < $stageCount) {
-                // If previously marked completed by flashcard, demote
-                $stageProgress->is_completed = false;
+
+            // Actual number of terms in this stage (fallback to config)
+            $actualStageCount = CurriculumTerm::where('topic_id', $term->topic_id)
+                ->where('stage_num', $term->stage_num)
+                ->count();
+            $stageCount = $actualStageCount > 0
+                ? $actualStageCount
+                : (self::STAGE_CONFIG[$term->stage_num]['count'] ?? 10);
+
+            $stageRememberedCount = DB::table('curriculum_user_progress')
+                ->join('curriculum_terms', 'curriculum_user_progress.term_id', '=', 'curriculum_terms.id')
+                ->where('curriculum_user_progress.user_id', $user->id)
+                ->where('curriculum_user_progress.status', 'remembered')
+                ->where('curriculum_terms.topic_id', $term->topic_id)
+                ->where('curriculum_terms.stage_num', $term->stage_num)
+                ->count();
+
+            $existingStage = CurriculumStageProgress::where('user_id', $user->id)
+                ->where('topic_id', $term->topic_id)
+                ->where('stage_num', $term->stage_num)
+                ->lockForUpdate()
+                ->first();
+
+            $stageScore = $existingStage ? (int) $existingStage->score : 0;
+            $stageCompleted = $existingStage ? (bool) $existingStage->is_completed : false;
+            $completedAt = $existingStage ? $existingStage->completed_at : null;
+
+            if ($newStatus === 'remembered') {
+                $stageScore = max($stageScore, $stageRememberedCount);
+                if ($stageRememberedCount >= $stageCount && $stageCount > 0) {
+                    $stageCompleted = true;
+                    $stageScore = $stageCount;
+                    $completedAt = $completedAt ?? $now;
+                }
+            } else {
+                $stageScore = $stageRememberedCount;
+                if ($stageRememberedCount < $stageCount) {
+                    $stageCompleted = false;
+                }
             }
-        }
-        $stageProgress->save();
 
-        // Compute updated progress % for this topic
-        $topic = CurriculumTopic::find($term->topic_id);
-        $rememberedCount = CurriculumUserProgress::where('user_id', $user->id)
-            ->where('topic_id', $topic->id)
-            ->where('status', 'remembered')
-            ->count();
+            if (DB::getDriverName() === 'mysql') {
+                DB::statement(
+                    'INSERT INTO curriculum_stage_progress
+                        (user_id, topic_id, stage_num, is_completed, score, total_questions, completed_at, created_at, updated_at)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     ON DUPLICATE KEY UPDATE
+                        is_completed = VALUES(is_completed),
+                        score = VALUES(score),
+                        total_questions = VALUES(total_questions),
+                        completed_at = VALUES(completed_at),
+                        updated_at = VALUES(updated_at)',
+                    [
+                        $user->id,
+                        $term->topic_id,
+                        $term->stage_num,
+                        $stageCompleted ? 1 : 0,
+                        $stageScore,
+                        $stageCount,
+                        $completedAt,
+                        $now,
+                        $now,
+                    ]
+                );
+            } else {
+                CurriculumStageProgress::updateOrCreate(
+                    [
+                        'user_id' => $user->id,
+                        'topic_id' => $term->topic_id,
+                        'stage_num' => $term->stage_num,
+                    ],
+                    [
+                        'is_completed' => $stageCompleted,
+                        'score' => $stageScore,
+                        'total_questions' => $stageCount,
+                        'completed_at' => $completedAt,
+                    ]
+                );
+            }
 
-        $progressPercent = $topic->total_terms > 0 
-            ? min(100, round(($rememberedCount / $topic->total_terms) * 100))
-            : 0;
+            // Compute updated progress % for this topic
+            $rememberedCount = CurriculumUserProgress::where('user_id', $user->id)
+                ->where('topic_id', $topic->id)
+                ->where('status', 'remembered')
+                ->count();
 
-        $termXp = $validated['status'] === 'remembered' ? 5 : 0;
-        ActivityTrackerService::record($user, 'flashcard', $termXp, [
-            'words_learned' => $validated['status'] === 'remembered' ? 1 : 0,
-            'reference_id' => 'term_' . $term->id,
-            'description' => ($topic->title ?? 'Lộ trình') . " • {$term->term}",
-        ]);
+            $progressPercent = $topic->total_terms > 0
+                ? min(100, (int) round(($rememberedCount / $topic->total_terms) * 100))
+                : 0;
 
-        \App\Models\UserLearningHistory::recordActivity(
-            $user->id,
-            'curriculum',
-            ($topic->title ?? 'Chủ đề Lộ trình') . " • Giai đoạn {$term->stage_num}",
-            [
-                'reference_id' => "curr_{$topic->id}_{$term->stage_num}",
-                'category' => 'Lộ trình 25 Chủ đề',
-                'route_path' => "/curriculum/{$topic->id}/stage/{$term->stage_num}",
-                'score' => (int) $stageRememberedCount,
-                'total_items' => (int) max(1, $stageCount),
-                'accuracy_percent' => $stageCount > 0 ? min(100, round(($stageRememberedCount / $stageCount) * 100, 1)) : 0,
-                'progress_percent' => min(100, (int) $progressPercent),
-                'xp_earned' => $termXp,
-                'status' => $stageProgress->is_completed ? 'completed' : 'in_progress',
-                'difficulty' => $term->stage_num <= 3 ? 'Dễ' : ($term->stage_num <= 7 ? 'Trung bình' : 'Khó'),
-            ],
-            "curr_{$topic->id}_{$term->stage_num}"
-        );
+            // Only award XP on first transition to 'remembered' (prevents duplicate XP on rapid clicks)
+            $xpGained = ($newStatus === 'remembered' && !$wasRemembered) ? 5 : 0;
+            if ($xpGained > 0) {
+                ActivityTrackerService::record($user, 'flashcard', $xpGained, [
+                    'words_learned' => 1,
+                    'reference_id' => 'term_' . $term->id,
+                    'description' => ($topic->title ?? 'Lộ trình') . " • {$term->term}",
+                ]);
+            }
 
-        return response()->json([
-            'status' => 'success',
-            'message' => 'Đã cập nhật trạng thái từ vựng!',
-            'data' => [
+            \App\Models\UserLearningHistory::recordActivity(
+                $user->id,
+                'curriculum',
+                ($topic->title ?? 'Chủ đề Lộ trình') . " • Giai đoạn {$term->stage_num}",
+                [
+                    'reference_id' => "curr_{$topic->id}_{$term->stage_num}",
+                    'category' => 'Lộ trình 25 Chủ đề',
+                    'route_path' => "/curriculum/{$topic->id}/stage/{$term->stage_num}",
+                    'score' => (int) $stageRememberedCount,
+                    'total_items' => (int) max(1, $stageCount),
+                    'accuracy_percent' => $stageCount > 0 ? min(100, round(($stageRememberedCount / $stageCount) * 100, 1)) : 0,
+                    'progress_percent' => min(100, $progressPercent),
+                    'xp_earned' => $xpGained,
+                    'status' => $stageCompleted ? 'completed' : 'in_progress',
+                    'difficulty' => $term->stage_num <= 3 ? 'Dễ' : ($term->stage_num <= 7 ? 'Trung bình' : 'Khó'),
+                ],
+                "curr_{$topic->id}_{$term->stage_num}"
+            );
+
+            $freshUser = \App\Models\User::find($user->id) ?? $user;
+
+            return [
+                'card_id' => $term->id,
                 'term_id' => $term->id,
-                'status' => $validated['status'],
+                'status' => $newStatus,
                 'topic_id' => $topic->id,
                 'stage_num' => $term->stage_num,
-                'stage_score' => $stageProgress->score,
-                'stage_completed' => (bool)$stageProgress->is_completed,
+                'stage_score' => $stageScore,
+                'stage_completed' => $stageCompleted,
+                'stage_learned_count' => $stageRememberedCount,
                 'stage_remembered_count' => $stageRememberedCount,
                 'stage_total_count' => $stageCount,
                 'topic_progress_percent' => $progressPercent,
                 'remembered_terms_count' => $rememberedCount,
-            ],
+                'total_xp' => (int) ($freshUser->xp_points ?? 0),
+                'xp_points' => (int) ($freshUser->xp_points ?? 0),
+                'xp_gained' => $xpGained,
+                'streak_days' => (int) ($freshUser->streak_days ?? 0),
+            ];
+        });
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Đã cập nhật trạng thái từ vựng!',
+            'data' => $result,
         ]);
     }
 

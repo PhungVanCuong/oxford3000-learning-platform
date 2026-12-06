@@ -86,11 +86,17 @@ class PhrasalVerbController extends Controller
     }
 
     /**
-     * Update phrase status and cascade progress to its component single words
+     * Update phrase status and cascade progress to its component single words (idempotent & concurrency-safe)
      */
     public function updateStatus(Request $request)
     {
-        $user = auth('sanctum')->user();
+        $user = auth('sanctum')->user() ?? $request->user();
+        if (!$user && $request->bearerToken()) {
+            $accessToken = \Laravel\Sanctum\PersonalAccessToken::findToken($request->bearerToken());
+            if ($accessToken) {
+                $user = $accessToken->tokenable;
+            }
+        }
         if (!$user) {
             return response()->json([
                 'status' => 'error',
@@ -104,51 +110,95 @@ class PhrasalVerbController extends Controller
         ]);
 
         $phrase = PhrasalVerb::findOrFail($validated['phrase_id']);
+        $newStatus = $validated['status'];
 
-        $prog = UserPhraseProgress::firstOrNew([
-            'user_id' => $user->id,
-            'phrase_id' => $phrase->id,
-        ]);
+        $result = \Illuminate\Support\Facades\DB::transaction(function () use ($user, $phrase, $newStatus) {
+            $now = Carbon::now();
+            $existing = UserPhraseProgress::where('user_id', $user->id)
+                ->where('phrase_id', $phrase->id)
+                ->lockForUpdate()
+                ->first();
 
-        $prog->status = $validated['status'];
-        if ($validated['status'] === 'mastered') {
-            $prog->correct_count = max(3, ($prog->correct_count ?? 0) + 1);
-        }
-        $prog->last_reviewed_at = Carbon::now();
-        $prog->save();
+            $wasMastered = $existing && $existing->status === 'mastered';
+            $nextCorrect = $existing ? (int) ($existing->correct_count ?? 0) : 0;
+            if ($newStatus === 'mastered') {
+                $nextCorrect = max(3, $nextCorrect + 1);
+            }
 
-        // Cascade progress to each single word component
-        $cascadedWords = [];
-        if (!empty($phrase->component_words_json) && is_array($phrase->component_words_json)) {
-            foreach ($phrase->component_words_json as $wordStr) {
-                $vocab = Vocabulary::where('word', 'like', $wordStr)->first();
-                if ($vocab) {
-                    $vProg = UserVocabularyProgress::firstOrNew([
-                        'user_id' => $user->id,
-                        'vocabulary_id' => $vocab->id,
-                    ]);
-                    // Only upgrade status or sync
-                    if ($validated['status'] === 'mastered') {
-                        $vProg->status = 'mastered';
-                        $vProg->correct_count = max(3, ($vProg->correct_count ?? 0) + 1);
-                    } elseif ($validated['status'] === 'learning' && $vProg->status === 'unlearned') {
-                        $vProg->status = 'learning';
+            UserPhraseProgress::updateOrCreate(
+                [
+                    'user_id' => $user->id,
+                    'phrase_id' => $phrase->id,
+                ],
+                [
+                    'status' => $newStatus,
+                    'correct_count' => $nextCorrect,
+                    'last_reviewed_at' => $now,
+                ]
+            );
+
+            // Cascade progress to each single word component
+            $cascadedWords = [];
+            if (!empty($phrase->component_words_json) && is_array($phrase->component_words_json)) {
+                foreach ($phrase->component_words_json as $wordStr) {
+                    $vocab = Vocabulary::where('word', 'like', $wordStr)->first();
+                    if ($vocab) {
+                        $vProg = UserVocabularyProgress::where('user_id', $user->id)
+                            ->where('vocabulary_id', $vocab->id)
+                            ->lockForUpdate()
+                            ->first();
+                        $targetVStatus = $vProg ? $vProg->status : 'unlearned';
+                        $targetVCorrect = $vProg ? (int) ($vProg->correct_count ?? 0) : 0;
+
+                        if ($newStatus === 'mastered') {
+                            $targetVStatus = 'mastered';
+                            $targetVCorrect = max(3, $targetVCorrect + 1);
+                        } elseif ($newStatus === 'learning' && $targetVStatus === 'unlearned') {
+                            $targetVStatus = 'learning';
+                        }
+
+                        UserVocabularyProgress::updateOrCreate(
+                            [
+                                'user_id' => $user->id,
+                                'vocabulary_id' => $vocab->id,
+                            ],
+                            [
+                                'status' => $targetVStatus,
+                                'correct_count' => $targetVCorrect,
+                                'last_reviewed_at' => $now,
+                            ]
+                        );
+                        $cascadedWords[] = $vocab->word;
                     }
-                    $vProg->last_reviewed_at = Carbon::now();
-                    $vProg->save();
-                    $cascadedWords[] = $vocab->word;
                 }
             }
-        }
+
+            $xpGained = ($newStatus === 'mastered' && !$wasMastered) ? 5 : 0;
+            if ($xpGained > 0) {
+                \App\Services\ActivityTrackerService::record($user, 'flashcard', $xpGained, [
+                    'words_learned' => 1,
+                    'reference_id' => 'phrase_' . $phrase->id,
+                    'description' => "Thuộc cụm từ: {$phrase->phrase}",
+                ]);
+            }
+
+            $freshUser = \App\Models\User::find($user->id) ?? $user;
+
+            return [
+                'card_id' => $phrase->id,
+                'phrase_id' => $phrase->id,
+                'status' => $newStatus,
+                'cascaded_words' => $cascadedWords,
+                'total_xp' => (int) ($freshUser->xp_points ?? 0),
+                'xp_points' => (int) ($freshUser->xp_points ?? 0),
+                'xp_gained' => $xpGained,
+            ];
+        });
 
         return response()->json([
             'status' => 'success',
             'message' => 'Đã cập nhật trạng thái cụm từ và đồng bộ tiến độ các từ đơn liên quan!',
-            'data' => [
-                'phrase_id' => $phrase->id,
-                'status' => $prog->status,
-                'cascaded_words' => $cascadedWords,
-            ],
+            'data' => $result,
         ]);
     }
 

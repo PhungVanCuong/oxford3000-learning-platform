@@ -298,9 +298,40 @@
                           </span>
                         </div>
                         <h5 class="fw-black mb-1">Bài từ vựng {{ String(st.stage_num).padStart(2, '0') }}</h5>
-                        <p class="text-muted fs-7 mb-2 leading-relaxed">
-                          Học bằng thẻ lật, sau đó kiểm tra mức độ ghi nhớ.
+                        <p class="text-muted fs-7 mb-2.5 leading-relaxed">
+                          Học 4 kỹ năng chuẩn CEFR: Thẻ 3D, Nghe & viết chính tả, Phát âm AI và Trắc nghiệm bài tập.
                         </p>
+                        <!-- 4 Quick-Launch CEFR Skill Buttons -->
+                        <div class="d-flex flex-wrap gap-1.5 mb-2.5" @click.stop>
+                          <button
+                            type="button"
+                            @click="goToStage(st.stage_num, 'flashcard')"
+                            class="btn btn-xs btn-teal text-white rounded-pill px-2.5 py-1 fw-bold fs-9 d-inline-flex align-items-center gap-1"
+                          >
+                            <i class="bi bi-layers-fill"></i> Học thẻ 3D
+                          </button>
+                          <button
+                            type="button"
+                            @click="goToStage(st.stage_num, 'dictation')"
+                            class="btn btn-xs btn-outline-teal rounded-pill px-2.5 py-1 fw-bold fs-9 d-inline-flex align-items-center gap-1"
+                          >
+                            <i class="bi bi-headphones"></i> Nghe viết
+                          </button>
+                          <button
+                            type="button"
+                            @click="goToStage(st.stage_num, 'speech')"
+                            class="btn btn-xs btn-outline-info rounded-pill px-2.5 py-1 fw-bold fs-9 d-inline-flex align-items-center gap-1"
+                          >
+                            <i class="bi bi-mic-fill"></i> Phát âm AI
+                          </button>
+                          <button
+                            type="button"
+                            @click="goToStage(st.stage_num, 'quiz')"
+                            class="btn btn-xs btn-outline-warning rounded-pill px-2.5 py-1 fw-bold fs-9 d-inline-flex align-items-center gap-1"
+                          >
+                            <i class="bi bi-patch-check-fill"></i> Trắc nghiệm
+                          </button>
+                        </div>
                         <div class="d-flex align-items-center justify-content-between">
                           <span class="fs-8 fw-bold" :class="st.is_completed ? 'text-success' : (isStageUnlocked(st.stage_num) ? 'text-teal' : 'text-muted')">
                             {{ getStageActionText(st) }}
@@ -349,9 +380,40 @@
                           </span>
                         </div>
                         <h5 class="fw-black mb-1">Bài từ vựng {{ String(st.stage_num).padStart(2, '0') }}</h5>
-                        <p class="text-muted fs-7 mb-2 leading-relaxed">
-                          Học bằng thẻ lật, sau đó kiểm tra mức độ ghi nhớ.
+                        <p class="text-muted fs-7 mb-2.5 leading-relaxed">
+                          Học 4 kỹ năng chuẩn CEFR: Thẻ 3D, Nghe & viết chính tả, Phát âm AI và Trắc nghiệm bài tập.
                         </p>
+                        <!-- 4 Quick-Launch CEFR Skill Buttons -->
+                        <div class="d-flex flex-wrap gap-1.5 mb-2.5" @click.stop>
+                          <button
+                            type="button"
+                            @click="goToStage(st.stage_num, 'flashcard')"
+                            class="btn btn-xs btn-teal text-white rounded-pill px-2.5 py-1 fw-bold fs-9 d-inline-flex align-items-center gap-1"
+                          >
+                            <i class="bi bi-layers-fill"></i> Học thẻ 3D
+                          </button>
+                          <button
+                            type="button"
+                            @click="goToStage(st.stage_num, 'dictation')"
+                            class="btn btn-xs btn-outline-teal rounded-pill px-2.5 py-1 fw-bold fs-9 d-inline-flex align-items-center gap-1"
+                          >
+                            <i class="bi bi-headphones"></i> Nghe viết
+                          </button>
+                          <button
+                            type="button"
+                            @click="goToStage(st.stage_num, 'speech')"
+                            class="btn btn-xs btn-outline-info rounded-pill px-2.5 py-1 fw-bold fs-9 d-inline-flex align-items-center gap-1"
+                          >
+                            <i class="bi bi-mic-fill"></i> Phát âm AI
+                          </button>
+                          <button
+                            type="button"
+                            @click="goToStage(st.stage_num, 'quiz')"
+                            class="btn btn-xs btn-outline-warning rounded-pill px-2.5 py-1 fw-bold fs-9 d-inline-flex align-items-center gap-1"
+                          >
+                            <i class="bi bi-patch-check-fill"></i> Trắc nghiệm
+                          </button>
+                        </div>
                         <div class="d-flex align-items-center justify-content-between">
                           <span class="fs-8 fw-bold" :class="st.is_completed ? 'text-success' : (isStageUnlocked(st.stage_num) ? 'text-teal' : 'text-muted')">
                             {{ getStageActionText(st) }}
@@ -520,9 +582,12 @@ const getStageActionText = (st) => {
   return 'Hoàn thành chặng trước để mở'
 }
 
-const goToStage = (stageNum) => {
+const goToStage = (stageNum, tab = 'flashcard') => {
   if (!currentTopic.value) return
-  router.push(`/curriculum/${currentTopic.value.id}/stage/${stageNum}`)
+  router.push({
+    path: `/curriculum/${currentTopic.value.id}/stage/${stageNum}`,
+    query: tab && tab !== 'flashcard' ? { tab } : {}
+  })
 }
 
 onMounted(() => {
@@ -535,10 +600,6 @@ onMounted(() => {
   border: 2px solid #00b074 !important;
   background-color: var(--ox-surface-1, #ffffff) !important;
   box-shadow: 0 4px 14px rgba(0, 176, 116, 0.25) !important;
-}
-
-:global([data-bs-theme="dark"]) .active-topic-card {
-  background-color: #233331 !important;
 }
 
 .topic-item-card {
@@ -612,5 +673,12 @@ onMounted(() => {
 
 .shadow-xs {
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+}
+</style>
+
+<style>
+[data-bs-theme="dark"] .curriculum-roadmap-view .active-topic-card {
+  background-color: rgba(16, 185, 129, 0.16) !important;
+  border-color: #34d399 !important;
 }
 </style>

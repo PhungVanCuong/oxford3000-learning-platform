@@ -43,8 +43,8 @@
       <div v-if="topicData?.vocabularies && topicData.vocabularies.length > 0">
         <FlashcardPlayer
           :words="topicData.vocabularies"
+          :deck-key="`topic_${route.params.id}`"
           @status-updated="handleWordStatus"
-          @update-status="handleWordStatus"
         />
       </div>
       <div v-else class="text-center py-5 text-muted">
@@ -82,12 +82,14 @@ import { ref, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import axios from 'axios'
 import { useAuthStore } from '@/stores/authStore'
+import { useCardStatusQueue } from '@/composables/useCardStatusQueue'
 import FlashcardPlayer from '@/components/FlashcardPlayer.vue'
 import DailyQuizModal from '@/components/DailyQuizModal.vue'
 import * as bootstrap from 'bootstrap'
 
 const route = useRoute()
 const authStore = useAuthStore()
+const statusQueue = useCardStatusQueue()
 const topicData = ref(null)
 const activeTab = ref('vocab')
 const topicQuizData = ref(null)
@@ -110,12 +112,21 @@ const openTopicQuiz = async () => {
   }
 }
 
-const handleWordStatus = async ({ wordId, status }) => {
-  try {
-    await axios.post('/api/progress/word-status', { vocabulary_id: wordId, status })
-    const w = topicData.value?.vocabularies?.find(item => item.id === wordId)
-    if (w) w.status = status
-  } catch (e) {}
+const handleWordStatus = ({ wordId, status }) => {
+  const w = topicData.value?.vocabularies?.find(item => item.id === wordId)
+  if (w) w.status = status
+
+  statusQueue.enqueue(`topic_vocab_${wordId}`, () =>
+    axios.post('/api/progress/word-status', { vocabulary_id: wordId, status }),
+    {
+      onSuccess: (res) => {
+        const totalXp = res?.data?.data?.total_xp ?? res?.data?.data?.xp_points
+        if (authStore.user && totalXp !== undefined) {
+          authStore.user.xp_points = totalXp
+        }
+      }
+    }
+  )
 }
 
 onMounted(async () => {

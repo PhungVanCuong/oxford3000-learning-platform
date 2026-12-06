@@ -81,35 +81,31 @@ export const useDailyStudyStore = defineStore('dailyStudy', {
     },
 
     async markWordStatus(wordId, status) {
-      try {
-        await axios.post('/api/progress/word-status', {
-          vocabulary_id: wordId,
-          status,
-        })
-        // Update in currentDayWords
-        const w = this.currentDayWords.find(item => item.id === wordId)
-        if (w) {
-          w.status = status
-        }
-        // Update in multiDayWords
-        const mw = this.multiDayWords.find(item => item.id === wordId)
-        if (mw) {
-          mw.status = status
-        }
-
-        // Immediately update this day in days grid so cards reflect new percentage
-        const activeDayNum = typeof this.currentDay === 'number' ? this.currentDay : parseInt(this.currentDay)
-        if (activeDayNum) {
-          const d = this.days.find(item => item.day === activeDayNum)
-          if (d) {
-            const masteredCount = this.currentDayWords.filter(item => item.status === 'mastered').length
-            d.mastered_words = masteredCount
-            d.progress_percent = d.total_words > 0 ? Math.round((masteredCount / d.total_words) * 100) : 0
-          }
-        }
-      } catch (err) {
-        console.error('Failed to update word status:', err)
+      // Optimistic local state update first (never blocks rapid navigation)
+      const w = this.currentDayWords.find(item => item.id === wordId)
+      if (w) {
+        w.status = status
       }
+      const mw = this.multiDayWords.find(item => item.id === wordId)
+      if (mw) {
+        mw.status = status
+      }
+
+      const activeDayNum = typeof this.currentDay === 'number' ? this.currentDay : parseInt(this.currentDay)
+      if (activeDayNum) {
+        const d = this.days.find(item => item.day === activeDayNum)
+        if (d) {
+          const masteredCount = this.currentDayWords.filter(item => item.status === 'mastered').length
+          d.mastered_words = masteredCount
+          d.progress_percent = d.total_words > 0 ? Math.round((masteredCount / d.total_words) * 100) : 0
+        }
+      }
+
+      const res = await axios.post('/api/progress/word-status', {
+        vocabulary_id: wordId,
+        status,
+      })
+      return res.data?.data || null
     },
 
     toggleSelectDay(dayNumber) {

@@ -233,6 +233,10 @@ class GrammarController extends Controller
         $grammar = Grammar::findOrFail($id);
         $user = $this->resolveCurrentUser($request);
 
+        $earnedXp = 0;
+        $bestScore = 0;
+        $isCompleted = false;
+
         if ($user) {
             $score = round($request->score_percent);
             $prog = UserGrammarProgress::firstOrCreate(
@@ -244,6 +248,8 @@ class GrammarController extends Controller
                 $prog->is_completed = true;
             }
             $prog->save();
+            $bestScore = (int) $prog->best_score;
+            $isCompleted = (bool) $prog->is_completed;
 
             $earnedXp = ($score >= 80) ? 30 : 10;
             ActivityTrackerService::record($user, 'grammar', $earnedXp, [
@@ -275,6 +281,13 @@ class GrammarController extends Controller
         return response()->json([
             'status' => 'success',
             'message' => 'Lưu tiến độ bài học ngữ pháp thành công!',
+            'data' => [
+                'grammar_id' => $grammar->id,
+                'best_score' => $bestScore,
+                'is_completed' => $isCompleted,
+                'xp_gained' => $earnedXp,
+                'total_xp' => $user ? (int) ($user->xp_points ?? 0) : 0,
+            ],
         ]);
     }
 }
