@@ -1,5 +1,6 @@
 <template>
-  <div class="ox-ai-widget">
+  <Teleport to="body">
+    <div class="ox-ai-widget">
     <!-- 1. Floating Draggable Launcher Pill (Fixed bottom-right by default, freely draggable anywhere) -->
     <button
       v-if="!isOpen"
@@ -295,7 +296,8 @@
         </form>
       </div>
     </transition>
-  </div>
+    </div>
+  </Teleport>
 </template>
 
 <script setup>
@@ -333,12 +335,21 @@ const activeSessionId = ref(null)
 const STORAGE_KEY = 'oxvocab_ai_chat_history_v3'
 const POS_STORAGE_KEY = 'oxvocab_ai_widget_pos_v1'
 
-// Position & Dragging State (Viewport Coordinates)
+// Position & Dragging State (Strictly Viewport Coordinates: clientX/Y, innerWidth/Height)
+const viewportWidth = ref(typeof window !== 'undefined' ? window.innerWidth : 1280)
+const viewportHeight = ref(typeof window !== 'undefined' ? window.innerHeight : 800)
 const customCoords = ref(null) // { left, top } or null for default bottom-right
 const dockMode = ref('bottom-right') // bottom-right | top-left | top-right | bottom-left | dock-left | dock-right | custom
 const isDragging = ref(false)
 let dragSession = null
 let suppressToggleClick = false
+
+const isMobileViewport = computed(() => viewportWidth.value <= 768)
+const hasMobileBottomNav = computed(() => {
+  const p = route.path || '/'
+  const isStandalone = p.startsWith('/admin') || p === '/login' || p === '/register' || p.startsWith('/auth/')
+  return viewportWidth.value < 992 && !isStandalone
+})
 
 const snapPresets = [
   { id: 'bottom-right', label: 'Góc dưới phải (Mặc định)', icon: 'bi bi-box-arrow-in-down-right' },
@@ -349,11 +360,21 @@ const snapPresets = [
   { id: 'dock-right', label: 'Ghim cạnh phải (Sidebar)', icon: 'bi bi-layout-sidebar-reverse' }
 ]
 
+const getBottomSafeMargin = () => {
+  if (hasMobileBottomNav.value) {
+    return isOpen.value ? 76 : 80
+  }
+  return 12
+}
+
 const clampCoords = (left, top, elWidth, elHeight) => {
   const margin = 12
-  const minTop = 16
-  const maxL = Math.max(margin, window.innerWidth - elWidth - margin)
-  const maxT = Math.max(minTop, window.innerHeight - elHeight - margin)
+  const minTop = 12
+  const vw = typeof window !== 'undefined' ? window.innerWidth : viewportWidth.value
+  const vh = typeof window !== 'undefined' ? window.innerHeight : viewportHeight.value
+  const bottomMargin = getBottomSafeMargin()
+  const maxL = Math.max(margin, vw - elWidth - margin)
+  const maxT = Math.max(minTop, vh - elHeight - bottomMargin)
   return {
     left: Math.round(Math.min(Math.max(margin, left), maxL)),
     top: Math.round(Math.min(Math.max(minTop, top), maxT))
@@ -395,22 +416,55 @@ const fabPositionStyle = computed(() => {
       zIndex: 9999
     }
   }
-  const isMobileViewport = typeof window !== 'undefined' && window.innerWidth < 768
-  const defaultBottom = isMobileViewport ? '82px' : '24px'
+  const defaultBottom = hasMobileBottomNav.value
+    ? 'calc(var(--mobile-nav-height, 64px) + 16px + env(safe-area-inset-bottom, 0px))'
+    : isMobileViewport.value
+      ? 'calc(16px + env(safe-area-inset-bottom, 0px))'
+      : '24px'
+  const sideGap = isMobileViewport.value ? '16px' : '24px'
   switch (dockMode.value) {
     case 'top-left':
     case 'dock-left':
-      return { position: 'fixed', top: '86px', left: '16px', right: 'auto', bottom: 'auto', zIndex: 9999 }
+      return { position: 'fixed', top: '86px', left: sideGap, right: 'auto', bottom: 'auto', zIndex: 9999 }
     case 'top-right':
-      return { position: 'fixed', top: '86px', right: '16px', left: 'auto', bottom: 'auto', zIndex: 9999 }
+      return { position: 'fixed', top: '86px', right: sideGap, left: 'auto', bottom: 'auto', zIndex: 9999 }
     case 'bottom-left':
-      return { position: 'fixed', bottom: defaultBottom, left: '16px', right: 'auto', top: 'auto', zIndex: 9999 }
+      return { position: 'fixed', bottom: defaultBottom, left: sideGap, right: 'auto', top: 'auto', zIndex: 9999 }
     default:
-      return { position: 'fixed', bottom: defaultBottom, right: isMobileViewport ? '14px' : '24px', left: 'auto', top: 'auto', zIndex: 9999 }
+      return { position: 'fixed', bottom: defaultBottom, right: sideGap, left: 'auto', top: 'auto', zIndex: 9999 }
   }
 })
 
 const windowPositionStyle = computed(() => {
+  if (isMobileViewport.value) {
+    const mobileBottom = hasMobileBottomNav.value
+      ? 'calc(var(--mobile-nav-height, 64px) + 12px + env(safe-area-inset-bottom, 0px))'
+      : 'calc(12px + env(safe-area-inset-bottom, 0px))'
+    const mobileMaxHeight = hasMobileBottomNav.value
+      ? 'calc(100dvh - var(--mobile-nav-height, 64px) - 28px - env(safe-area-inset-bottom, 0px))'
+      : 'calc(100dvh - 28px - env(safe-area-inset-bottom, 0px))'
+    if (customCoords.value && dockMode.value === 'custom') {
+      return {
+        position: 'fixed',
+        left: `${customCoords.value.left}px`,
+        top: `${customCoords.value.top}px`,
+        right: 'auto',
+        bottom: 'auto',
+        maxHeight: mobileMaxHeight,
+        zIndex: 9999
+      }
+    }
+    return {
+      position: 'fixed',
+      left: '12px',
+      right: '12px',
+      width: 'auto',
+      bottom: mobileBottom,
+      top: 'auto',
+      maxHeight: mobileMaxHeight,
+      zIndex: 9999
+    }
+  }
   if (dockMode.value === 'dock-left') {
     return { position: 'fixed', top: '12px', bottom: '12px', left: '12px', right: 'auto', zIndex: 9999 }
   }
@@ -427,15 +481,18 @@ const windowPositionStyle = computed(() => {
       zIndex: 9999
     }
   }
+  const desktopBottom = hasMobileBottomNav.value
+    ? 'calc(var(--mobile-nav-height, 64px) + 16px + env(safe-area-inset-bottom, 0px))'
+    : '24px'
   switch (dockMode.value) {
     case 'top-left':
       return { position: 'fixed', top: '24px', left: '24px', right: 'auto', bottom: 'auto', zIndex: 9999 }
     case 'top-right':
       return { position: 'fixed', top: '24px', right: '24px', left: 'auto', bottom: 'auto', zIndex: 9999 }
     case 'bottom-left':
-      return { position: 'fixed', bottom: '24px', left: '24px', right: 'auto', top: 'auto', zIndex: 9999 }
+      return { position: 'fixed', bottom: desktopBottom, left: '24px', right: 'auto', top: 'auto', zIndex: 9999 }
     default:
-      return { position: 'fixed', bottom: '24px', right: '24px', left: 'auto', top: 'auto', zIndex: 9999 }
+      return { position: 'fixed', bottom: desktopBottom, right: '24px', left: 'auto', top: 'auto', zIndex: 9999 }
   }
 })
 
@@ -517,11 +574,23 @@ const onPointerUp = () => {
 }
 
 const handleViewportResize = () => {
+  viewportWidth.value = window.innerWidth
+  viewportHeight.value = window.innerHeight
   if (dockMode.value !== 'custom' || !customCoords.value) return
   const targetEl = isOpen.value ? windowRef.value : launcherRef.value
   if (!targetEl) return
   const rect = targetEl.getBoundingClientRect()
-  customCoords.value = clampCoords(customCoords.value.left, customCoords.value.top, rect.width, rect.height)
+  const clamped = clampCoords(customCoords.value.left, customCoords.value.top, rect.width, rect.height)
+  if (clamped.left !== customCoords.value.left || clamped.top !== customCoords.value.top) {
+    customCoords.value = clamped
+  }
+}
+
+const handleViewportScroll = () => {
+  if (dockMode.value !== 'custom' || !customCoords.value) return
+  if (window.innerHeight !== viewportHeight.value || window.innerWidth !== viewportWidth.value) {
+    handleViewportResize()
+  }
 }
 
 // Re-clamp when switching between FAB and full chat window
@@ -895,21 +964,32 @@ const handleDocumentClick = (e) => {
 onMounted(() => {
   loadWidgetPosition()
   loadHistory()
+  nextTick(() => handleViewportResize())
   window.addEventListener('open-ai-chat', handleOpenAiEvent)
-  window.addEventListener('resize', handleViewportResize)
+  window.addEventListener('resize', handleViewportResize, { passive: true })
+  window.addEventListener('scroll', handleViewportScroll, { passive: true })
+  window.visualViewport?.addEventListener('resize', handleViewportResize)
   document.addEventListener('click', handleDocumentClick)
 })
 
 onUnmounted(() => {
   window.removeEventListener('open-ai-chat', handleOpenAiEvent)
   window.removeEventListener('resize', handleViewportResize)
+  window.removeEventListener('scroll', handleViewportScroll)
+  window.visualViewport?.removeEventListener('resize', handleViewportResize)
   document.removeEventListener('click', handleDocumentClick)
   audioStore.stopSpeech()
 })
 </script>
 
 <style scoped>
+.ox-ai-widget {
+  display: contents;
+}
+
 .ai-assistant-fab {
+  position: fixed !important;
+  z-index: 9999 !important;
   background: linear-gradient(135deg, #065f46 0%, #00b074 100%);
   cursor: grab;
   user-select: none;
@@ -946,11 +1026,18 @@ onUnmounted(() => {
 }
 
 .ai-chat-window {
+  position: fixed !important;
+  z-index: 9999 !important;
   width: min(400px, calc(100vw - 24px));
   height: min(590px, calc(100dvh - 36px));
   background: var(--ox-surface-1, #ffffff);
   border: 1px solid rgba(0, 176, 116, 0.28) !important;
   transition: width 0.22s ease, height 0.22s ease;
+}
+
+.ai-chat-body {
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 
 .ai-chat-expanded {

@@ -67,22 +67,23 @@
       </div>
     </header>
 
-    <!-- MOBILE SLIDE-IN ADMIN DRAWER ("Thụt ra - Thụt vào") -->
-    <!-- Backdrop Overlay -->
-    <div
-      v-if="isMobileAdminSidebarOpen"
-      class="admin-drawer-overlay d-lg-none"
-      @click="closeMobileAdminSidebar"
-    ></div>
+    <!-- MOBILE SLIDE-IN ADMIN DRAWER ("Thụt ra - Thụt vào", Teleported to <body>) -->
+    <Teleport to="body">
+      <!-- Backdrop Overlay -->
+      <div
+        v-if="isMobileAdminSidebarOpen"
+        class="admin-drawer-overlay d-lg-none"
+        @click="closeMobileAdminSidebar"
+      ></div>
 
-    <!-- Drawer Content Panel -->
-    <aside
-      class="admin-drawer-content d-lg-none d-flex flex-column justify-content-between p-3 shadow-lg"
-      :class="[
-        isMobileAdminSidebarOpen ? 'show' : '',
-        authStore.themeMode === 'dark' ? 'bg-dark text-white border-secondary' : 'bg-white text-dark border-light-subtle'
-      ]"
-    >
+      <!-- Drawer Content Panel -->
+      <aside
+        class="admin-drawer-content d-lg-none d-flex flex-column justify-content-between p-3 shadow-lg"
+        :class="[
+          isMobileAdminSidebarOpen ? 'show' : '',
+          authStore.themeMode === 'dark' ? 'bg-dark text-white border-secondary' : 'bg-white text-dark border-light-subtle'
+        ]"
+      >
       <div>
         <!-- Drawer Header with Logo & Prominent Close / Retract Button -->
         <div class="d-flex align-items-center justify-content-between pb-3 mb-3 border-bottom">
@@ -280,7 +281,8 @@
           <span>Đăng xuất Quản trị</span>
         </button>
       </div>
-    </aside>
+      </aside>
+    </Teleport>
 
     <div class="container-fluid flex-grow-1 p-0">
       <div class="row g-0 flex-lg-nowrap">
@@ -440,7 +442,7 @@
         </nav>
 
         <!-- 2. MAIN ADMIN CONTENT -->
-        <main class="col p-2.5 p-sm-3 p-md-4 p-lg-5 overflow-y-auto" style="min-height: calc(100vh - 64px); max-width: 100vw; overflow-x: hidden;">
+        <main class="col admin-main-content p-2.5 p-sm-3 p-md-4 p-lg-5" style="min-height: calc(100vh - 64px); max-width: 100%; overflow-x: clip;">
           <router-view />
         </main>
       </div>
@@ -449,7 +451,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/authStore'
 import { useToast } from '@/composables/useToast'
@@ -512,6 +514,14 @@ const handleLogout = async () => {
   await authStore.logout()
   router.push('/login')
 }
+
+onMounted(() => {
+  // Guard against any stale root filter breaking position: fixed
+  const appEl = document.getElementById('app')
+  if (appEl && appEl.style.filter) appEl.style.filter = ''
+  if (document.documentElement.style.filter) document.documentElement.style.filter = ''
+  if (document.body.style.filter) document.body.style.filter = ''
+})
 </script>
 
 <style scoped>

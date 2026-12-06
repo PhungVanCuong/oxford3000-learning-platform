@@ -1,6 +1,7 @@
 <template>
-  <div
-    v-if="authStore.showLoginModal"
+  <Teleport to="body">
+    <div
+      v-if="authStore.showLoginModal"
     class="modal fade show d-block"
     style="background-color: rgba(0, 0, 0, 0.65); z-index: 1060;"
     tabindex="-1"
@@ -62,7 +63,8 @@
         </div>
       </div>
     </div>
-  </div>
+    </div>
+  </Teleport>
 </template>
 
 <script setup>

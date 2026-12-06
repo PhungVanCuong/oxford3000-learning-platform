@@ -1,13 +1,15 @@
 <template>
-  <div class="toast-global-container" aria-live="polite" aria-atomic="true">
-    <TransitionGroup name="toast-anim" tag="div" class="toast-stack-wrapper">
-      <ToastItem
-        v-for="toast in toastStore.toasts"
-        :key="toast.id"
-        :toast="toast"
-      />
-    </TransitionGroup>
-  </div>
+  <Teleport to="body">
+    <div class="toast-global-container" aria-live="polite" aria-atomic="true">
+      <TransitionGroup name="toast-anim" tag="div" class="toast-stack-wrapper">
+        <ToastItem
+          v-for="toast in toastStore.toasts"
+          :key="toast.id"
+          :toast="toast"
+        />
+      </TransitionGroup>
+    </div>
+  </Teleport>
 </template>
 
 <script setup>

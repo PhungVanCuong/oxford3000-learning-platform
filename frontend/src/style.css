@@ -23,6 +23,9 @@
   --ox-card-shadow: 0 4px 20px rgba(15, 23, 42, 0.05);
   --ox-dropdown-bg: rgba(255, 255, 255, 0.96);
 
+  /* Layout Metrics */
+  --mobile-nav-height: 64px;
+
   /* Legacy aliases for compatibility */
   --bg-warm-cream: #F8FAFC;
   --card-light: #ffffff;
@@ -1260,7 +1263,7 @@ hr {
   body {
     font-size: 13.5px;
     -webkit-text-size-adjust: 100%;
-    overflow-x: hidden;
+    overflow-x: clip;
   }
 
   .container, .container-fluid {
@@ -1329,7 +1332,21 @@ hr {
 
   /* Padding compensation so content is never cut off by mobile bottom bar */
   .user-main-content {
-    padding-bottom: 74px !important;
+    padding-bottom: calc(var(--mobile-nav-height, 64px) + env(safe-area-inset-bottom, 0px) + 20px) !important;
+  }
+}
+
+@media (max-width: 991.98px) {
+  .user-main-content {
+    padding-bottom: calc(var(--mobile-nav-height, 64px) + env(safe-area-inset-bottom, 0px) + 20px) !important;
+  }
+
+  .user-layout footer {
+    margin-bottom: calc(var(--mobile-nav-height, 64px) + env(safe-area-inset-bottom, 0px)) !important;
+  }
+
+  .admin-main-content {
+    padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px)) !important;
   }
 }
 
@@ -1355,25 +1372,46 @@ hr {
   scrollbar-width: none !important;
 }
 
-/* Mobile Bottom Navigation Bar (Phong cách App di động Native) */
+/* Mobile Bottom Navigation Bar (Strictly Fixed to Viewport Bottom, Teleported to <body>) */
 .mobile-bottom-nav {
-  height: 60px;
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  transition: all 0.25s ease;
-  z-index: 1040 !important;
+  position: fixed !important;
+  bottom: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  width: 100% !important;
+  min-height: var(--mobile-nav-height, 64px);
+  height: calc(var(--mobile-nav-height, 64px) + env(safe-area-inset-bottom, 0px));
+  padding: 6px 6px env(safe-area-inset-bottom, 0px);
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  gap: 2px;
+  z-index: 1000 !important;
+  background-color: rgba(255, 255, 255, 0.94) !important;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-top: 1px solid rgba(15, 23, 42, 0.1) !important;
+  box-shadow: 0 -4px 18px rgba(15, 23, 42, 0.08);
+  transition: background-color 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+@media (min-width: 992px) {
+  .mobile-bottom-nav {
+    display: none !important;
+  }
 }
 
 [data-bs-theme="light"] .mobile-bottom-nav {
   background-color: rgba(255, 255, 255, 0.94) !important;
-  border-top-color: rgba(226, 232, 240, 0.85) !important;
-  box-shadow: 0 -3px 12px rgba(0, 0, 0, 0.05);
+  border-top-color: rgba(15, 23, 42, 0.1) !important;
+  box-shadow: 0 -4px 18px rgba(15, 23, 42, 0.08);
 }
 
 [data-bs-theme="dark"] .mobile-bottom-nav {
-  background-color: rgba(19, 30, 33, 0.95) !important;
-  border-top-color: rgba(36, 52, 56, 0.95) !important;
-  box-shadow: 0 -3px 12px rgba(0, 0, 0, 0.35);
+  background-color: rgba(16, 26, 25, 0.95) !important;
+  border-top-color: rgba(148, 163, 184, 0.18) !important;
+  box-shadow: 0 -4px 24px rgba(0, 0, 0, 0.5);
 }
 
 .mobile-nav-item {
@@ -1381,43 +1419,95 @@ hr {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  flex: 1;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 48px;
   text-decoration: none;
-  font-size: 10px;
+  font-size: 11px;
+  line-height: 1.15;
   font-weight: 600;
-  color: #64748b;
-  padding: 4px 0;
-  transition: all 0.15s ease;
+  color: #475569;
+  padding: 5px 4px 6px;
+  border-radius: 12px;
+  transition: color 0.18s ease, background-color 0.18s ease, transform 0.15s ease;
   position: relative;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+[data-bs-theme="dark"] .mobile-nav-item {
+  color: #9fb5b1;
+}
+
+.mobile-nav-item span:not(.mobile-nav-active-dot):not(.mobile-nav-badge) {
+  white-space: nowrap !important;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+  letter-spacing: -0.01em;
 }
 
 .mobile-nav-item i {
-  font-size: 18px;
+  font-size: 19px;
   line-height: 1;
-  margin-bottom: 2px;
-  transition: transform 0.15s ease;
+  margin-bottom: 3px;
+  transition: transform 0.18s ease, color 0.18s ease;
 }
 
 .mobile-nav-item:active i {
-  transform: scale(0.85);
+  transform: scale(0.88);
 }
 
 .mobile-nav-item.active {
   color: #087F75 !important;
   font-weight: 700;
+  background-color: rgba(0, 176, 116, 0.1);
+}
+
+.mobile-nav-item.active i {
+  color: #00a36c !important;
+  transform: translateY(-1px) scale(1.06);
 }
 
 [data-bs-theme="dark"] .mobile-nav-item.active {
   color: #5eead4 !important;
+  background-color: rgba(94, 234, 212, 0.14);
+}
+
+[data-bs-theme="dark"] .mobile-nav-item.active i {
+  color: #5eead4 !important;
+}
+
+.mobile-nav-badge {
+  position: absolute;
+  top: 2px;
+  right: calc(50% - 20px);
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #ef4444;
+  color: #ffffff;
+  font-size: 9.5px;
+  font-weight: 800;
+  line-height: 16px;
+  text-align: center;
+  border: 1.5px solid #ffffff;
+}
+
+[data-bs-theme="dark"] .mobile-nav-badge {
+  border-color: #101a19;
 }
 
 .mobile-nav-active-dot {
   position: absolute;
   bottom: 2px;
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background-color: #087F75;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 18px;
+  height: 3px;
+  border-radius: 999px;
+  background-color: #00b074;
 }
 
 [data-bs-theme="dark"] .mobile-nav-active-dot {
@@ -1425,12 +1515,12 @@ hr {
 }
 
 /* Mobile Offcanvas Drawer Animation & Overlay */
-.mobile-drawer-overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
+.mobile-drawer-overlay,
+.admin-drawer-overlay {
+  position: fixed !important;
+  inset: 0;
   width: 100vw;
-  height: 100vh;
+  height: 100dvh;
   background-color: rgba(0, 0, 0, 0.55);
   backdrop-filter: blur(4px);
   -webkit-backdrop-filter: blur(4px);
@@ -1448,16 +1538,41 @@ hr {
 }
 
 .mobile-drawer-content {
-  position: fixed;
+  position: fixed !important;
   top: 0;
   right: 0;
+  bottom: 0;
   width: 86vw;
   max-width: 340px;
-  height: 100vh;
+  height: 100dvh;
   z-index: 1055;
   overflow-y: auto;
+  overscroll-behavior: contain;
   box-shadow: -6px 0 28px rgba(0, 0, 0, 0.35);
   animation: slideDrawerIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.admin-drawer-content {
+  position: fixed !important;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: 86vw;
+  max-width: 320px;
+  height: 100dvh;
+  z-index: 1055;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  transform: translateX(-100%);
+  visibility: hidden;
+  pointer-events: none;
+  transition: transform 0.26s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.26s ease;
+}
+
+.admin-drawer-content.show {
+  transform: translateX(0);
+  visibility: visible;
+  pointer-events: auto;
 }
 
 .mobile-drawer-link:hover,
@@ -1557,14 +1672,14 @@ hr {
     border-radius: 12px !important;
   }
 
-  /* 8. Chống tràn chiều ngang tuyệt đối trên toàn bộ màn hình điện thoại */
+  /* 8. Chống tràn chiều ngang bằng clip (không dùng hidden để bảo toàn position: sticky/fixed) */
   html, body {
-    max-width: 100vw !important;
-    overflow-x: hidden !important;
+    max-width: 100% !important;
+    overflow-x: clip !important;
   }
 
-  #app, .user-layout, .container, .container-fluid {
-    max-width: 100vw !important;
+  #app, .user-layout, .admin-layout, .container, .container-fluid {
+    max-width: 100% !important;
   }
 
   /* 9. Nút bấm và tiêu đề trên điện thoại nhỏ gọn, tinh tế */
