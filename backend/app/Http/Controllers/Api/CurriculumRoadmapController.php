@@ -501,11 +501,37 @@ class CurriculumRoadmapController extends Controller
             "curr_{$topicId}_{$stageNum}"
         );
 
+        $lhRecorded = \App\Services\LearningHistoryService::record($user, [
+            'module_type' => 'quiz',
+            'sub_type' => 'curriculum',
+            'reference_id' => "curr_{$topicId}_{$stageNum}",
+            'title' => ($topic->title ?? 'Chủ đề Lộ trình') . " • Chặng {$stageNum}",
+            'subtitle' => "Lộ trình 25 Chủ đề • Trắc nghiệm chặng {$stageNum}",
+            'status' => $accuracy >= 80 ? 'passed' : 'needs_review',
+            'score' => (float) $finalScore,
+            'max_score' => (float) $totalQuestions,
+            'correct_count' => (int) $finalScore,
+            'total_items' => (int) $totalQuestions,
+            'accuracy_percent' => min(100, $accuracy),
+            'duration_seconds' => (int) ($request->input('duration_seconds', 120)),
+            'xp_earned' => $stageXp,
+            'detail_payload' => [
+                'topic_id' => $topicId,
+                'stage_num' => $stageNum,
+                'questions' => is_array($request->input('questions')) ? $request->input('questions') : [],
+                'mastered_term_ids' => $masteredTermIds,
+            ],
+            'action_url' => "/curriculum/{$topicId}/stage/{$stageNum}?tab=quiz",
+            'award_xp' => false,
+        ]);
+
         $freshUser = \App\Models\User::find($user->id) ?? $user;
 
         return response()->json([
             'status' => 'success',
             'message' => 'Lưu kết quả giai đoạn thành công!',
+            'notification' => $lhRecorded['notification'],
+            'unread_count' => $lhRecorded['unread_count'],
             'data' => [
                 'stage_num' => $stageNum,
                 'score' => $finalScore,
@@ -516,6 +542,9 @@ class CurriculumRoadmapController extends Controller
                 'xp_gained' => $stageXp,
                 'total_xp' => (int) ($freshUser->xp_points ?? 0),
                 'xp_points' => (int) ($freshUser->xp_points ?? 0),
+                'history_item' => $lhRecorded['history_item'],
+                'notification' => $lhRecorded['notification'],
+                'unread_count' => $lhRecorded['unread_count'],
             ],
         ]);
     }
@@ -706,6 +735,45 @@ class CurriculumRoadmapController extends Controller
                 "curr_{$topic->id}_{$term->stage_num}"
             );
 
+            $lhRecorded = \App\Services\LearningHistoryService::record($user, [
+                'module_type' => 'flashcard_3d',
+                'sub_type' => 'curriculum',
+                'reference_id' => "curr_fc_{$topic->id}_{$term->stage_num}",
+                'title' => ($topic->title ?? 'Lộ trình 25 Chủ đề') . " • Chặng {$term->stage_num}",
+                'subtitle' => "Thẻ 3D Lộ trình • {$stageRememberedCount}/{$stageCount} từ đã nhớ",
+                'status' => $stageCompleted ? 'passed' : 'in_progress',
+                'score' => (float) $stageRememberedCount,
+                'max_score' => (float) $stageCount,
+                'correct_count' => (int) $stageRememberedCount,
+                'total_items' => (int) $stageCount,
+                'accuracy_percent' => $stageCount > 0 ? min(100, round(($stageRememberedCount / $stageCount) * 100, 1)) : 0,
+                'duration_seconds' => 10,
+                'xp_earned' => $xpGained,
+                'detail_payload' => [
+                    'topic_id' => $topic->id,
+                    'stage_num' => $term->stage_num,
+                    'cards' => [[
+                        'id' => $term->id,
+                        'word' => $term->term,
+                        'ipa' => '/' . strtolower((string) $term->term) . '/',
+                        'meaning' => $term->definition ?? '',
+                        'part_of_speech' => $term->part_of_speech ?? '',
+                        'example' => $term->examples ? explode('|', (string) $term->examples)[0] : '',
+                        'status' => $newStatus === 'remembered' ? 'remembered' : 'review',
+                    ]],
+                ],
+                'action_url' => "/curriculum/{$topic->id}/stage/{$term->stage_num}?tab=flashcard",
+                'merge_recent_minutes' => 30,
+                'award_xp' => false,
+                'skip_notification' => $xpGained === 0 && !$stageCompleted,
+                'notification_title' => $stageCompleted
+                    ? "Hoàn thành Chặng {$term->stage_num} • {$topic->title}"
+                    : "Đã nhớ từ \"{$term->term}\" (+{$xpGained} XP)",
+                'notification_message' => $stageCompleted
+                    ? "Chúc mừng bạn đã ghi nhớ đủ {$stageRememberedCount}/{$stageCount} thẻ ở {$topic->title} • Chặng {$term->stage_num}!"
+                    : "Thẻ 3D • {$topic->title} (Chặng {$term->stage_num}: {$stageRememberedCount}/{$stageCount} từ).",
+            ]);
+
             $freshUser = \App\Models\User::find($user->id) ?? $user;
 
             return [
@@ -725,12 +793,17 @@ class CurriculumRoadmapController extends Controller
                 'xp_points' => (int) ($freshUser->xp_points ?? 0),
                 'xp_gained' => $xpGained,
                 'streak_days' => (int) ($freshUser->streak_days ?? 0),
+                'history_item' => $lhRecorded['history_item'],
+                'notification' => $lhRecorded['notification'],
+                'unread_count' => $lhRecorded['unread_count'],
             ];
         });
 
         return response()->json([
             'status' => 'success',
             'message' => 'Đã cập nhật trạng thái từ vựng!',
+            'notification' => $result['notification'] ?? null,
+            'unread_count' => $result['unread_count'] ?? null,
             'data' => $result,
         ]);
     }

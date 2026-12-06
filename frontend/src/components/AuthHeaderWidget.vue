@@ -5,32 +5,32 @@
       <!-- Nút Đăng nhập -->
       <router-link
         to="/login"
-        class="btn btn-sm d-flex align-items-center gap-1.5 px-3 py-1.5 rounded-pill shadow-xs transition-all border"
+        class="btn btn-sm d-flex align-items-center gap-1 px-2.5 px-sm-3 py-1 py-sm-1.5 rounded-pill shadow-xs transition-all border text-nowrap"
         :class="authStore.themeMode === 'dark' ? 'bg-dark text-white border-secondary' : 'bg-white text-dark-emphasis border-light-subtle'"
         title="Đăng nhập tài khoản"
       >
-        <i class="bi bi-box-arrow-in-right fs-7 text-teal"></i>
-        <span class="fs-7 fw-semibold">Đăng nhập</span>
+        <i class="bi bi-box-arrow-in-right fs-7 text-teal d-none d-sm-inline"></i>
+        <span class="fs-8 fs-sm-7 fw-semibold">Đăng nhập</span>
       </router-link>
 
       <!-- Nút Đăng ký -->
       <router-link
         to="/register"
-        class="btn btn-sm d-flex align-items-center gap-1.5 px-3.5 py-1.5 rounded-pill shadow-sm transition-all text-white border-0 fw-bold"
+        class="btn btn-sm d-flex align-items-center gap-1 px-2.5 px-sm-3.5 py-1 py-sm-1.5 rounded-pill shadow-sm transition-all text-white border-0 fw-bold text-nowrap"
         style="background: linear-gradient(135deg, #00b074 0%, #064e40 100%);"
         title="Đăng ký tài khoản mới"
       >
-        <span class="fs-7">Đăng ký</span>
-        <i class="bi bi-arrow-right fs-8"></i>
+        <span class="fs-8 fs-sm-7">Đăng ký</span>
+        <i class="bi bi-arrow-right fs-8 d-none d-sm-inline"></i>
       </router-link>
     </template>
 
     <!-- TRẠNG THÁI 2: ĐÃ ĐĂNG NHẬP (AUTHENTICATED) -->
     <template v-else>
-      <!-- Điểm XP tích lũy (Style phẳng, nền sáng chữ tối, viền mỏng tinh tế giống Ảnh 1) -->
+      <!-- Điểm XP tích lũy (Ẩn trên < 768px vì Mobile Drawer đã hiển thị XP + Streak) -->
       <div 
         v-if="!isAdminView"
-        class="ox-xp-badge"
+        class="ox-xp-badge d-none d-md-inline-flex"
         title="Điểm kinh nghiệm tích lũy"
       >
         <span class="ox-xp-icon">⚡</span>
@@ -78,7 +78,7 @@
             </span>
           </div>
 
-          <span class="d-none d-md-inline ox-user-name text-truncate">
+          <span class="d-none d-xl-inline ox-user-name text-truncate">
             {{ authStore.userName || 'Phùng Văn Cường' }}
           </span>
 

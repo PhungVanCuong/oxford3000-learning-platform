@@ -269,6 +269,12 @@ class WritingController extends Controller
             'score' => 'nullable|integer|min:0|max:100',
             'stroke_count' => 'nullable|integer|min:0',
             'item_label' => 'nullable|string|max:255',
+            'prompt' => 'nullable|string|max:1000',
+            'submitted_text' => 'nullable|string|max:5000',
+            'corrected_text' => 'nullable|string|max:5000',
+            'feedback' => 'nullable|string|max:2000',
+            'feedback_items' => 'nullable|array',
+            'duration_seconds' => 'nullable|integer|min:0',
         ]);
 
         $user = $this->resolveUser($request);
@@ -346,10 +352,51 @@ class WritingController extends Controller
                 ],
                 $validated['lesson_id']
             );
+            $submittedText = trim((string) ($validated['submitted_text'] ?? $validated['item_label'] ?? ''));
+            $wordCount = $submittedText !== '' ? count(array_filter(preg_split('/\s+/u', $submittedText) ?: [])) : 0;
+
+            $lhRecorded = \App\Services\LearningHistoryService::record($user, [
+                'module_type' => 'writing',
+                'sub_type' => $validated['mode'] ?? 'sentence',
+                'reference_id' => $validated['lesson_id'],
+                'title' => $validated['lesson_title'] ?? 'Luyện viết OxVocab',
+                'subtitle' => (($validated['mode'] ?? 'canvas') === 'canvas' ? 'Luyện viết nét & từ vựng' : 'Luyện viết câu & đoạn văn') . " • {$completedCount}/{$totalItems} mục",
+                'status' => $status === 'completed' ? 'passed' : 'in_progress',
+                'score' => (float) $score,
+                'max_score' => 100,
+                'correct_count' => $completedCount,
+                'total_items' => $totalItems,
+                'accuracy_percent' => (float) max($score, $progressPercent),
+                'duration_seconds' => max(15, (int) ($validated['duration_seconds'] ?? 60)),
+                'xp_earned' => $xpAwarded,
+                'detail_payload' => [
+                    'mode' => $validated['mode'] ?? 'canvas',
+                    'prompt' => $validated['prompt'] ?? ($validated['item_label'] ?? $validated['lesson_title'] ?? ''),
+                    'submitted_text' => $submittedText,
+                    'word_count' => $wordCount,
+                    'corrected_text' => $validated['corrected_text'] ?? '',
+                    'feedback' => $validated['feedback'] ?? '',
+                    'feedback_items' => $validated['feedback_items'] ?? [],
+                    'items' => [[
+                        'id' => (string) ($validated['item_label'] ?? $completedCount),
+                        'prompt' => $validated['prompt'] ?? ($validated['item_label'] ?? ''),
+                        'submitted_text' => $submittedText,
+                        'word_count' => $wordCount,
+                        'score' => $score,
+                        'corrected_text' => $validated['corrected_text'] ?? '',
+                        'feedback' => $validated['feedback'] ?? '',
+                    ]],
+                ],
+                'action_url' => '/writing?lesson=' . urlencode($validated['lesson_id']),
+                'merge_recent_minutes' => 25,
+                'award_xp' => false,
+            ]);
         }
 
         return response()->json([
             'status' => 'success',
+            'notification' => $lhRecorded['notification'] ?? null,
+            'unread_count' => $lhRecorded['unread_count'] ?? null,
             'data' => [
                 'lesson_id' => $validated['lesson_id'],
                 'completed_count' => $completedCount,
@@ -358,6 +405,9 @@ class WritingController extends Controller
                 'status' => $status,
                 'xp_awarded' => $xpAwarded,
                 'total_xp' => $totalXp,
+                'history_item' => $lhRecorded['history_item'] ?? null,
+                'notification' => $lhRecorded['notification'] ?? null,
+                'unread_count' => $lhRecorded['unread_count'] ?? null,
             ],
         ]);
     }

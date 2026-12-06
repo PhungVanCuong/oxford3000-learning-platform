@@ -194,6 +194,40 @@ class GrammarController extends Controller
             );
         }
 
+        $lhRecorded = null;
+        if ($user) {
+            $lhRecorded = \App\Services\LearningHistoryService::record($user, [
+                'module_type' => 'grammar',
+                'sub_type' => strtolower((string) ($grammar->level ?? 'easy')),
+                'reference_id' => 'grammar_trans_' . $grammar->id,
+                'title' => $grammar->title . ' • Dịch câu AI',
+                'subtitle' => "Bậc {$grammar->level} • Bài tập dịch câu Việt → Anh",
+                'status' => !empty($result['is_passed']) ? 'passed' : 'needs_review',
+                'score' => (float) ($result['score'] ?? 0),
+                'max_score' => 100,
+                'correct_count' => !empty($result['is_passed']) ? 1 : 0,
+                'total_items' => 1,
+                'accuracy_percent' => (float) ($result['score'] ?? 0),
+                'duration_seconds' => 30,
+                'xp_earned' => $awardedXp,
+                'detail_payload' => [
+                    'grammar_id' => $grammar->id,
+                    'cefr_level' => $grammar->level ?? 'A1',
+                    'questions' => [[
+                        'question' => $request->vi_prompt,
+                        'user_answer' => $request->user_answer,
+                        'correct_answer' => $result['corrected'] ?? $request->expected_answer,
+                        'is_correct' => !empty($result['is_passed']),
+                        'explanation' => $result['explanation'] ?? '',
+                    ]],
+                ],
+                'action_url' => "/grammar/{$grammar->id}?tab=dictation",
+                'merge_recent_minutes' => 20,
+                'award_xp' => false,
+                'skip_notification' => empty($result['is_passed']),
+            ]);
+        }
+
         $score = $result['score'] ?? 0;
         $isPassed = !empty($result['is_passed']) || $score >= 80;
 
@@ -205,6 +239,9 @@ class GrammarController extends Controller
             'awarded_xp' => $awardedXp,
             'user_total_xp' => $user ? $user->xp_points : 0,
             'user_xp' => $user ? $user->xp_points : 0,
+            'notification' => $lhRecorded['notification'] ?? null,
+            'unread_count' => $lhRecorded['unread_count'] ?? null,
+            'history_item' => $lhRecorded['history_item'] ?? null,
             'ai_result' => [
                 'score' => $score,
                 'is_passed' => $isPassed,
@@ -217,6 +254,8 @@ class GrammarController extends Controller
 
         return response()->json(array_merge([
             'status' => 'success',
+            'notification' => $lhRecorded['notification'] ?? null,
+            'unread_count' => $lhRecorded['unread_count'] ?? null,
             'data' => $payload,
         ], $payload));
     }
@@ -278,15 +317,51 @@ class GrammarController extends Controller
             );
         }
 
+        $lhRecorded = null;
+        if ($user) {
+            $questionsDetail = is_array($request->input('questions')) ? $request->input('questions') : [];
+            $totalQ = max(count($questionsDetail), (int) $request->input('total_questions', 10));
+            $correctQ = (int) $request->input('correct_count', (int) round(($request->score_percent / 100) * $totalQ));
+
+            $lhRecorded = \App\Services\LearningHistoryService::record($user, [
+                'module_type' => 'grammar',
+                'sub_type' => strtolower((string) ($request->input('difficulty', $grammar->level ?? 'medium'))),
+                'reference_id' => 'grammar_quiz_' . $grammar->id,
+                'title' => $grammar->title . ' • Trắc nghiệm Ngữ pháp',
+                'subtitle' => "Bậc {$grammar->level} • {$correctQ}/{$totalQ} câu đúng",
+                'status' => $request->score_percent >= 80 ? 'passed' : 'needs_review',
+                'score' => (float) $correctQ,
+                'max_score' => (float) $totalQ,
+                'correct_count' => $correctQ,
+                'total_items' => $totalQ,
+                'accuracy_percent' => (float) round($request->score_percent, 1),
+                'duration_seconds' => (int) $request->input('duration_seconds', 120),
+                'xp_earned' => $earnedXp,
+                'detail_payload' => [
+                    'grammar_id' => $grammar->id,
+                    'cefr_level' => $grammar->level ?? 'A1',
+                    'difficulty' => $request->input('difficulty', 'Trung bình'),
+                    'questions' => $questionsDetail,
+                ],
+                'action_url' => "/grammar/{$grammar->id}?tab=quiz",
+                'award_xp' => false,
+            ]);
+        }
+
         return response()->json([
             'status' => 'success',
             'message' => 'Lưu tiến độ bài học ngữ pháp thành công!',
+            'notification' => $lhRecorded['notification'] ?? null,
+            'unread_count' => $lhRecorded['unread_count'] ?? null,
             'data' => [
                 'grammar_id' => $grammar->id,
                 'best_score' => $bestScore,
                 'is_completed' => $isCompleted,
                 'xp_gained' => $earnedXp,
                 'total_xp' => $user ? (int) ($user->xp_points ?? 0) : 0,
+                'history_item' => $lhRecorded['history_item'] ?? null,
+                'notification' => $lhRecorded['notification'] ?? null,
+                'unread_count' => $lhRecorded['unread_count'] ?? null,
             ],
         ]);
     }

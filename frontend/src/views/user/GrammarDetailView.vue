@@ -981,6 +981,16 @@ const handleInlineQuizCompleted = async ({ score, total, accuracy, answers }) =>
   try {
     const res = await axios.post(`/api/grammars/${grammar.value.id}/quiz`, {
       score_percent: accuracy,
+      correct_count: score,
+      total_questions: total,
+      difficulty: grammar.value.level || 'Trung bình',
+      questions: answers.map(a => ({
+        question: a.prompt,
+        user_answer: a.user_answer,
+        correct_answer: a.correct_answer,
+        is_correct: a.is_correct,
+        explanation: a.explanation,
+      })),
     })
     const data = res?.data?.data
     if (data && authStore.user && data.total_xp !== undefined) {

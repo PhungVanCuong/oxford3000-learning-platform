@@ -9,6 +9,14 @@
       </div>
 
       <div class="d-flex gap-2 flex-wrap">
+        <button
+          v-if="authStore.canManageUsers || authStore.canManageRoles || authStore.isAdmin"
+          type="button"
+          @click="openBroadcastModal(null)"
+          class="btn btn-warning text-dark btn-sm rounded-pill px-3.5 py-2 shadow-sm fw-bold ox-nowrap-btn"
+        >
+          <i class="bi bi-megaphone-fill me-1"></i> Gửi Thông Báo Hệ Thống
+        </button>
         <router-link v-if="authStore.canManageRoles || authStore.isAdmin" to="/admin/roles" class="btn btn-outline-danger btn-sm rounded-pill px-3 py-2 shadow-sm fw-bold ox-nowrap-btn">
           <i class="bi bi-shield-lock-fill me-1"></i> Ma trận Chức vụ →
         </router-link>
@@ -122,9 +130,18 @@
                   <button
                     @click="openUserDetailModal(u)"
                     class="btn btn-sm btn-outline-teal rounded-pill px-2 py-0.5 fs-8 fw-semibold ox-nowrap-btn"
-                    title="Xem chi tiết tiến độ, biểu đồ XP & Heatmap"
+                    title="Xem chi tiết tiến độ, biểu đồ XP & Lịch sử 5 kỹ năng"
                   >
                     <i class="bi bi-bar-chart-fill me-1"></i>Chi tiết
+                  </button>
+                  <button
+                    v-if="authStore.canManageUsers || authStore.isAdmin"
+                    type="button"
+                    @click="openBroadcastModal(u)"
+                    class="btn btn-sm btn-outline-warning rounded-pill px-2 py-0.5 fs-8 fw-semibold ox-nowrap-btn"
+                    title="Gửi thông báo trực tiếp cho học viên này"
+                  >
+                    <i class="bi bi-bell-fill"></i>
                   </button>
                   <button
                     v-if="authStore.canManageUsers || authStore.isAdmin"
@@ -314,6 +331,37 @@
       </div>
 
       <div v-else-if="detailData" class="d-flex flex-column gap-3.5">
+        <!-- Detail Modal Tabs: Overview vs Detailed 5-Module Learning History -->
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 border-bottom pb-2.5">
+          <div class="btn-group btn-group-sm rounded-pill p-0.5 bg-body-tertiary border">
+            <button
+              type="button"
+              @click="detailActiveTab = 'overview'"
+              class="btn btn-sm rounded-pill px-3 py-1 fw-bold fs-8 ox-nowrap-btn"
+              :class="detailActiveTab === 'overview' ? 'btn-teal text-white' : 'btn-link text-muted text-decoration-none'"
+            >
+              <i class="bi bi-bar-chart-fill me-1"></i>Tổng quan XP &amp; Heatmap
+            </button>
+            <button
+              type="button"
+              @click="switchToStudentHistoryTab"
+              class="btn btn-sm rounded-pill px-3 py-1 fw-bold fs-8 ox-nowrap-btn"
+              :class="detailActiveTab === 'history' ? 'btn-teal text-white' : 'btn-link text-muted text-decoration-none'"
+            >
+              <i class="bi bi-clock-history me-1"></i>Lịch sử học tập ({{ studentHistorySummary.total_sessions || 0 }})
+            </button>
+          </div>
+          <button
+            type="button"
+            @click="openBroadcastModal(detailUser)"
+            class="btn btn-xs btn-outline-warning rounded-pill px-3 py-1 fw-bold fs-9 ox-nowrap-btn"
+          >
+            <i class="bi bi-megaphone-fill me-1"></i>Gửi thông báo tới học viên
+          </button>
+        </div>
+
+        <!-- TAB 1: OVERVIEW XP & HEATMAP -->
+        <template v-if="detailActiveTab === 'overview'">
         <!-- Summary Metrics -->
         <div class="row g-2">
           <div class="col-6 col-md-3">
@@ -419,8 +467,154 @@
             </table>
           </div>
         </div>
+        </template>
+
+        <!-- TAB 2: STUDENT DETAILED 5-MODULE LEARNING HISTORY -->
+        <template v-else-if="detailActiveTab === 'history'">
+          <div class="d-flex align-items-center gap-1.5 flex-wrap mb-1">
+            <button
+              v-for="mt in studentHistoryTabs"
+              :key="mt.id"
+              type="button"
+              @click="selectStudentHistoryModule(mt.id)"
+              class="btn btn-xs rounded-pill px-2.5 py-1 fw-bold fs-9 border ox-nowrap-btn"
+              :class="studentHistoryModule === mt.id ? 'btn-teal text-white border-teal' : 'btn-outline-secondary'"
+            >
+              {{ mt.label }} ({{ studentHistorySummary.counts_by_module?.[mt.id] || 0 }})
+            </button>
+          </div>
+
+          <div v-if="isLoadingStudentHistory" class="text-center py-4 text-muted fs-8">
+            <div class="spinner-border spinner-border-sm text-teal mb-1"></div>
+            <div>Đang tải lịch sử học tập chi tiết của học viên...</div>
+          </div>
+
+          <div v-else class="table-responsive rounded-3 border" style="max-height: 360px;">
+            <table class="table table-sm table-hover align-middle mb-0 fs-8">
+              <thead class="table-light">
+                <tr>
+                  <th class="col-stt text-center">#</th>
+                  <th class="text-nowrap">Loại bài</th>
+                  <th>Tiêu đề bài tập</th>
+                  <th class="text-center text-nowrap">Kết quả</th>
+                  <th class="text-center text-nowrap">XP</th>
+                  <th class="text-nowrap">Thời gian</th>
+                  <th class="col-actions text-end pe-2">Chi tiết</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="(h, hIdx) in studentHistoryItems" :key="h.id">
+                  <td class="col-stt text-center text-muted fw-bold">{{ hIdx + 1 }}</td>
+                  <td class="text-nowrap">
+                    <span class="badge bg-teal-subtle text-teal rounded-pill">{{ h.module_label }}</span>
+                  </td>
+                  <td>
+                    <div class="fw-bold text-dark-emphasis">{{ h.title }}</div>
+                    <div v-if="h.subtitle" class="text-muted fs-9">{{ h.subtitle }}</div>
+                  </td>
+                  <td class="text-center text-nowrap fw-bold text-teal">
+                    {{ h.correct_count }}/{{ Math.max(1, h.total_items) }} ({{ Math.round(h.accuracy_percent || 0) }}%)
+                  </td>
+                  <td class="text-center text-nowrap fw-bold text-warning">
+                    +{{ h.xp_earned || 0 }} XP
+                  </td>
+                  <td class="text-nowrap text-muted">{{ h.formatted_date }}</td>
+                  <td class="col-actions text-end pe-2">
+                    <button
+                      type="button"
+                      @click="openAdminHistoryDetail(h)"
+                      class="btn btn-xs btn-teal text-white rounded-pill px-2.5 py-0.5 fw-bold ox-nowrap-btn"
+                    >
+                      Xem
+                    </button>
+                  </td>
+                </tr>
+                <tr v-if="studentHistoryItems.length === 0">
+                  <td colspan="7" class="text-center py-4 text-muted">Học viên chưa có bản ghi lịch sử nào ở mục này.</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </template>
       </div>
     </BaseModal>
+
+    <!-- MODAL: GỬI THÔNG BÁO HỆ THỐNG (BROADCAST / SPECIFIC USER) -->
+    <BaseModal
+      v-model="showBroadcastModal"
+      :title="broadcastForm.target_scope === 'specific' && broadcastTargetUser ? `Gửi Thông Báo Tới: ${broadcastTargetUser.name}` : 'Gửi Thông Báo Hệ Thống (Broadcast)'"
+      icon="bi bi-megaphone-fill"
+      maxWidth="580px"
+      hideFooter
+    >
+      <form @submit.prevent="submitBroadcastNotification">
+        <div class="row g-3">
+          <div class="col-12 col-md-6">
+            <label class="form-label fs-8 fw-bold">Phạm vi người nhận</label>
+            <select v-model="broadcastForm.target_scope" class="form-select rounded-3 fs-7">
+              <option value="all">Toàn bộ học viên trong hệ thống</option>
+              <option value="specific">Chỉ định 1 học viên cụ thể</option>
+            </select>
+          </div>
+          <div v-if="broadcastForm.target_scope === 'specific'" class="col-12 col-md-6">
+            <label class="form-label fs-8 fw-bold">Chọn học viên *</label>
+            <select v-model="broadcastForm.target_user_id" required class="form-select rounded-3 fs-7">
+              <option value="" disabled>-- Chọn học viên --</option>
+              <option v-for="u in users" :key="u.id" :value="u.id">
+                #{{ u.id }} - {{ u.name }} ({{ u.email }})
+              </option>
+            </select>
+          </div>
+          <div class="col-6">
+            <label class="form-label fs-8 fw-bold">Danh mục</label>
+            <select v-model="broadcastForm.category" class="form-select rounded-3 fs-7">
+              <option value="system">Hệ thống</option>
+              <option value="achievement">Thành tích / Sự kiện</option>
+              <option value="learning">Nhắc nhở học tập</option>
+              <option value="arena">Đấu trường Tri thức</option>
+            </select>
+          </div>
+          <div class="col-6">
+            <label class="form-label fs-8 fw-bold">Mức độ hiển thị</label>
+            <select v-model="broadcastForm.level" class="form-select rounded-3 fs-7">
+              <option value="info">Thông tin (Xanh)</option>
+              <option value="success">Tích cực (Xanh lá)</option>
+              <option value="warning">Cảnh báo / Lưu ý (Vàng)</option>
+              <option value="xp">Khuyến thưởng (Gold)</option>
+            </select>
+          </div>
+          <div class="col-12">
+            <label class="form-label fs-8 fw-bold">Tiêu đề thông báo *</label>
+            <input v-model="broadcastForm.title" type="text" required maxlength="200" class="form-control rounded-3 fs-7" placeholder="VD: Cập nhật kho bài tập Ngữ pháp & Lộ trình mới!" />
+          </div>
+          <div class="col-12">
+            <label class="form-label fs-8 fw-bold">Nội dung chi tiết *</label>
+            <textarea v-model="broadcastForm.message" rows="3" required maxlength="1500" class="form-control rounded-3 fs-7" placeholder="Nhập nội dung thông báo sẽ hiển thị trên Chuông & Toast của học viên..."></textarea>
+          </div>
+          <div class="col-12">
+            <label class="form-label fs-8 fw-bold">Đường dẫn chuyển hướng khi bấm (tùy chọn)</label>
+            <input v-model="broadcastForm.action_url" type="text" class="form-control rounded-3 fs-7" placeholder="VD: /curriculum hoặc /history hoặc /grammar" />
+          </div>
+        </div>
+        <div class="d-flex justify-content-end gap-2 border-top pt-3 mt-4">
+          <button type="button" @click="showBroadcastModal = false" class="btn btn-outline-secondary rounded-pill px-4 fs-7">Hủy</button>
+          <button type="submit" class="btn btn-teal text-white rounded-pill px-4 fs-7 fw-bold" :disabled="isSendingBroadcast">
+            <span v-if="isSendingBroadcast" class="spinner-border spinner-border-sm me-1"></span>
+            <i v-else class="bi bi-send-fill me-1"></i>
+            Gửi thông báo ngay
+          </button>
+        </div>
+      </form>
+    </BaseModal>
+
+    <!-- Admin Student History Item Full Detail Modal -->
+    <HistoryDetailModal
+      :visible="showAdminHistoryItemModal"
+      :loading="false"
+      :item="selectedAdminHistoryItem"
+      :is-admin-preview="true"
+      @close="showAdminHistoryItemModal = false"
+    />
 
     <!-- MODAL: XÁC NHẬN THAO TÁC -->
     <BaseModal
@@ -448,6 +642,7 @@ import { useAuthStore } from '@/stores/authStore'
 import { useToast } from '@/composables/useToast'
 import BasePagination from '@/components/BasePagination.vue'
 import BaseModal from '@/components/BaseModal.vue'
+import HistoryDetailModal from '@/components/HistoryDetailModal.vue'
 
 const authStore = useAuthStore()
 const toast = useToast()
@@ -481,6 +676,38 @@ const detailUser = ref(null)
 const detailData = ref(null)
 const isLoadingDetail = ref(false)
 const hoveredCell = ref(null)
+const detailActiveTab = ref('overview') // 'overview' | 'history'
+
+// Student Detailed Learning History inside Admin Detail Modal
+const studentHistoryItems = ref([])
+const studentHistorySummary = ref({ total_sessions: 0, counts_by_module: {} })
+const studentHistoryModule = ref('all')
+const isLoadingStudentHistory = ref(false)
+const showAdminHistoryItemModal = ref(false)
+const selectedAdminHistoryItem = ref(null)
+
+const studentHistoryTabs = [
+  { id: 'all', label: 'Tất cả' },
+  { id: 'flashcard_3d', label: 'Thẻ 3D' },
+  { id: 'dictation', label: 'Nghe chép' },
+  { id: 'writing', label: 'Luyện viết' },
+  { id: 'grammar', label: 'Ngữ pháp' },
+  { id: 'quiz_arena', label: 'Quiz & Đấu trường' },
+]
+
+// Admin Broadcast Notification Modal State
+const showBroadcastModal = ref(false)
+const broadcastTargetUser = ref(null)
+const isSendingBroadcast = ref(false)
+const broadcastForm = ref({
+  target_scope: 'all',
+  target_user_id: '',
+  category: 'system',
+  level: 'info',
+  title: '',
+  message: '',
+  action_url: '',
+})
 
 const confirmModal = ref({
   show: false,
@@ -610,14 +837,102 @@ const saveRoleAndPermissions = async () => {
   }
 }
 
+const loadStudentHistory = async (userId, moduleType = studentHistoryModule.value) => {
+  if (!userId) return
+  isLoadingStudentHistory.value = true
+  try {
+    const res = await axios.get(`/api/admin/users/${userId}/learning-history`, {
+      params: { module_type: moduleType, per_page: 25 }
+    })
+    if (res.data?.status === 'success' && res.data?.data) {
+      studentHistoryItems.value = res.data.data.items || []
+      if (res.data.data.summary) studentHistorySummary.value = res.data.data.summary
+    }
+  } catch (err) {
+    console.error('Lỗi tải lịch sử học viên:', err)
+  } finally {
+    isLoadingStudentHistory.value = false
+  }
+}
+
+const switchToStudentHistoryTab = () => {
+  detailActiveTab.value = 'history'
+  if (detailUser.value?.id) {
+    loadStudentHistory(detailUser.value.id, studentHistoryModule.value)
+  }
+}
+
+const selectStudentHistoryModule = (mt) => {
+  studentHistoryModule.value = mt
+  if (detailUser.value?.id) {
+    loadStudentHistory(detailUser.value.id, mt)
+  }
+}
+
+const openAdminHistoryDetail = (item) => {
+  selectedAdminHistoryItem.value = item
+  showAdminHistoryItemModal.value = true
+}
+
+const openBroadcastModal = (targetUser = null) => {
+  broadcastTargetUser.value = targetUser
+  broadcastForm.value = {
+    target_scope: targetUser ? 'specific' : 'all',
+    target_user_id: targetUser ? targetUser.id : '',
+    category: 'system',
+    level: 'info',
+    title: '',
+    message: '',
+    action_url: '/history',
+  }
+  showBroadcastModal.value = true
+}
+
+const submitBroadcastNotification = async () => {
+  if (!broadcastForm.value.title.trim() || !broadcastForm.value.message.trim()) return
+  isSendingBroadcast.value = true
+  try {
+    const payload = {
+      title: broadcastForm.value.title.trim(),
+      message: broadcastForm.value.message.trim(),
+      category: broadcastForm.value.category,
+      level: broadcastForm.value.level,
+      action_url: broadcastForm.value.action_url.trim() || null,
+      target_scope: broadcastForm.value.target_scope,
+      user_ids: broadcastForm.value.target_scope === 'specific' && broadcastForm.value.target_user_id
+        ? [Number(broadcastForm.value.target_user_id)]
+        : [],
+    }
+    const res = await axios.post('/api/admin/notifications/broadcast', payload)
+    toast.success(res.data?.message || 'Đã gửi thông báo hệ thống thành công!', 'Broadcast Thông Báo')
+    showBroadcastModal.value = false
+  } catch (err) {
+    toast.error(err.response?.data?.message || 'Không thể gửi thông báo hệ thống.', 'Lỗi gửi thông báo')
+  } finally {
+    isSendingBroadcast.value = false
+  }
+}
+
 const openUserDetailModal = async (user) => {
   detailUser.value = user
   detailData.value = null
   hoveredCell.value = null
+  detailActiveTab.value = 'overview'
+  studentHistoryModule.value = 'all'
+  studentHistoryItems.value = []
+  studentHistorySummary.value = { total_sessions: 0, counts_by_module: {} }
   showDetailModal.value = true
   isLoadingDetail.value = true
   try {
-    const res = await axios.get(`/api/admin/users/${user.id}`)
+    const [detailRes, histRes] = await Promise.all([
+      axios.get(`/api/admin/users/${user.id}`),
+      axios.get(`/api/admin/users/${user.id}/learning-history`, { params: { per_page: 25 } }).catch(() => null),
+    ])
+    if (histRes?.data?.status === 'success' && histRes.data?.data) {
+      studentHistoryItems.value = histRes.data.data.items || []
+      if (histRes.data.data.summary) studentHistorySummary.value = histRes.data.data.summary
+    }
+    const res = detailRes
     detailData.value = res.data?.data || { user, stats: {}, daily_activities: [], xp_logs: [] }
   } catch (_) {
     detailData.value = { user, stats: {}, daily_activities: [], xp_logs: [] }

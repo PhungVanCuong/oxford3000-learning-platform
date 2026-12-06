@@ -19,6 +19,8 @@ use App\Http\Controllers\Api\GoogleAuthController;
 use App\Http\Controllers\Api\AiController;
 use App\Http\Controllers\Api\DictationController;
 use App\Http\Controllers\Api\HistoryController;
+use App\Http\Controllers\Api\LearningHistoryController;
+use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\WritingController;
 use App\Http\Controllers\Api\AudioSettingController;
 
@@ -91,6 +93,21 @@ Route::get('/user/history', [HistoryController::class, 'index']);
 Route::post('/user/history', [HistoryController::class, 'store']);
 Route::delete('/user/history', [HistoryController::class, 'clearAll']);
 Route::delete('/user/history/{id}', [HistoryController::class, 'destroy']);
+
+// 4.3 Real-Time Learning Histories (All 5 Modules + Detailed Payloads) & Persistent Notifications
+Route::get('/learning-history', [LearningHistoryController::class, 'index']);
+Route::get('/learning-history/latest', [LearningHistoryController::class, 'latest']);
+Route::get('/learning-history/{id}', [LearningHistoryController::class, 'show']);
+Route::post('/learning-history', [LearningHistoryController::class, 'store']);
+Route::delete('/learning-history', [LearningHistoryController::class, 'clearAll']);
+Route::delete('/learning-history/{id}', [LearningHistoryController::class, 'destroy']);
+
+Route::get('/notifications', [NotificationController::class, 'index']);
+Route::get('/notifications/poll', [NotificationController::class, 'poll']);
+Route::put('/notifications/read-all', [NotificationController::class, 'markAllRead']);
+Route::delete('/notifications/clear-read', [NotificationController::class, 'clearRead']);
+Route::put('/notifications/{id}/read', [NotificationController::class, 'markRead']);
+Route::delete('/notifications/{id}', [NotificationController::class, 'destroy']);
 Route::get('/cefr/overrides', [ActivityController::class, 'getCefrOverrides']);
 
 // 5. 44 IPA Sounds
@@ -156,6 +173,8 @@ Route::prefix('admin')->group(function () {
     Route::get('/stats', [AdminController::class, 'getDashboardStats']);
     Route::get('/users', [AdminController::class, 'getUsers']);
     Route::get('/users/{id}', [AdminController::class, 'getUserDetails']);
+    Route::get('/users/{id}/learning-history', [LearningHistoryController::class, 'adminUserHistory']);
+    Route::post('/notifications/broadcast', [NotificationController::class, 'adminBroadcast']);
     Route::post('/users', [AdminController::class, 'createUser']);
     Route::put('/users/{id}', [AdminController::class, 'updateUser']);
     Route::delete('/users/{id}', [AdminController::class, 'deleteUser']);

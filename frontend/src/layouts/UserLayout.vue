@@ -66,12 +66,15 @@
           </nav>
         </div>
 
-        <!-- 3. RIGHT ZONE: BỘ THẺ ÔN TẬP (BADGE SỐ 4 ĐỎ) + A11Y + THEME TOGGLE + DIVIDER + AUTH WIDGET -->
+        <!-- 3. RIGHT ZONE: CHUÔNG THÔNG BÁO + BỘ THẺ ÔN TẬP + A11Y + THEME TOGGLE + DIVIDER + AUTH WIDGET -->
         <div class="ox-header-right">
-          <!-- Nút "Bộ thẻ ôn tập" (Icon tròn thanh lịch, có badge số 4 đỏ nổi bật giống Ảnh 1 & Ảnh 2) -->
+          <!-- Trung tâm Thông báo Real-time (Hiển thị trên cả PC & Mobile) -->
+          <NotificationBell />
+
+          <!-- Nút "Bộ thẻ ôn tập" (ẩn trên < 576px vì Mobile Bottom Nav đã có mục Ôn tập + badge) -->
           <router-link
             to="/review"
-            class="ox-icon-btn"
+            class="ox-icon-btn d-none d-sm-inline-flex"
             title="Bộ thẻ ôn tập (Spaced Repetition)"
           >
             <i class="bi bi-collection-play-fill text-teal fs-6"></i>
@@ -447,6 +450,7 @@ import { useGoogleAuth } from '@/composables/useGoogleAuth'
 import { useToast } from '@/composables/useToast'
 import AuthHeaderWidget from '@/components/AuthHeaderWidget.vue'
 import LoginRequiredModal from '@/components/LoginRequiredModal.vue'
+import NotificationBell from '@/components/NotificationBell.vue'
 import { NAV_CATALOG, DEFAULT_HEADER_NAV_IDS, buildOrderedMoreItems } from '@/constants/navCatalog'
 
 const authStore = useAuthStore()

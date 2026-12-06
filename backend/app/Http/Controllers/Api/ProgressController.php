@@ -158,8 +158,38 @@ class ProgressController extends Controller
             ]
         );
 
+        $lhRecorded = \App\Services\LearningHistoryService::record($user, [
+            'module_type' => $validated['quiz_type'] === 'grammar' ? 'grammar' : 'quiz',
+            'sub_type' => $validated['quiz_type'],
+            'reference_id' => 'quiz_' . $history->id,
+            'title' => $validated['reference_info'],
+            'subtitle' => "{$catLabel} • Trắc nghiệm {$totalQuestions} câu",
+            'status' => $accuracyPercent >= 80 ? 'passed' : 'needs_review',
+            'score' => (float) $correctCount,
+            'max_score' => (float) $totalQuestions,
+            'correct_count' => $correctCount,
+            'total_items' => $totalQuestions,
+            'accuracy_percent' => $accuracyPercent,
+            'duration_seconds' => (int) ($request->input('duration_seconds', 90)),
+            'xp_earned' => $xpEarned,
+            'detail_payload' => [
+                'quiz_type' => $validated['quiz_type'],
+                'questions' => array_map(fn ($q) => [
+                    'question' => $q['prompt'],
+                    'user_answer' => $q['user_answer'],
+                    'correct_answer' => $q['correct_answer'],
+                    'is_correct' => $q['status'] === 'correct',
+                    'explanation' => $q['explanation'],
+                ], $mappedQuestions),
+            ],
+            'action_url' => $routePath,
+            'award_xp' => false,
+        ]);
+
         return response()->json([
             'status' => 'success',
+            'notification' => $lhRecorded['notification'],
+            'unread_count' => $lhRecorded['unread_count'],
             'data' => [
                 'history_id' => $history->id,
                 'total_questions' => $totalQuestions,
@@ -169,6 +199,9 @@ class ProgressController extends Controller
                 'current_total_xp' => $user->xp_points,
                 'streak_days' => $user->streak_days,
                 'details' => $answers,
+                'history_item' => $lhRecorded['history_item'],
+                'notification' => $lhRecorded['notification'],
+                'unread_count' => $lhRecorded['unread_count'],
             ],
         ]);
     }
@@ -257,6 +290,40 @@ class ProgressController extends Controller
                 ]);
             }
 
+            $vocab = \App\Models\Vocabulary::find($vocabId);
+            $lhRecorded = \App\Services\LearningHistoryService::record($user, [
+                'module_type' => 'flashcard_3d',
+                'sub_type' => 'daily',
+                'reference_id' => 'vocab_session_' . Carbon::now(\App\Services\ActivityTrackerService::TZ)->toDateString(),
+                'title' => 'Học Thẻ 3D • Từ vựng Oxford 3000',
+                'subtitle' => 'Phiên luyện thẻ ngày ' . Carbon::now(\App\Services\ActivityTrackerService::TZ)->format('d/m/Y'),
+                'status' => $newStatus === 'mastered' ? 'completed' : 'in_progress',
+                'score' => $newStatus === 'mastered' ? 1 : 0,
+                'max_score' => 1,
+                'correct_count' => $newStatus === 'mastered' ? 1 : 0,
+                'total_items' => 1,
+                'accuracy_percent' => $newStatus === 'mastered' ? 100 : 0,
+                'duration_seconds' => 10,
+                'xp_earned' => $xpGain,
+                'detail_payload' => [
+                    'cards' => [[
+                        'id' => $vocabId,
+                        'word' => $vocab?->word ?? "#{$vocabId}",
+                        'ipa' => $vocab?->phonetic_us ?? '',
+                        'meaning' => $vocab?->meaning_vi ?? '',
+                        'part_of_speech' => $vocab?->part_of_speech ?? '',
+                        'example' => $vocab?->example_en ?? '',
+                        'status' => $newStatus === 'mastered' ? 'remembered' : 'review',
+                    ]],
+                ],
+                'action_url' => '/daily',
+                'merge_recent_minutes' => 30,
+                'award_xp' => false,
+                'skip_notification' => $xpGain === 0,
+                'notification_title' => 'Đã ghi nhớ "' . ($vocab?->word ?? "Từ #{$vocabId}") . '" (+' . $xpGain . ' XP)',
+                'notification_message' => ($vocab?->meaning_vi ? "{$vocab->word}: {$vocab->meaning_vi} • " : '') . "Đã lưu vào tiến độ học Thẻ 3D!",
+            ]);
+
             $freshUser = \App\Models\User::find($user->id) ?? $user;
 
             return [
@@ -267,12 +334,17 @@ class ProgressController extends Controller
                 'xp_points' => (int) ($freshUser->xp_points ?? 0),
                 'xp_gained' => $xpGain,
                 'streak_days' => (int) ($freshUser->streak_days ?? 0),
+                'history_item' => $lhRecorded['history_item'],
+                'notification' => $lhRecorded['notification'],
+                'unread_count' => $lhRecorded['unread_count'],
             ];
         });
 
         return response()->json([
             'status' => 'success',
             'message' => 'Đã lưu trạng thái từ vựng thành công!',
+            'notification' => $result['notification'] ?? null,
+            'unread_count' => $result['unread_count'] ?? null,
             'data' => $result,
         ]);
     }

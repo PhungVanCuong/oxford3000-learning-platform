@@ -22,9 +22,9 @@ const toastStore = useToastStore()
 <style scoped>
 .toast-global-container {
   position: fixed;
-  top: 24px;
-  right: 24px;
-  z-index: 999999 !important;
+  top: 76px;
+  right: 20px;
+  z-index: 100100 !important;
   pointer-events: none;
   max-width: 420px;
   width: auto;
@@ -33,39 +33,37 @@ const toastStore = useToastStore()
 .toast-stack-wrapper {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   align-items: flex-end;
 }
 
-/* DESKTOP ANIMATIONS (Slide in from right) */
 .toast-anim-enter-active,
 .toast-anim-leave-active {
-  transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: all 0.34s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .toast-anim-enter-from {
   opacity: 0;
-  transform: translateX(100px) scale(0.95);
+  transform: translateX(90px) scale(0.94);
 }
 
 .toast-anim-leave-to {
   opacity: 0;
-  transform: translateX(100px) scale(0.9);
+  transform: translateX(90px) scale(0.9);
 }
 
 .toast-anim-move {
-  transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: transform 0.34s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-/* MOBILE ADAPTATION (Centered at top, slide down from top) */
 @media (max-width: 767.98px) {
   .toast-global-container {
-    top: 16px;
+    top: 68px;
     left: 50% !important;
     right: auto !important;
     transform: translateX(-50%);
-    width: calc(100% - 32px);
-    max-width: 420px;
+    width: calc(100% - 24px);
+    max-width: 400px;
   }
 
   .toast-stack-wrapper {
@@ -81,12 +79,12 @@ const toastStore = useToastStore()
 
   .toast-anim-enter-from {
     opacity: 0;
-    transform: translateY(-40px) scale(0.95);
+    transform: translateY(-32px) scale(0.95);
   }
 
   .toast-anim-leave-to {
     opacity: 0;
-    transform: translateY(-40px) scale(0.9);
+    transform: translateY(-32px) scale(0.92);
   }
 }
 </style>

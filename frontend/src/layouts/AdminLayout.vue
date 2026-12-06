@@ -50,6 +50,9 @@
           <span class="d-none d-sm-inline">Vào Cổng Học Viên</span>
         </router-link>
 
+        <!-- Real-Time Notification Bell -->
+        <NotificationBell />
+
         <!-- Dark / Light theme toggle -->
         <button
           @click="authStore.toggleTheme"
@@ -456,6 +459,7 @@ import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/authStore'
 import { useToast } from '@/composables/useToast'
 import AuthHeaderWidget from '@/components/AuthHeaderWidget.vue'
+import NotificationBell from '@/components/NotificationBell.vue'
 
 const authStore = useAuthStore()
 const router = useRouter()

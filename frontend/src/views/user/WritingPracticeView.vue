@@ -780,7 +780,7 @@ const selectItemIndex = (idx) => {
   resetItemWorkspace()
 }
 
-const recordItemCompletion = async ({ itemId, score, strokeCount = 0, itemLabel = '' }) => {
+const recordItemCompletion = async ({ itemId, score, strokeCount = 0, itemLabel = '', prompt = '', submittedText = '', correctedText = '', feedback = '' }) => {
   const lesson = activeLesson.value
   if (!lesson) return
 
@@ -839,7 +839,11 @@ const recordItemCompletion = async ({ itemId, score, strokeCount = 0, itemLabel 
         total_items: total,
         score,
         stroke_count: strokeCount,
-        item_label: itemLabel
+        item_label: itemLabel,
+        prompt: prompt || itemLabel,
+        submitted_text: submittedText || itemLabel,
+        corrected_text: correctedText || '',
+        feedback: feedback || '',
       })
       if (authStore.user && res.data?.data?.total_xp !== undefined) {
         authStore.user.xp_points = res.data.data.total_xp
@@ -924,7 +928,11 @@ const submitSentenceEvaluation = async () => {
         itemId: currentItem.value.id,
         score: evalData.score,
         strokeCount: 0,
-        itemLabel: currentItem.value.prompt_vi
+        itemLabel: currentItem.value.prompt_vi,
+        prompt: currentItem.value.prompt_vi,
+        submittedText: sentenceDraft.value.trim(),
+        correctedText: evalData.sample_en || currentItem.value.sample_en || '',
+        feedback: evalData.feedback || '',
       })
       toast.success(`Điểm câu viết: ${evalData.score}/100! Đã đồng bộ tiến độ.`, 'Chấm điểm câu viết')
     } else {

@@ -95,6 +95,7 @@ class AudioSettingController extends Controller
             'sound_effects' => 'nullable|boolean',
         ]);
 
+        $prev = UserAudioSetting::where('user_id', $user->id)->first();
         $setting = UserAudioSetting::updateOrCreate(
             ['user_id' => $user->id],
             [
@@ -108,9 +109,50 @@ class AudioSettingController extends Controller
             ]
         );
 
+        $enLabel = $setting->en_voice ?: 'Mặc định US';
+        $viLabel = $setting->vi_voice ?: 'Mặc định Tiếng Việt';
+        $prevRate = round((float) ($prev ? $prev->speech_rate : 1.0), 2);
+        $prevPitch = round((float) ($prev ? $prev->speech_pitch : 1.0), 2);
+        $prevVol = round((float) ($prev ? $prev->speech_volume : 1.0), 2);
+        $prevEn = ($prev && $prev->en_voice) ? $prev->en_voice : 'Mặc định US';
+        $prevVi = ($prev && $prev->vi_voice) ? $prev->vi_voice : 'Mặc định Tiếng Việt';
+
+        $changes = [];
+        if ($prevRate !== (float) $setting->speech_rate) {
+            $changes[] = ['field' => 'Tốc độ đọc', 'old' => $prevRate . 'x', 'new' => $setting->speech_rate . 'x'];
+        }
+        if ($prevPitch !== (float) $setting->speech_pitch) {
+            $changes[] = ['field' => 'Cao độ', 'old' => (string) $prevPitch, 'new' => (string) $setting->speech_pitch];
+        }
+        if ($prevVol !== (float) $setting->speech_volume) {
+            $changes[] = ['field' => 'Âm lượng', 'old' => round($prevVol * 100) . '%', 'new' => round($setting->speech_volume * 100) . '%'];
+        }
+        if ($prevEn !== $enLabel) {
+            $changes[] = ['field' => 'Giọng Anh', 'old' => $prevEn, 'new' => $enLabel];
+        }
+        if ($prevVi !== $viLabel) {
+            $changes[] = ['field' => 'Giọng Việt', 'old' => $prevVi, 'new' => $viLabel];
+        }
+
+        $summaryParts = array_map(fn ($c) => "{$c['field']}: {$c['old']} → {$c['new']}", array_slice($changes, 0, 3));
+        $notif = \App\Services\NotificationService::push($user->id, [
+            'category' => 'edit',
+            'level' => 'info',
+            'title' => 'Đã cập nhật giọng đọc Anh–Việt',
+            'message' => !empty($summaryParts)
+                ? 'Thay đổi: ' . implode(' • ', $summaryParts)
+                : "Giọng Anh: {$enLabel} • Giọng Việt: {$viLabel} • Tốc độ {$setting->speech_rate}x",
+            'metadata' => [
+                'changes' => $changes,
+            ],
+            'action_url' => '/profile',
+        ]);
+
         return response()->json([
             'status' => 'success',
             'message' => 'Đã lưu và đồng bộ cài đặt giọng đọc lên tài khoản!',
+            'notification' => $notif,
+            'unread_count' => \App\Services\NotificationService::getUnreadCount($user->id),
             'data' => [
                 'en_voice' => $setting->en_voice ?? '',
                 'vi_voice' => $setting->vi_voice ?? '',
@@ -120,6 +162,7 @@ class AudioSettingController extends Controller
                 'auto_play' => (bool) $setting->auto_play,
                 'sound_effects' => (bool) $setting->sound_effects,
                 'updated_at' => $setting->updated_at ? $setting->updated_at->toIso8601String() : null,
+                'notification' => $notif,
             ],
         ])->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
     }

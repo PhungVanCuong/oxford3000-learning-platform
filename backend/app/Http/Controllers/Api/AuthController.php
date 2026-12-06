@@ -421,12 +421,87 @@ class AuthController extends Controller
             'more_nav_order_json' => 'nullable|array|max:20',
         ]);
 
+        $changes = [];
+        $fieldLabels = [
+            'name' => 'Họ tên',
+            'birth_date' => 'Ngày sinh',
+            'words_per_day' => 'Mục tiêu từ/ngày',
+            'theme_mode' => 'Giao diện',
+            'avatar_url' => 'Ảnh đại diện',
+            'header_nav_json' => 'Thanh menu điều hướng',
+            'more_nav_order_json' => 'Thứ tự mục Xem thêm',
+        ];
+        foreach ($validated as $k => $v) {
+            if (!isset($fieldLabels[$k])) {
+                continue;
+            }
+            $old = $user->{$k};
+
+            if ($k === 'birth_date') {
+                $oldDate = $old ? \Carbon\Carbon::parse($old)->toDateString() : '';
+                $newDate = $v ? \Carbon\Carbon::parse($v)->toDateString() : '';
+                if ($oldDate !== $newDate) {
+                    $changes[] = [
+                        'field' => $fieldLabels[$k],
+                        'old' => $oldDate ?: 'Trống',
+                        'new' => $newDate ?: 'Trống',
+                    ];
+                }
+                continue;
+            }
+
+            if (is_array($old) || is_array($v)) {
+                if (json_encode($old) !== json_encode($v)) {
+                    $changes[] = [
+                        'field' => $fieldLabels[$k],
+                        'old' => is_array($old) ? count($old) . ' mục' : 'Mặc định',
+                        'new' => is_array($v) ? count($v) . ' mục' : 'Mặc định',
+                    ];
+                }
+                continue;
+            }
+
+            if ((string) ($old ?? '') !== (string) ($v ?? '')) {
+                $oldDisplay = (string) ($old ?? 'Trống');
+                $newDisplay = (string) ($v ?? 'Trống');
+                if ($k === 'theme_mode') {
+                    $oldDisplay = $old === 'dark' ? 'Tối' : 'Sáng';
+                    $newDisplay = $v === 'dark' ? 'Tối' : 'Sáng';
+                } elseif ($k === 'words_per_day') {
+                    $oldDisplay = ((int) $old) . ' từ/ngày';
+                    $newDisplay = ((int) $v) . ' từ/ngày';
+                } elseif ($k === 'avatar_url') {
+                    $oldDisplay = 'Ảnh cũ';
+                    $newDisplay = 'Ảnh mới';
+                }
+                $changes[] = [
+                    'field' => $fieldLabels[$k],
+                    'old' => $oldDisplay,
+                    'new' => $newDisplay,
+                ];
+            }
+        }
+
         $user->fill($validated);
         $user->save();
+
+        $summaryParts = array_map(fn ($c) => "{$c['field']}: {$c['old']} → {$c['new']}", array_slice($changes, 0, 3));
+        $notif = \App\Services\NotificationService::push($user->id, [
+            'category' => 'edit',
+            'level' => 'info',
+            'title' => 'Đã cập nhật hồ sơ cá nhân',
+            'message' => !empty($summaryParts)
+                ? 'Thay đổi: ' . implode(' • ', $summaryParts)
+                : 'Thông tin hồ sơ tài khoản của bạn đã được lưu thành công.',
+            'metadata' => ['changes' => $changes],
+            'action_url' => '/profile',
+        ]);
 
         return response()->json([
             'status' => 'success',
             'message' => 'Cập nhật thông tin thành công',
+            'notification' => $notif,
+            'unread_count' => \App\Services\NotificationService::getUnreadCount($user->id),
             'data' => $user,
         ]);
     }

@@ -4,123 +4,157 @@ export function useToast() {
   const toastStore = useToastStore()
 
   return {
-    /**
-     * Thông báo Thành Công (Màu xanh ngọc Emerald, icon checkmark)
-     * Dùng cho: Đăng nhập thành công, hoàn thành bài, lưu hồ sơ
-     */
-    success(message, title = 'Thành công') {
+    success(message, title = 'Thành công', opts = {}) {
       return toastStore.addToast({
         type: 'success',
         message,
         title,
         icon: 'bi-check2-circle',
+        ...opts,
       })
     },
 
-    /**
-     * Thông báo Thất Bại / Lỗi (Màu đỏ san hô Rose, icon cảnh báo)
-     * Dùng cho: Lỗi đăng nhập, lỗi mạng, sai đáp án
-     */
-    error(message, title = 'Thông báo lỗi') {
+    error(message, title = 'Thông báo lỗi', opts = {}) {
       return toastStore.addToast({
         type: 'error',
         message,
         title,
         icon: 'bi-exclamation-octagon-fill',
+        duration: 4800,
+        ...opts,
       })
     },
 
-    /**
-     * Thông báo Đã Lưu (Màu xanh dương Sky/Blue, icon bookmark)
-     * Dùng cho: "Đã lưu vào bộ thẻ", "Đã lưu từ vào sổ tay"
-     */
-    saved(message, title = 'Đã lưu thành công') {
+    xp(message, xpAmount = 0, title = 'Nhận điểm thưởng XP!', opts = {}) {
+      return toastStore.addToast({
+        type: 'xp',
+        message,
+        title,
+        icon: 'bi-lightning-charge-fill',
+        xpAmount: Number(xpAmount || 0),
+        duration: 4600,
+        ...opts,
+      })
+    },
+
+    edit(message, title = 'Đã cập nhật thay đổi', opts = {}) {
+      return toastStore.addToast({
+        type: 'edit',
+        message,
+        title,
+        icon: 'bi-sliders2',
+        duration: 4200,
+        ...opts,
+      })
+    },
+
+    saved(message, title = 'Đã lưu thành công', opts = {}) {
       return toastStore.addToast({
         type: 'saved',
         message,
         title,
         icon: 'bi-bookmark-check-fill',
+        ...opts,
       })
     },
 
-    /**
-     * Thông báo Cần Ôn Tập (Màu vàng hổ phách Amber, icon đồng hồ/lặp lại)
-     * Dùng cho trạng thái từ vựng: "Đã đánh dấu: Cần ôn tập"
-     */
-    review(message, title = 'Cần ôn tập') {
+    review(message, title = 'Cần ôn tập', opts = {}) {
       return toastStore.addToast({
         type: 'review',
         message,
         title,
         icon: 'bi-arrow-clockwise',
+        ...opts,
       })
     },
 
-    /**
-     * Thông báo Đã Ghi Nhớ (Màu tím Gradient / Gold, icon ngôi sao / huy chương)
-     * Dùng cho trạng thái từ vựng: "Tuyệt vời! Đã ghi nhớ từ này"
-     */
-    mastered(message, title = 'Đã ghi nhớ') {
+    mastered(message, title = 'Đã ghi nhớ', opts = {}) {
       return toastStore.addToast({
         type: 'mastered',
         message,
         title,
         icon: 'bi-stars',
+        ...opts,
       })
     },
 
-    /**
-     * Thông báo Thông Tin (Màu Cyan / Teal, icon info)
-     */
-    info(message, title = 'Thông báo') {
+    remembered(message, title = 'Đã ghi nhớ', opts = {}) {
+      return toastStore.addToast({
+        type: 'mastered',
+        message,
+        title,
+        icon: 'bi-stars',
+        ...opts,
+      })
+    },
+
+    info(message, title = 'Thông báo', opts = {}) {
       return toastStore.addToast({
         type: 'info',
         message,
         title,
         icon: 'bi-info-circle-fill',
+        ...opts,
       })
     },
 
-    /**
-     * Thông báo Cảnh Báo (Màu cam Orange, icon cảnh báo tam giác)
-     */
-    warning(message, title = 'Lưu ý') {
+    warning(message, title = 'Lưu ý', opts = {}) {
       return toastStore.addToast({
         type: 'warning',
         message,
         title,
         icon: 'bi-exclamation-triangle-fill',
+        duration: 4500,
+        ...opts,
       })
     },
 
-    /**
-     * Thông báo Chuỗi Ngày Học / Tích Lũy Điểm XP (Màu cam lửa Fire, icon tia chớp / ngọn lửa)
-     */
-    streak(days, message = null) {
+    streak(days, message = null, opts = {}) {
       return toastStore.addToast({
         type: 'streak',
         message: message || `Bạn đã duy trì chuỗi học ${days} ngày liên tiếp! Tuyệt vời! 🔥`,
         title: `Chuỗi Học Tập • ${days} Ngày 🔥`,
         icon: 'bi-fire',
         duration: 4500,
+        ...opts,
       })
     },
 
-    /**
-     * Đóng toast thủ công
-     */
+    fromNotification(notif) {
+      if (!notif || !notif.message) return null
+      const xpAmt = Number(notif.xp_amount || 0)
+      let type = 'info'
+      if (xpAmt > 0 || notif.level === 'xp' || notif.category === 'xp') {
+        type = 'xp'
+      } else if (notif.category === 'edit') {
+        type = 'edit'
+      } else if (notif.level === 'success' || notif.category === 'achievement' || notif.category === 'learning') {
+        type = 'success'
+      } else if (notif.level === 'warning') {
+        type = 'warning'
+      } else if (notif.level === 'error') {
+        type = 'error'
+      }
+
+      return toastStore.addToast({
+        type,
+        title: notif.title || 'Thông báo mới',
+        message: notif.message,
+        xpAmount: xpAmt,
+        actionUrl: notif.action_url || null,
+        actionLabel: notif.action_url?.includes('/history') ? 'Xem lịch sử' : 'Xem chi tiết',
+        duration: xpAmt > 0 ? 4800 : 4200,
+      })
+    },
+
     dismiss(id) {
       toastStore.removeToast(id)
     },
 
-    /**
-     * Xóa toàn bộ toast
-     */
     clear() {
       toastStore.clearAll()
     },
   }
 }
 
-// Export default singleton instance
 export default useToast

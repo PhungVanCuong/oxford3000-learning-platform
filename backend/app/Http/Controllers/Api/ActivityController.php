@@ -279,12 +279,25 @@ class ActivityController extends Controller
             'words' => 'required|array|max:2000',
         ]);
 
+        $prevCount = is_array($user->notebook_words_json) ? count($user->notebook_words_json) : 0;
         $user->notebook_words_json = array_values($validated['words']);
         $user->save();
+        $newCount = count($user->notebook_words_json);
+
+        $notif = \App\Services\NotificationService::push($user->id, [
+            'category' => 'edit',
+            'level' => 'info',
+            'title' => 'Đã cập nhật Sổ tay từ vựng',
+            'message' => "Đồng bộ {$newCount} từ vựng cá nhân lên tài khoản (trước đó: {$prevCount} từ).",
+            'metadata' => ['changes' => [['field' => 'Số từ trong Sổ tay', 'old' => (string) $prevCount, 'new' => (string) $newCount]]],
+            'action_url' => '/vocabulary-notebook',
+        ]);
 
         return response()->json([
             'status' => 'success',
             'message' => 'Đã đồng bộ Sổ tay từ vựng lên hệ thống.',
+            'notification' => $notif,
+            'unread_count' => \App\Services\NotificationService::getUnreadCount($user->id),
             'data' => $user->notebook_words_json,
         ]);
     }

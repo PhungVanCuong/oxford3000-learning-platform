@@ -1277,7 +1277,7 @@ const markCurrentAsCompleted = () => {
   completedChallengesByLesson.value[key] = true
   persistCurrentLessonSnapshot({ syncServer: false })
 
-  // Submit to backend & sync XP + Progress + History
+  // Submit to backend & sync XP + Progress + Detailed Learning History
   axios.post('/api/dictation/submit-challenge', {
     lesson_id: currentLesson.value.id,
     lesson_title: currentLesson.value.title,
@@ -1286,7 +1286,11 @@ const markCurrentAsCompleted = () => {
     current_challenge_index: currentChallengeIndex.value,
     audio_current_time: Number(currentTime.value.toFixed(2)),
     challenge_id: currentChallenge.value.id,
-    accuracy: 100
+    accuracy: 100,
+    expected_text: currentChallenge.value.content || currentChallenge.value.text || '',
+    user_text: (userInput.value || currentChallenge.value.content || '').trim(),
+    listen_count: Math.max(1, Number(autoReplayCount.value || 0) + 1),
+    playback_rate: Number(playbackRate.value || 1.0),
   }).then(res => {
     if (authStore.user && res.data?.data?.total_xp !== undefined) {
       authStore.user.xp_points = res.data.data.total_xp

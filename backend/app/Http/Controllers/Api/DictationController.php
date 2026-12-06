@@ -368,7 +368,11 @@ class DictationController extends Controller
             'challenge_id' => 'required',
             'accuracy' => 'nullable|numeric',
             'attempts' => 'nullable|integer',
-            'time_spent' => 'nullable|numeric'
+            'time_spent' => 'nullable|numeric',
+            'expected_text' => 'nullable|string|max:2000',
+            'user_text' => 'nullable|string|max:2000',
+            'listen_count' => 'nullable|integer|min:0',
+            'playback_rate' => 'nullable|numeric|min:0.5|max:2',
         ]);
 
         $earnedXp = 20;
@@ -446,17 +450,64 @@ class DictationController extends Controller
                 $validated['lesson_id']
             );
 
+            $expectedText = trim((string) ($validated['expected_text'] ?? ''));
+            $userText = trim((string) ($validated['user_text'] ?? $expectedText));
+            $wordDiff = $expectedText !== ''
+                ? \App\Services\LearningHistoryService::buildWordDiff($expectedText, $userText)
+                : ['words' => [], 'matched_count' => 0, 'expected_count' => 0, 'accuracy' => (float) ($validated['accuracy'] ?? 100)];
+
+            $lhRecorded = \App\Services\LearningHistoryService::record($user, [
+                'module_type' => 'dictation',
+                'sub_type' => 'sentence',
+                'reference_id' => (string) $validated['lesson_id'],
+                'title' => $prog->lesson_title ?: ('Nghe chép: ' . $validated['lesson_id']),
+                'subtitle' => "Nghe chép chính tả • {$completedCount}/{$totalChallenges} câu",
+                'status' => $status === 'completed' ? 'passed' : 'in_progress',
+                'score' => (float) $completedCount,
+                'max_score' => (float) $totalChallenges,
+                'correct_count' => $completedCount,
+                'total_items' => $totalChallenges,
+                'accuracy_percent' => (float) ($validated['accuracy'] ?? $wordDiff['accuracy'] ?? $pct),
+                'duration_seconds' => max(10, (int) round($validated['time_spent'] ?? 30)),
+                'xp_earned' => $xpAwardedNow,
+                'detail_payload' => [
+                    'lesson_id' => $validated['lesson_id'],
+                    'expected_text' => $expectedText,
+                    'user_text' => $userText,
+                    'word_diff' => $wordDiff['words'],
+                    'listen_count' => (int) ($validated['listen_count'] ?? $validated['attempts'] ?? 1),
+                    'playback_rate' => (float) ($validated['playback_rate'] ?? 1.0),
+                    'items' => [[
+                        'id' => (string) $validated['challenge_id'],
+                        'expected_text' => $expectedText,
+                        'user_text' => $userText,
+                        'word_diff' => $wordDiff['words'],
+                        'accuracy' => (float) ($validated['accuracy'] ?? $wordDiff['accuracy'] ?? 100),
+                        'listen_count' => (int) ($validated['listen_count'] ?? $validated['attempts'] ?? 1),
+                        'playback_rate' => (float) ($validated['playback_rate'] ?? 1.0),
+                    ]],
+                ],
+                'action_url' => '/dictation/' . urlencode($prog->lesson_slug ?: $validated['lesson_id']),
+                'merge_recent_minutes' => 30,
+                'award_xp' => false,
+            ]);
+
             $totalXp = $user->xp_points;
         }
 
         return response()->json([
             'status' => 'success',
             'message' => 'Ghi nhận hoàn thành câu chính tả!',
+            'notification' => $lhRecorded['notification'] ?? null,
+            'unread_count' => $lhRecorded['unread_count'] ?? null,
             'data' => [
                 'earned_xp' => $xpAwardedNow ?: $earnedXp,
                 'xp_awarded_now' => $xpAwardedNow,
                 'total_xp' => $totalXp,
                 'accuracy' => $validated['accuracy'] ?? 100,
+                'history_item' => $lhRecorded['history_item'] ?? null,
+                'notification' => $lhRecorded['notification'] ?? null,
+                'unread_count' => $lhRecorded['unread_count'] ?? null,
             ]
         ]);
     }

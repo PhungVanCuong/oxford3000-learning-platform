@@ -713,6 +713,13 @@ const handleQuizCompleted = async ({ score, total, accuracy, masteredIds, answer
         score,
         total_questions: total,
         mastered_term_ids: masteredIds,
+        questions: answers.map(a => ({
+          question: a.prompt,
+          user_answer: a.user_answer,
+          correct_answer: a.correct_answer,
+          is_correct: a.is_correct,
+          explanation: a.explanation,
+        })),
       }, { headers })
 
       const data = res?.data?.data

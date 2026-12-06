@@ -1290,6 +1290,55 @@ class ArenaController extends Controller
                     'reference_id' => 'arena_' . $room->room_code,
                     'description' => ($isTopWinner ? 'Quán quân Đấu trường: ' : 'Tham gia Đấu trường: ') . $room->room_name,
                 ]);
+
+                $totalArenaPlayers = ArenaRoomParticipant::where('room_id', $room->id)->count();
+                $arenaTotalQ = max(1, (int) $room->question_count);
+                $arenaAcc = round(((int) $fp->correct_count / $arenaTotalQ) * 100, 1);
+                $arenaQuestionsDetail = ArenaQuestion::where('room_id', $room->id)
+                    ->orderBy('question_order')
+                    ->get()
+                    ->map(function ($aq) {
+                        $pl = is_array($aq->payload_json) ? $aq->payload_json : [];
+                        return [
+                            'question' => $pl['prompt'] ?? $pl['question'] ?? '',
+                            'options' => $pl['options'] ?? [],
+                            'correct_answer' => $aq->correct_answer,
+                            'explanation' => $pl['explanation'] ?? '',
+                        ];
+                    })->values()->all();
+
+                \App\Services\LearningHistoryService::record($fp->user, [
+                    'module_type' => 'arena',
+                    'sub_type' => 'arena_match',
+                    'reference_id' => 'arena_' . $room->room_code,
+                    'title' => 'Đấu trường: ' . $room->room_name,
+                    'subtitle' => "Phòng #{$room->room_code} • Hạng #" . ($idx + 1) . "/{$totalArenaPlayers} • {$fp->score} điểm",
+                    'status' => $isTopWinner ? 'passed' : 'completed',
+                    'score' => (float) $fp->score,
+                    'max_score' => (float) max($fp->score, $arenaTotalQ * max(10, (int) $room->xp_per_question)),
+                    'correct_count' => (int) $fp->correct_count,
+                    'total_items' => $arenaTotalQ,
+                    'accuracy_percent' => $arenaAcc,
+                    'duration_seconds' => max(10, (int) round(((int) $fp->total_time_ms) / 1000)),
+                    'xp_earned' => $xpGain,
+                    'detail_payload' => [
+                        'room_code' => $room->room_code,
+                        'room_name' => $room->room_name,
+                        'rank' => $idx + 1,
+                        'total_players' => $totalArenaPlayers,
+                        'avg_response_ms' => (int) $fp->avg_response_ms,
+                        'correct_count' => (int) $fp->correct_count,
+                        'wrong_count' => (int) $fp->wrong_count,
+                        'questions' => $arenaQuestionsDetail,
+                    ],
+                    'action_url' => '/arena',
+                    'award_xp' => false,
+                    'notification_category' => 'arena',
+                    'notification_title' => $isTopWinner
+                        ? "🏆 Quán quân Đấu trường #{$room->room_code} (+{$xpGain} XP)"
+                        : "Hoàn thành Đấu trường #{$room->room_code} (+{$xpGain} XP)",
+                ]);
+
                 $fp->xp_awarded = true;
                 $fp->save();
             }
