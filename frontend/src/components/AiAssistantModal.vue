@@ -38,48 +38,48 @@
       >
         <!-- Header Bar (Drag handle + Position Controls + Session Selector + Close) -->
         <div
-          class="ai-chat-header px-2.5 py-2.5 text-white d-flex justify-content-between align-items-center gap-1.5 border-bottom border-white-10 shrink-0"
+          class="ai-chat-header text-white border-bottom border-white-10"
           style="background: linear-gradient(135deg, #022c22 0%, #065f46 60%, #059669 100%); cursor: grab;"
           @pointerdown="startDrag($event, 'header')"
         >
-          <div class="d-flex align-items-center gap-2 min-w-0 flex-grow-1 overflow-hidden">
-            <div class="rounded-circle bg-white text-teal d-flex align-items-center justify-content-center shadow-xs shrink-0" style="width: 32px; height: 32px;">
+          <div class="ai-header-brand">
+            <div class="ai-header-avatar rounded-circle bg-white text-teal d-flex align-items-center justify-content-center shadow-xs">
               <i class="bi bi-robot fs-6"></i>
             </div>
-            <div class="min-w-0 flex-grow-1 overflow-hidden">
-              <div class="d-flex align-items-center gap-1 flex-nowrap">
-                <h6 class="fw-black mb-0 fs-8 text-white text-truncate">Gia Sư AI OxVocab</h6>
-                <span class="badge bg-warning text-dark px-1.5 py-0.5 rounded-pill fw-bold shrink-0" style="font-size: 8.5px;">PRO</span>
+            <div class="ai-header-titles">
+              <div class="ai-header-title-row">
+                <h6 class="ai-header-title fw-black mb-0 text-white">Gia Sư AI OxVocab</h6>
+                <span class="ai-pro-badge badge bg-warning text-dark rounded-pill fw-bold">PRO</span>
               </div>
-              <div class="text-white-50 text-truncate" style="font-size: 10px;">
+              <div class="ai-header-subtitle text-white-50">
                 <i class="bi bi-geo-alt-fill text-warning me-1"></i>{{ contextSubtitle }}
               </div>
             </div>
           </div>
 
           <!-- Position Controls, Session Drawer Toggle, Reset, Expand & Close -->
-          <div class="d-flex align-items-center gap-1 shrink-0" @pointerdown.stop>
+          <div class="ai-header-actions" @pointerdown.stop>
             <!-- Reset to default bottom-right -->
             <button
               type="button"
               @click="resetToDefaultPosition"
-              class="btn btn-xs btn-glass-white rounded-circle p-0 d-flex align-items-center justify-content-center shrink-0"
-              style="width: 26px; height: 26px;"
+              class="btn btn-glass-white ai-header-icon-btn"
               title="Quay lại vị trí mặc định (Góc dưới phải)"
+              aria-label="Quay lại vị trí mặc định"
             >
-              <i class="bi bi-arrow-counterclockwise fs-9"></i>
+              <i class="bi bi-arrow-counterclockwise"></i>
             </button>
 
             <!-- Snap/Pin Position Menu -->
-            <div class="position-relative shrink-0">
+            <div class="position-relative ai-header-pin-wrap">
               <button
                 type="button"
                 @click="showSnapMenu = !showSnapMenu"
-                class="btn btn-xs btn-glass-white rounded-circle p-0 d-flex align-items-center justify-content-center"
-                style="width: 26px; height: 26px;"
+                class="btn btn-glass-white ai-header-icon-btn"
                 title="Chọn nhanh vị trí neo"
+                aria-label="Chọn nhanh vị trí neo"
               >
-                <i class="bi bi-pin-angle-fill fs-9"></i>
+                <i class="bi bi-pin-angle-fill"></i>
               </button>
 
               <div
@@ -93,11 +93,11 @@
                   :key="preset.id"
                   type="button"
                   @click="applySnapPreset(preset.id)"
-                  class="btn btn-sm w-100 text-start px-2 py-1 rounded-2 fs-9 d-flex align-items-center gap-1.5"
+                  class="btn btn-sm w-100 text-start px-2 py-1 rounded-2 fs-9 d-flex align-items-center gap-1.5 ai-snap-option"
                   :class="dockMode === preset.id ? 'bg-teal text-white fw-bold' : 'text-dark-emphasis hover-bg-light'"
                 >
                   <i :class="preset.icon"></i>
-                  <span>{{ preset.label }}</span>
+                  <span class="text-truncate">{{ preset.label }}</span>
                 </button>
               </div>
             </div>
@@ -107,68 +107,68 @@
               v-if="authStore.isAuthenticated"
               type="button"
               @click="showSessions = !showSessions"
-              class="btn btn-xs btn-glass-white rounded-circle p-0 d-flex align-items-center justify-content-center shrink-0"
-              style="width: 26px; height: 26px;"
+              class="btn btn-glass-white ai-header-icon-btn"
               title="Lịch sử phiên trò chuyện"
+              aria-label="Lịch sử phiên trò chuyện"
             >
-              <i class="bi bi-clock-history fs-9"></i>
+              <i class="bi bi-clock-history"></i>
             </button>
 
             <!-- Expand / Shrink -->
             <button
               type="button"
               @click="isExpanded = !isExpanded"
-              class="btn btn-xs btn-glass-white rounded-circle p-0 d-none d-md-flex align-items-center justify-content-center shrink-0"
-              style="width: 26px; height: 26px;"
+              class="btn btn-glass-white ai-header-icon-btn d-none d-md-inline-flex"
               :title="isExpanded ? 'Thu gọn khung chat' : 'Mở rộng khung chat'"
+              :aria-label="isExpanded ? 'Thu gọn khung chat' : 'Mở rộng khung chat'"
             >
-              <i class="bi" :class="isExpanded ? 'bi-arrows-angle-contract fs-9' : 'bi-arrows-angle-expand fs-9'"></i>
+              <i class="bi" :class="isExpanded ? 'bi-arrows-angle-contract' : 'bi-arrows-angle-expand'"></i>
             </button>
 
             <!-- Reset Conversation -->
             <button
               type="button"
               @click="createNewSession"
-              class="btn btn-xs btn-glass-white rounded-circle p-0 d-flex align-items-center justify-content-center shrink-0"
-              style="width: 26px; height: 26px;"
+              class="btn btn-glass-white ai-header-icon-btn"
               title="Tạo cuộc trò chuyện mới"
+              aria-label="Tạo cuộc trò chuyện mới"
             >
-              <i class="bi bi-plus-lg fs-8"></i>
+              <i class="bi bi-plus-lg"></i>
             </button>
 
             <!-- Close -->
             <button
               type="button"
               @click="toggleChat"
-              class="btn btn-xs btn-glass-white rounded-circle p-0 d-flex align-items-center justify-content-center shrink-0"
-              style="width: 26px; height: 26px;"
+              class="btn btn-glass-white ai-header-icon-btn"
               title="Thu nhỏ"
+              aria-label="Thu nhỏ"
             >
-              <i class="bi bi-x-lg fs-8"></i>
+              <i class="bi bi-x-lg"></i>
             </button>
           </div>
         </div>
 
         <!-- Session Switcher Drawer (Authenticated users) -->
-        <div v-if="showSessions && authStore.isAuthenticated" class="p-2.5 bg-body-tertiary border-bottom shrink-0" style="max-height: 170px; overflow-y: auto;">
-          <div class="d-flex justify-content-between align-items-center mb-1.5">
-            <span class="fs-9 fw-bold text-uppercase text-muted">Phiên trò chuyện gần đây ({{ sessions.length }})</span>
-            <button type="button" @click="createNewSession" class="btn btn-xs btn-teal text-white rounded-pill px-2 py-0.5 fs-9 fw-bold">+ Phiên mới</button>
+        <div v-if="showSessions && authStore.isAuthenticated" class="ai-sessions-drawer bg-body-tertiary border-bottom">
+          <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+            <span class="fs-9 fw-bold text-uppercase text-muted text-truncate">Phiên trò chuyện gần đây ({{ sessions.length }})</span>
+            <button type="button" @click="createNewSession" class="btn btn-teal text-white ai-session-new-btn">+ Phiên mới</button>
           </div>
           <div v-if="sessions.length === 0" class="fs-9 text-muted py-1">Chưa có lịch sử phiên nào được lưu.</div>
           <div class="d-flex flex-column gap-1">
             <div
               v-for="s in sessions"
               :key="s.id"
-              class="d-flex align-items-center justify-content-between px-2 py-1 rounded-2 border fs-9 cursor-pointer"
+              class="ai-session-row px-2 py-1 rounded-2 border fs-9 cursor-pointer"
               :class="activeSessionId === s.id ? 'bg-teal-subtle border-teal text-teal fw-bold' : 'bg-card-custom text-dark-emphasis'"
               @click="loadSessionMessages(s.id)"
             >
-              <span class="text-truncate me-2">{{ s.title }}</span>
+              <span class="ai-session-title">{{ s.title }}</span>
               <button
                 type="button"
                 @click.stop="deleteSession(s.id)"
-                class="btn btn-xs text-danger p-0 border-0 bg-transparent"
+                class="btn text-danger border-0 bg-transparent ai-session-del-btn"
                 title="Xóa phiên"
               >
                 <i class="bi bi-trash3"></i>
@@ -177,46 +177,45 @@
           </div>
         </div>
 
-        <!-- Context & Mode Bar -->
-        <div class="px-3 py-1.5 bg-body-tertiary border-bottom d-flex align-items-center justify-content-between gap-1.5 overflow-x-auto custom-scrollbar-x shrink-0">
-          <div class="d-flex align-items-center gap-1.5">
-            <button
-              v-for="mode in quickModes"
-              :key="mode.id"
-              type="button"
-              @click="applyMode(mode)"
-              class="btn btn-xs rounded-pill px-2.5 py-1 fs-9 fw-bold text-nowrap transition-all"
-              :class="activeMode === mode.id ? 'btn-teal text-white shadow-2xs' : 'bg-card-custom text-muted border'"
-            >
-              {{ mode.icon }} {{ mode.label }}
-            </button>
-          </div>
-          <span class="badge rounded-pill bg-teal-subtle text-teal border border-teal-subtle fs-9 px-2 py-0.5 text-nowrap shrink-0">
+        <!-- Context & Mode Bar (Flex-wrap so every mode button & badge stays 100% visible, never clipped) -->
+        <div class="ai-mode-bar bg-body-tertiary border-bottom">
+          <button
+            v-for="mode in quickModes"
+            :key="mode.id"
+            type="button"
+            @click="applyMode(mode)"
+            class="btn ai-mode-pill fw-bold transition-all"
+            :class="activeMode === mode.id ? 'btn-teal text-white shadow-2xs' : 'bg-card-custom text-muted border'"
+          >
+            <span>{{ mode.icon }}</span>
+            <span>{{ mode.label }}</span>
+          </button>
+          <span class="badge rounded-pill bg-teal-subtle text-teal border border-teal-subtle ai-route-badge">
             {{ routePageTag }}
           </span>
         </div>
 
         <!-- Chat Messages Area -->
-        <div ref="messagesBody" class="ai-chat-body flex-grow-1 p-3 overflow-y-auto custom-scrollbar d-flex flex-column gap-3">
+        <div ref="messagesBody" class="ai-chat-body custom-scrollbar">
           <div
             v-for="(msg, idx) in messages"
             :key="idx"
-            class="d-flex flex-column"
+            class="ai-msg-row"
             :class="msg.sender === 'user' ? 'align-items-end' : 'align-items-start'"
           >
             <div
-              class="message-bubble p-2.5 px-3 rounded-4 fs-7 shadow-2xs ox-text-break"
+              class="message-bubble rounded-4 fs-7 shadow-2xs ox-text-break"
               :class="msg.sender === 'user' ? 'user-bubble bg-teal text-white' : 'bot-bubble border'"
             >
               <div v-html="formatMarkdown(msg.text)" class="markdown-body leading-relaxed"></div>
 
               <!-- Action bar under bot replies -->
-              <div v-if="msg.sender === 'bot'" class="d-flex align-items-center justify-content-between gap-2 mt-2 pt-1.5 border-top border-secondary-subtle">
-                <div class="d-flex align-items-center gap-1.5 flex-wrap">
+              <div v-if="msg.sender === 'bot'" class="ai-msg-actions border-top border-secondary-subtle">
+                <div class="ai-msg-actions-left">
                   <button
                     type="button"
                     @click="toggleSpeakMessage(msg.text, idx)"
-                    class="btn btn-xs btn-outline-secondary rounded-pill px-2 py-0.5 fs-9 d-flex align-items-center gap-1 transition-all ox-nowrap-btn"
+                    class="btn btn-outline-secondary ai-msg-action-btn transition-all"
                     :class="{ 'bg-teal text-white border-teal': speakingIdx === idx }"
                     title="Nghe gia sư đọc (song ngữ Anh–Việt theo Profile)"
                   >
@@ -227,7 +226,7 @@
                   <button
                     type="button"
                     @click="copyText(msg.text, idx)"
-                    class="btn btn-xs btn-outline-secondary rounded-pill px-2 py-0.5 fs-9 d-flex align-items-center gap-1 ox-nowrap-btn"
+                    class="btn btn-outline-secondary ai-msg-action-btn"
                   >
                     <i class="bi" :class="copiedIdx === idx ? 'bi-check2 text-success' : 'bi-clipboard'"></i>
                     <span>{{ copiedIdx === idx ? 'Đã chép' : 'Copy' }}</span>
@@ -237,22 +236,23 @@
                     v-if="canSaveWordFromMessage(msg.text)"
                     type="button"
                     @click="saveWordFromMessage(msg.text)"
-                    class="btn btn-xs btn-outline-teal rounded-pill px-2 py-0.5 fs-9 fw-semibold d-flex align-items-center gap-1 ox-nowrap-btn"
+                    class="btn btn-outline-teal ai-msg-action-btn fw-semibold"
                   >
-                    <i class="bi bi-bookmark-plus"></i> Lưu từ
+                    <i class="bi bi-bookmark-plus"></i>
+                    <span>Lưu từ</span>
                   </button>
                 </div>
-                <span class="text-muted fs-9 opacity-75">{{ msg.time }}</span>
+                <span class="ai-msg-time text-muted opacity-75">{{ msg.time }}</span>
               </div>
-              <div v-else class="text-end mt-1" style="font-size: 9px; opacity: 0.78;">
+              <div v-else class="text-end mt-1" style="font-size: 9.5px; opacity: 0.8;">
                 {{ msg.time }}
               </div>
             </div>
           </div>
 
           <!-- Typing Indicator -->
-          <div v-if="isThinking" class="d-flex align-items-start">
-            <div class="bot-bubble p-2.5 px-3 rounded-4 border shadow-2xs d-flex align-items-center gap-2">
+          <div v-if="isThinking" class="ai-msg-row align-items-start">
+            <div class="bot-bubble message-bubble rounded-4 border shadow-2xs d-flex align-items-center gap-2">
               <div class="typing-dots d-flex align-items-center gap-1">
                 <span></span><span></span><span></span>
               </div>
@@ -261,35 +261,37 @@
           </div>
         </div>
 
-        <!-- Contextual Quick Chips -->
-        <div class="px-3 py-1.5 border-top bg-card-custom d-flex gap-1.5 overflow-x-auto custom-scrollbar-x shrink-0">
-          <button
-            v-for="(chip, cIdx) in activePromptChips"
-            :key="cIdx"
-            type="button"
-            @click="sendChip(chip.prompt)"
-            class="btn btn-xs btn-outline-teal rounded-pill px-2.5 py-1 fs-9 fw-medium text-nowrap shadow-2xs flex-shrink-0"
-          >
-            {{ chip.label }}
-          </button>
-        </div>
+        <!-- Contextual Quick Chips (Auto-hidden as soon as user starts typing or sends a message) -->
+        <transition name="ai-chips-fade">
+          <div v-if="showQuickChips" class="ai-chips-bar border-top bg-card-custom">
+            <button
+              v-for="(chip, cIdx) in activePromptChips"
+              :key="cIdx"
+              type="button"
+              @click="sendChip(chip.prompt)"
+              class="btn btn-outline-teal ai-chip-btn shadow-2xs"
+            >
+              {{ chip.label }}
+            </button>
+          </div>
+        </transition>
 
         <!-- Input Box -->
-        <form @submit.prevent="handleSend" class="p-2.5 border-top bg-card-custom d-flex align-items-center gap-2 shrink-0">
+        <form @submit.prevent="handleSend" class="ai-input-form border-top bg-card-custom">
           <input
             ref="inputFieldRef"
             v-model="inputQuery"
             type="text"
-            class="form-control form-control-sm rounded-pill px-3 py-2 border fs-7 flex-grow-1"
+            class="form-control form-control-sm rounded-pill px-3 py-2 border fs-7 ai-input-field"
             :placeholder="inputPlaceholder"
             :disabled="isThinking"
           />
           <button
             type="submit"
             :disabled="!inputQuery.trim() || isThinking"
-            class="btn btn-teal text-white rounded-circle p-0 d-flex align-items-center justify-content-center shadow-sm flex-shrink-0"
-            style="width: 36px; height: 36px;"
+            class="btn btn-teal text-white ai-send-btn shadow-sm"
             title="Gửi câu hỏi"
+            aria-label="Gửi câu hỏi"
           >
             <i class="bi bi-send-fill fs-7"></i>
           </button>
@@ -669,6 +671,11 @@ const defaultInitialMessage = {
 
 const messages = ref([defaultInitialMessage])
 
+const hasUserChatted = computed(() => messages.value.some((m) => m.sender === 'user'))
+const showQuickChips = computed(() => {
+  return !hasUserChatted.value && !isThinking.value && inputQuery.value.trim().length === 0
+})
+
 const loadHistory = () => {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
@@ -718,6 +725,7 @@ const loadSessionMessages = async (sessionId) => {
 
 const createNewSession = async () => {
   activeSessionId.value = null
+  inputQuery.value = ''
   audioStore.stopSpeech()
   speakingIdx.value = null
   messages.value = [
@@ -1030,14 +1038,11 @@ onUnmounted(() => {
   z-index: 9999 !important;
   width: min(400px, calc(100vw - 24px));
   height: min(590px, calc(100dvh - 36px));
+  padding: 0 !important;
   background: var(--ox-surface-1, #ffffff);
   border: 1px solid rgba(0, 176, 116, 0.28) !important;
   transition: width 0.22s ease, height 0.22s ease;
-}
-
-.ai-chat-body {
-  overscroll-behavior: contain;
-  -webkit-overflow-scrolling: touch;
+  box-sizing: border-box;
 }
 
 .ai-chat-expanded {
@@ -1052,8 +1057,99 @@ onUnmounted(() => {
 }
 
 .ai-chat-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  flex-shrink: 0;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  position: relative;
+  z-index: 3;
   user-select: none;
   touch-action: none;
+}
+
+.ai-header-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 0%;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.ai-header-avatar {
+  width: 30px;
+  height: 30px;
+  flex-shrink: 0;
+}
+
+.ai-header-titles {
+  flex: 1 1 0%;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.ai-header-title-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.ai-header-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  line-height: 1.25;
+}
+
+.ai-pro-badge {
+  flex-shrink: 0;
+  font-size: 8.5px;
+  padding: 2px 6px;
+  line-height: 1.1;
+}
+
+.ai-header-subtitle {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 10.5px;
+  line-height: 1.25;
+}
+
+.ai-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.ai-header-pin-wrap {
+  flex-shrink: 0;
+}
+
+.ai-header-icon-btn {
+  width: 26px !important;
+  height: 26px !important;
+  min-width: 26px !important;
+  min-height: 26px !important;
+  padding: 0 !important;
+  border-radius: 999px !important;
+  flex-shrink: 0 !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px !important;
+  line-height: 1 !important;
 }
 
 .btn-glass-white {
@@ -1069,31 +1165,250 @@ onUnmounted(() => {
 
 .ai-snap-menu {
   position: absolute;
-  top: 115%;
+  top: calc(100% + 6px);
   right: 0;
   width: 215px;
+  max-width: calc(100vw - 48px);
   background: var(--ox-surface-1, #ffffff);
   color: var(--ox-text-main, #1f2937);
   z-index: 10005;
 }
 
-:global([data-bs-theme="dark"]) .ai-chat-window,
-:global([data-bs-theme="dark"]) .ai-snap-menu {
-  background: #142220 !important;
-  color: #e6f2f0 !important;
-  border-color: #28413c !important;
+.ai-snap-option {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.ai-sessions-drawer {
+  padding: 10px 12px;
+  max-height: 170px;
+  overflow-y: auto;
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+.ai-session-new-btn {
+  padding: 3px 9px !important;
+  font-size: 11px !important;
+  line-height: 1.25 !important;
+  border-radius: 999px !important;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ai-session-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.ai-session-title {
+  flex: 1 1 0%;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ai-session-del-btn {
+  padding: 2px 5px !important;
+  font-size: 12px !important;
+  line-height: 1 !important;
+  flex-shrink: 0;
+}
+
+.ai-mode-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  flex-shrink: 0;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.ai-mode-pill {
+  padding: 4px 9px !important;
+  font-size: 11.5px !important;
+  line-height: 1.25 !important;
+  border-radius: 999px !important;
+  white-space: nowrap;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ai-route-badge {
+  margin-left: auto;
+  font-size: 10.5px;
+  padding: 4px 8px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ai-chat-body {
+  flex: 1 1 0%;
+  min-height: 0;
+  min-width: 0;
+  padding: 12px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ai-msg-row {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.message-bubble {
+  min-width: 0;
+  max-width: 92%;
+  padding: 10px 12px;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  box-sizing: border-box;
+}
+
+.markdown-body {
+  max-width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.markdown-body :deep(code) {
+  white-space: break-spaces;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.markdown-body :deep(.table-responsive) {
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.ai-msg-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 8px;
+  padding-top: 8px;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.ai-msg-actions-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.ai-msg-action-btn {
+  padding: 3px 8px !important;
+  font-size: 11px !important;
+  line-height: 1.25 !important;
+  border-radius: 999px !important;
+  white-space: nowrap !important;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.ai-msg-time {
+  font-size: 10.5px;
+  white-space: nowrap;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.ai-chips-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  flex-shrink: 0;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.ai-chip-btn {
+  padding: 4px 10px !important;
+  font-size: 11.5px !important;
+  line-height: 1.3 !important;
+  font-weight: 500;
+  border-radius: 999px !important;
+  max-width: 100%;
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.ai-chips-fade-enter-active,
+.ai-chips-fade-leave-active {
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.ai-chips-fade-enter-from,
+.ai-chips-fade-leave-to {
+  opacity: 0;
+  transform: translateY(6px);
+}
+
+.ai-input-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  flex-shrink: 0;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.ai-input-field {
+  flex: 1 1 0%;
+  min-width: 0;
+  width: 100%;
+}
+
+.ai-send-btn {
+  width: 36px !important;
+  height: 36px !important;
+  min-width: 36px !important;
+  min-height: 36px !important;
+  padding: 0 !important;
+  border-radius: 999px !important;
+  flex-shrink: 0 !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .bot-bubble {
   background: #f8fafc;
   color: #1e293b;
   max-width: 92%;
-}
-
-:global([data-bs-theme="dark"]) .bot-bubble {
-  background: #1b2c29 !important;
-  color: #eef7f5 !important;
-  border-color: #2b443f !important;
 }
 
 .user-bubble {
@@ -1123,5 +1438,20 @@ onUnmounted(() => {
 .ai-pop-leave-to {
   opacity: 0;
   transform: scale(0.94) translateY(10px);
+}
+</style>
+
+<style>
+[data-bs-theme="dark"] .ox-ai-widget .ai-chat-window,
+[data-bs-theme="dark"] .ox-ai-widget .ai-snap-menu {
+  background: #142220 !important;
+  color: #e6f2f0 !important;
+  border-color: #28413c !important;
+}
+
+[data-bs-theme="dark"] .ox-ai-widget .bot-bubble {
+  background: #1b2c29 !important;
+  color: #eef7f5 !important;
+  border-color: #2b443f !important;
 }
 </style>
