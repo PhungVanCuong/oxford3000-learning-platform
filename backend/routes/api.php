@@ -122,6 +122,7 @@ Route::get('/vocabulary/search', [DictionaryController::class, 'search']);
 // 10. Gemini AI Integration (Chatbot & Assistant for Students & Admin)
 Route::post('/ai/chat', [AiController::class, 'chat']);
 Route::post('/ai/explain', [AiController::class, 'explain']);
+Route::post('/ai/translate', [AiController::class, 'translate']);
 Route::get('/ai/sessions', [AiController::class, 'listSessions']);
 Route::post('/ai/sessions', [AiController::class, 'createSession']);
 Route::get('/ai/sessions/{id}', [AiController::class, 'showSession']);

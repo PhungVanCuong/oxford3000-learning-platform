@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Models\UserVocabularyProgress;
 use App\Models\CurriculumTerm;
 use App\Models\PhrasalVerb;
+use App\Services\GeminiApiService;
 
 class DictionaryController extends Controller
 {
@@ -145,28 +146,108 @@ class DictionaryController extends Controller
     }
 
     /**
-     * Quick Lookup (Từ điển tra nhanh OxVocab)
-     * GET /api/dictionary/lookup?q=resilient
-     * Exact match across Vocabulary -> CurriculumTerm -> PhrasalVerb + up to 6 suggestions
+     * Quick Lookup (Từ điển tra nhanh hai chiều Anh <-> Việt OxVocab)
+     * GET /api/dictionary/lookup?q=resilient&direction=auto
+     * Supports English -> Vietnamese AND Vietnamese (with/without diacritics) -> English.
+     * Returns needs_ai=true when not found in internal dictionary or when query is a sentence.
      */
-    public function lookup(Request $request)
+    public function lookup(Request $request, GeminiApiService $gemini)
     {
-        $q = trim((string) $request->query('q', ''));
-        $q = mb_substr(preg_replace('/\s+/', ' ', $q), 0, 80);
+        $rawQ = trim((string) $request->query('q', ''));
+        $q = mb_substr(preg_replace('/\s+/u', ' ', $rawQ), 0, 500, 'UTF-8');
+        $requestedDirection = (string) $request->query('direction', 'auto');
+        if (!in_array($requestedDirection, ['auto', 'en2vi', 'vi2en'], true)) {
+            $requestedDirection = 'auto';
+        }
 
         if ($q === '') {
             return response()->json([
                 'status' => 'error',
-                'message' => 'Vui lòng nhập từ cần tra.',
+                'message' => 'Vui lòng nhập từ hoặc câu cần tra.',
             ], 422);
         }
 
+        $direction = $gemini->detectDirection($q, $requestedDirection);
+        $detectedLang = $direction === 'vi2en' ? 'vi' : 'en';
         $lower = mb_strtolower($q, 'UTF-8');
-        $exact = null;
+        $wordTokens = preg_split('/\s+/u', $q, -1, PREG_SPLIT_NO_EMPTY);
+        $wordCount = count($wordTokens);
+        $isLongSentence = $wordCount >= 5 || (bool) preg_match('/[.?!;]/u', $q);
 
+        $exact = null;
+        $suggestions = collect();
+
+        if ($direction === 'en2vi') {
+            if (!$isLongSentence) {
+                $exact = $this->findExactEnglish($lower);
+
+                // Try basic English inflection stems for single words (running -> run, books -> book, studied -> study)
+                if (!$exact && $wordCount === 1 && preg_match('/^[a-z]{4,}$/', $lower)) {
+                    foreach ($this->generateEnglishStems($lower) as $stem) {
+                        $stemMatch = $this->findExactEnglish($stem);
+                        if ($stemMatch) {
+                            $stemMatch['matched_lemma'] = $stem;
+                            $stemMatch['queried_form'] = $q;
+                            $exact = $stemMatch;
+                            break;
+                        }
+                    }
+                }
+
+                $suggestions = Vocabulary::where('word', 'like', $q . '%')
+                    ->whereRaw('LOWER(word) <> ?', [$lower])
+                    ->orderByRaw('LENGTH(word) ASC')
+                    ->take(6)
+                    ->get(['id', 'word', 'phonetic_us', 'part_of_speech', 'cefr_level', 'meaning_vi', 'example_en', 'example_vi'])
+                    ->values();
+
+                if ($suggestions->count() < 6) {
+                    $more = Vocabulary::where('word', 'like', '%' . $q . '%')
+                        ->whereRaw('LOWER(word) <> ?', [$lower])
+                        ->whereNotIn('id', $suggestions->pluck('id'))
+                        ->take(6 - $suggestions->count())
+                        ->get(['id', 'word', 'phonetic_us', 'part_of_speech', 'cefr_level', 'meaning_vi', 'example_en', 'example_vi']);
+                    $suggestions = $suggestions->concat($more)->values();
+                }
+            }
+        } else {
+            // VIETNAMESE -> ENGLISH bidirectional dictionary search (accent-aware scoring)
+            if (!$isLongSentence) {
+                [$viExact, $viSuggestions] = $this->searchVietnameseToEnglish($q, $lower);
+                $exact = $viExact;
+                $suggestions = $viSuggestions;
+            }
+        }
+
+        if ($exact) {
+            $exact['direction'] = $direction;
+            $exact['detected_lang'] = $detectedLang;
+            $exact['source_text'] = $q;
+            $exact['word_en'] = $exact['word'] ?? '';
+            $exact['translated_text'] = $direction === 'vi2en'
+                ? ($exact['word'] ?? '')
+                : ($exact['meaning_vi'] ?? '');
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'data' => [
+                'query' => $q,
+                'direction' => $direction,
+                'detected_lang' => $detectedLang,
+                'is_sentence' => $isLongSentence,
+                'needs_ai' => $exact === null,
+                'exact' => $exact,
+                'suggestions' => $suggestions,
+            ],
+        ]);
+    }
+
+    protected function findExactEnglish(string $lower): ?array
+    {
         $vocab = Vocabulary::whereRaw('LOWER(word) = ?', [$lower])->first();
         if ($vocab) {
-            $exact = [
+            return [
                 'id' => $vocab->id,
                 'source' => 'oxford_3000',
                 'word' => $vocab->word,
@@ -180,65 +261,217 @@ class DictionaryController extends Controller
             ];
         }
 
-        if (!$exact) {
-            $term = CurriculumTerm::whereRaw('LOWER(term) = ?', [$lower])->first();
-            if ($term) {
-                $examples = $term->examples ? array_values(array_filter(array_map('trim', explode('|', (string) $term->examples)))) : [];
-                $exact = [
-                    'id' => $term->id,
-                    'source' => 'curriculum',
-                    'word' => $term->term,
-                    'phonetic_us' => '',
-                    'part_of_speech' => $term->part_of_speech,
-                    'cefr_level' => '',
-                    'meaning_vi' => $term->definition,
-                    'example_en' => $examples[0] ?? '',
-                    'example_vi' => '',
-                    'pattern' => $term->pattern,
-                ];
+        $term = CurriculumTerm::whereRaw('LOWER(term) = ?', [$lower])->first();
+        if ($term) {
+            $examples = $term->examples ? array_values(array_filter(array_map('trim', explode('|', (string) $term->examples)))) : [];
+            return [
+                'id' => $term->id,
+                'source' => 'curriculum',
+                'word' => $term->term,
+                'phonetic_us' => '',
+                'part_of_speech' => $term->part_of_speech,
+                'cefr_level' => '',
+                'meaning_vi' => $term->definition,
+                'example_en' => $examples[0] ?? '',
+                'example_vi' => '',
+                'pattern' => $term->pattern,
+            ];
+        }
+
+        $phrase = PhrasalVerb::whereRaw('LOWER(phrase) = ?', [$lower])->first();
+        if ($phrase) {
+            return [
+                'id' => $phrase->id,
+                'source' => 'phrasal_verb',
+                'word' => $phrase->phrase,
+                'phonetic_us' => '',
+                'part_of_speech' => $phrase->type,
+                'cefr_level' => $phrase->cefr_level,
+                'meaning_vi' => $phrase->meaning_vi,
+                'example_en' => $phrase->example_en,
+                'example_vi' => $phrase->example_vi,
+            ];
+        }
+
+        return null;
+    }
+
+    protected function generateEnglishStems(string $lower): array
+    {
+        $stems = [];
+        if (str_ends_with($lower, 'ies') && strlen($lower) > 4) {
+            $stems[] = substr($lower, 0, -3) . 'y';
+        }
+        if (str_ends_with($lower, 'es') && strlen($lower) > 3) {
+            $stems[] = substr($lower, 0, -2);
+        }
+        if (str_ends_with($lower, 's') && !str_ends_with($lower, 'ss') && strlen($lower) > 3) {
+            $stems[] = substr($lower, 0, -1);
+        }
+        if (str_ends_with($lower, 'ied') && strlen($lower) > 4) {
+            $stems[] = substr($lower, 0, -3) . 'y';
+        }
+        if (str_ends_with($lower, 'ed') && strlen($lower) > 4) {
+            $base = substr($lower, 0, -2);
+            $stems[] = $base;
+            $stems[] = $base . 'e';
+            if (strlen($base) >= 3 && substr($base, -1) === substr($base, -2, 1)) {
+                $stems[] = substr($base, 0, -1);
+            }
+        }
+        if (str_ends_with($lower, 'ing') && strlen($lower) > 5) {
+            $base = substr($lower, 0, -3);
+            $stems[] = $base;
+            $stems[] = $base . 'e';
+            if (strlen($base) >= 3 && substr($base, -1) === substr($base, -2, 1)) {
+                $stems[] = substr($base, 0, -1);
+            }
+        }
+        return array_values(array_unique(array_filter($stems)));
+    }
+
+    protected function stripVietnameseDiacritics(string $str): string
+    {
+        $str = mb_strtolower($str, 'UTF-8');
+        $map = [
+            '/[àáạảãâầấậẩẫăằắặẳẵ]/u' => 'a',
+            '/[èéẹẻẽêềếệểễ]/u' => 'e',
+            '/[ìíịỉĩ]/u' => 'i',
+            '/[òóọỏõôồốộổỗơờớợởỡ]/u' => 'o',
+            '/[ùúụủũưừứựửữ]/u' => 'u',
+            '/[ỳýỵỷỹ]/u' => 'y',
+            '/đ/u' => 'd',
+        ];
+        return preg_replace(array_keys($map), array_values($map), $str);
+    }
+
+    protected function searchVietnameseToEnglish(string $q, string $lower): array
+    {
+        $hasDiacritics = (bool) preg_match('/[àáảãạăắằẳẵặâấầẩẫậđèéẻẽẹêếềểễệìíỉĩịòóỏõọôốồổỗộơớờởỡợùúủũụưứừửữựýỳỷỹỵ]/iu', $lower);
+        $queryAscii = $this->stripVietnameseDiacritics($lower);
+
+        $candidates = collect();
+
+        $vocabs = Vocabulary::where('meaning_vi', 'like', '%' . $q . '%')
+            ->take(40)
+            ->get(['id', 'word', 'phonetic_us', 'part_of_speech', 'cefr_level', 'meaning_vi', 'example_en', 'example_vi', 'audio_url']);
+
+        foreach ($vocabs as $v) {
+            $candidates->push([
+                'id' => $v->id,
+                'source' => 'oxford_3000',
+                'word' => $v->word,
+                'phonetic_us' => $v->phonetic_us,
+                'part_of_speech' => $v->part_of_speech,
+                'cefr_level' => $v->cefr_level,
+                'meaning_vi' => $v->meaning_vi,
+                'example_en' => $v->example_en,
+                'example_vi' => $v->example_vi,
+                'audio_url' => $v->audio_url,
+            ]);
+        }
+
+        $phrases = PhrasalVerb::where('meaning_vi', 'like', '%' . $q . '%')
+            ->take(15)
+            ->get(['id', 'phrase', 'type', 'cefr_level', 'meaning_vi', 'example_en', 'example_vi']);
+
+        foreach ($phrases as $p) {
+            $candidates->push([
+                'id' => $p->id,
+                'source' => 'phrasal_verb',
+                'word' => $p->phrase,
+                'phonetic_us' => '',
+                'part_of_speech' => $p->type,
+                'cefr_level' => $p->cefr_level,
+                'meaning_vi' => $p->meaning_vi,
+                'example_en' => $p->example_en,
+                'example_vi' => $p->example_vi,
+            ]);
+        }
+
+        $terms = CurriculumTerm::where('definition', 'like', '%' . $q . '%')
+            ->take(15)
+            ->get(['id', 'term', 'part_of_speech', 'definition', 'examples', 'pattern']);
+
+        foreach ($terms as $t) {
+            $examples = $t->examples ? array_values(array_filter(array_map('trim', explode('|', (string) $t->examples)))) : [];
+            $candidates->push([
+                'id' => $t->id,
+                'source' => 'curriculum',
+                'word' => $t->term,
+                'phonetic_us' => '',
+                'part_of_speech' => $t->part_of_speech,
+                'cefr_level' => '',
+                'meaning_vi' => $t->definition,
+                'example_en' => $examples[0] ?? '',
+                'example_vi' => '',
+                'pattern' => $t->pattern,
+            ]);
+        }
+
+        $scored = [];
+        $quotedLower = preg_quote($lower, '/');
+        foreach ($candidates as $cand) {
+            $meaning = trim((string) ($cand['meaning_vi'] ?? ''));
+            if ($meaning === '') {
+                continue;
+            }
+            $meaningLower = preg_replace('/\([^)]*\)/u', '', mb_strtolower($meaning, 'UTF-8'));
+            $segments = array_values(array_filter(array_map('trim', preg_split('/[,;\/]+/u', $meaningLower))));
+
+            $score = 0;
+            foreach ($segments as $seg) {
+                $segClean = preg_replace('/^(sự|cái|con|việc|tính|người|làm)\s+/u', '', $seg);
+                if ($seg === $lower) {
+                    $score = max($score, 100);
+                } elseif ($segClean === $lower) {
+                    $score = max($score, 90);
+                } elseif (!$hasDiacritics && $this->stripVietnameseDiacritics($seg) === $queryAscii) {
+                    $score = max($score, 85);
+                } elseif (preg_match('/(?<!\p{L})' . $quotedLower . '(?!\p{L})/u', $seg)) {
+                    // Whole-word Vietnamese match with exact diacritics
+                    $segWordCount = count(preg_split('/\s+/u', $seg, -1, PREG_SPLIT_NO_EMPTY));
+                    $qWordCount = count(preg_split('/\s+/u', $lower, -1, PREG_SPLIT_NO_EMPTY));
+                    if ($segWordCount <= $qWordCount + 1) {
+                        $score = max($score, 75);
+                    } else {
+                        $score = max($score, 45);
+                    }
+                }
+            }
+
+            if ($score > 0) {
+                // Slight preference for core oxford_3000 entries on tie
+                $sourceBonus = $cand['source'] === 'oxford_3000' ? 2 : 0;
+                $scored[] = ['score' => $score + $sourceBonus, 'item' => $cand];
             }
         }
 
-        if (!$exact) {
-            $phrase = PhrasalVerb::whereRaw('LOWER(phrase) = ?', [$lower])->first();
-            if ($phrase) {
-                $exact = [
-                    'id' => $phrase->id,
-                    'source' => 'phrasal_verb',
-                    'word' => $phrase->phrase,
-                    'phonetic_us' => '',
-                    'part_of_speech' => $phrase->type,
-                    'cefr_level' => $phrase->cefr_level,
-                    'meaning_vi' => $phrase->meaning_vi,
-                    'example_en' => $phrase->example_en,
-                    'example_vi' => $phrase->example_vi,
-                ];
+        usort($scored, fn ($a, $b) => $b['score'] <=> $a['score']);
+
+        // Deduplicate by lowercase English word
+        $unique = [];
+        $seenWords = [];
+        foreach ($scored as $row) {
+            $wk = mb_strtolower((string) $row['item']['word'], 'UTF-8');
+            if (isset($seenWords[$wk])) {
+                continue;
             }
+            $seenWords[$wk] = true;
+            $unique[] = $row;
         }
 
-        $suggestions = Vocabulary::where('word', 'like', $q . '%')
-            ->whereRaw('LOWER(word) <> ?', [$lower])
-            ->orderByRaw('LENGTH(word) ASC')
-            ->take(6)
-            ->get(['id', 'word', 'phonetic_us', 'part_of_speech', 'cefr_level', 'meaning_vi', 'example_en', 'example_vi'])
-            ->values();
+        $exact = null;
+        $suggestions = collect();
 
-        if ($suggestions->count() < 6) {
-            $more = Vocabulary::where('word', 'like', '%' . $q . '%')
-                ->whereRaw('LOWER(word) <> ?', [$lower])
-                ->whereNotIn('id', $suggestions->pluck('id'))
-                ->take(6 - $suggestions->count())
-                ->get(['id', 'word', 'phonetic_us', 'part_of_speech', 'cefr_level', 'meaning_vi', 'example_en', 'example_vi']);
-            $suggestions = $suggestions->concat($more)->values();
+        if (!empty($unique) && $unique[0]['score'] >= 85) {
+            $exact = $unique[0]['item'];
+            $suggestions = collect(array_slice($unique, 1, 6))->map(fn ($r) => $r['item'])->values();
+        } else {
+            // No strict exact Vietnamese meaning match -> let AI translate thoroughly, while still offering related DB hints
+            $suggestions = collect(array_slice($unique, 0, 6))->map(fn ($r) => $r['item'])->values();
         }
 
-        return response()->json([
-            'status' => 'success',
-            'data' => [
-                'query' => $q,
-                'exact' => $exact,
-                'suggestions' => $suggestions,
-            ],
-        ]);
+        return [$exact, $suggestions];
     }
 }

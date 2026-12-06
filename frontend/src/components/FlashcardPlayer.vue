@@ -220,13 +220,13 @@
             <!-- Grammar Pattern / Structure (if present in curriculum data) -->
             <div v-if="currentWord?.pattern" class="p-1.5 px-2.5 rounded-3 bg-light text-muted fs-9 mb-1.5 border text-start interactive-zone shadow-2xs" @click.stop>
               <i class="bi bi-diagram-2 me-1 text-teal"></i>
-              <strong>Mẫu câu / Cấu trúc:</strong> <span class="text-dark-emphasis font-monospace">{{ currentWord.pattern }}</span>
+              <strong>Mẫu câu / Cấu trúc:</strong> <span class="text-dark-emphasis font-monospace card-selectable-text">{{ currentWord.pattern }}</span>
             </div>
 
             <!-- Vietnamese translation / Examples list -->
             <div v-if="currentWord?.example_vi" class="bg-light p-2 rounded-3 text-start border my-1 interactive-zone shadow-2xs" @click.stop>
               <span class="badge bg-secondary text-white fs-9 mb-0.5 py-0.5 px-2">BẢN DỊCH CÂU VÍ DỤ</span>
-              <p class="fs-8 text-dark-emphasis mb-0 fst-italic">
+              <p class="fs-8 text-dark-emphasis mb-0 fst-italic card-selectable-text">
                 "{{ currentWord.example_vi }}"
               </p>
             </div>
@@ -235,7 +235,7 @@
             <div v-if="curriculumExamplesList.length > 0" class="bg-light p-2 rounded-3 text-start border my-1 interactive-zone shadow-2xs" @click.stop>
               <span class="badge bg-secondary text-white fs-9 mb-0.5 py-0.5 px-2">CÂU VÍ DỤ THỰC TẾ ({{ curriculumExamplesList.length }})</span>
               <ul class="list-unstyled mb-0 fs-9">
-                <li v-for="(ex, exIdx) in curriculumExamplesList" :key="exIdx" class="text-dark-emphasis mb-0.5">
+                <li v-for="(ex, exIdx) in curriculumExamplesList" :key="exIdx" class="text-dark-emphasis mb-0.5 card-selectable-text">
                   • <em>{{ ex }}</em>
                 </li>
               </ul>

@@ -2,8 +2,12 @@
 
 namespace App\Services;
 
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use App\Models\Vocabulary;
+use App\Models\PhrasalVerb;
+use App\Models\CurriculumTerm;
 
 class GeminiApiService
 {
@@ -69,6 +73,566 @@ class GeminiApiService
             'example_en' => "Learning how to use '{$word}' properly will improve your English fluency.",
             'example_vi' => "Học cách sử dụng từ '{$word}' ({$meaningVi}) đúng chuẩn sẽ nâng cao độ lưu loát tiếng Anh của bạn.",
             'source' => 'fallback',
+        ];
+    }
+
+    /**
+     * Nhận diện ngôn ngữ đầu vào để tự động chọn chiều dịch Anh -> Việt hoặc Việt -> Anh
+     */
+    public function detectDirection(string $text, string $requested = 'auto'): string
+    {
+        if (in_array($requested, ['en2vi', 'vi2en'], true)) {
+            return $requested;
+        }
+
+        $trimmed = trim($text);
+        if ($trimmed === '') {
+            return 'en2vi';
+        }
+
+        // 1. Có dấu tiếng Việt đặc trưng -> chắc chắn là Việt -> Anh
+        if (preg_match('/[àáảãạăắằẳẵặâấầẩẫậđèéẻẽẹêếềểễệìíỉĩịòóỏõọôốồổỗộơớờởỡợùúủũụưứừửữựýỳỷỹỵ]/iu', $trimmed)) {
+            return 'vi2en';
+        }
+
+        // 2. Nhận diện cụm từ tiếng Việt không dấu phổ biến (từ 2 từ trở lên)
+        $tokens = preg_split('/[^\p{L}]+/u', mb_strtolower($trimmed, 'UTF-8'), -1, PREG_SPLIT_NO_EMPTY);
+        if (count($tokens) >= 2) {
+            $viMarkers = [
+                'khong', 'toi', 'ban', 'minh', 'chung', 'nguoi', 'hoc', 'tieng', 'viet',
+                'chao', 'cam', 'xin', 'ngay', 'thang', 'nam', 'nha', 'lam', 'viec', 'di',
+                'cua', 'cho', 'voi', 'nhung', 'duoc', 'rat', 'nhieu', 'muon', 'biet',
+                'thich', 'yeu', 'vui', 'buon', 'dep', 'tot', 'nhanh', 'cham', 'trong',
+                'ngoai', 'tren', 'duoi', 'nay', 'kia', 'gi', 'sao', 'dau', 'nao', 'tu', 'vung',
+                'cau', 'dich', 'nghia', 'bai', 'tap', 'thi', 'diem', 'truong', 'lop',
+            ];
+            $hits = 0;
+            foreach ($tokens as $tok) {
+                if (in_array($tok, $viMarkers, true)) {
+                    $hits++;
+                }
+            }
+            if ($hits >= 2 && ($hits / count($tokens)) >= 0.45) {
+                return 'vi2en';
+            }
+        }
+
+        return 'en2vi';
+    }
+
+    /**
+     * Dịch & phân tích chi tiết hai chiều Anh <-> Việt bằng Gemini AI
+     * (Hỗ trợ từ đơn, cụm từ, thành ngữ, câu hoàn chỉnh & đoạn văn, có dấu tiếng Việt đầy đủ)
+     */
+    public function translateAndExplain(string $text, string $requestedDirection = 'auto'): array
+    {
+        $cleanText = trim(preg_replace('/\s+/u', ' ', $text));
+        $cleanText = mb_substr($cleanText, 0, 800, 'UTF-8');
+        $direction = $this->detectDirection($cleanText, $requestedDirection);
+        $detectedLang = $direction === 'vi2en' ? 'vi' : 'en';
+        $wordCount = count(preg_split('/\s+/u', $cleanText, -1, PREG_SPLIT_NO_EMPTY));
+        $isSentence = $wordCount >= 5 || (bool) preg_match('/[.?!;]/u', $cleanText);
+
+        $cacheKey = 'ox_ai_translate_v3:' . md5($direction . '|' . mb_strtolower($cleanText, 'UTF-8'));
+        $cached = Cache::get($cacheKey);
+        if (is_array($cached) && !empty($cached['translated_text'])) {
+            return array_merge($cached, ['cached' => true]);
+        }
+
+        // 1. Primary: Gemini AI structured JSON translation & detailed linguistic analysis
+        if (!empty($this->apiKey)) {
+            $aiResult = $this->callGeminiTranslate($cleanText, $direction, $detectedLang, $isSentence);
+            if ($aiResult !== null) {
+                Cache::put($cacheKey, $aiResult, now()->addDays(7));
+                return $aiResult;
+            }
+        }
+
+        // 2. Secondary: Resilient machine translation (Google Translate gtx + Free Dictionary API)
+        $fallbackResult = $this->callPublicTranslateFallback($cleanText, $direction, $detectedLang, $isSentence);
+        if (!empty($fallbackResult['translated_text']) && $fallbackResult['source'] !== 'offline_fallback') {
+            Cache::put($cacheKey, $fallbackResult, now()->addHours(12));
+        }
+        return $fallbackResult;
+    }
+
+    protected function callGeminiTranslate(string $cleanText, string $direction, string $detectedLang, bool $isSentence): ?array
+    {
+        $directionDesc = $direction === 'vi2en'
+            ? 'TIẾNG VIỆT sang TIẾNG ANH (Việt -> Anh)'
+            : 'TIẾNG ANH sang TIẾNG VIỆT (Anh -> Việt)';
+
+        $prompt = "Bạn là chuyên gia ngôn ngữ học và từ điển song ngữ Anh–Việt hàng đầu của nền tảng OxVocab.\n"
+            . "Nhiệm vụ: Dịch và phân tích ĐẦY ĐỦ, CHÍNH XÁC, CHI TIẾT NHẤT cho đoạn văn bản sau theo chiều {$directionDesc}.\n"
+            . "Văn bản nguồn: \"{$cleanText}\"\n\n"
+            . "Yêu cầu bắt buộc:\n"
+            . "- Dịch tự nhiên, chuẩn xác theo ngữ cảnh (kể cả từ chuyên ngành, tiếng lóng, thành ngữ, cụm động từ, hay cả câu/đoạn văn dài có dấu tiếng Việt).\n"
+            . "- Nếu là chiều Anh -> Việt: 'word_en' là văn bản tiếng Anh chuẩn hóa; 'translated_text' và 'meaning_vi' là nghĩa/bản dịch tiếng Việt đầy đủ nhất.\n"
+            . "- Nếu là chiều Việt -> Anh: 'word_en' và 'translated_text' là bản dịch tiếng Anh chuẩn & tự nhiên nhất; 'meaning_vi' là nội dung tiếng Việt gốc kèm giải nghĩa ngắn nếu cần.\n"
+            . "- Cung cấp phiên âm IPA chuẩn Mỹ ('phonetic_us') và Anh ('phonetic_uk') cho 'word_en' (nếu là từ/cụm ngắn <= 5 từ; nếu là câu dài có thể để trống hoặc ghi phiên âm từ khóa trong word_breakdown).\n"
+            . "- 'all_meanings': liệt kê 1-4 nét nghĩa/ngữ cảnh quan trọng nhất (pos, meaning, nuance).\n"
+            . "- 'alternative_translations': 2-3 cách dịch/diễn đạt thay thế tự nhiên (thông dụng, trang trọng, giao tiếp).\n"
+            . "- 'word_breakdown': nếu văn bản là cụm từ/câu/thành ngữ, phân tích 2-6 từ khóa quan trọng ({term, phonetic, meaning}).\n"
+            . "- 'grammar_note': giải thích ngắn gọn nhưng sâu sắc về cấu trúc ngữ pháp, giới từ đi kèm, sắc thái hoặc lỗi thường gặp bằng tiếng Việt.\n"
+            . "- 'collocations': 2-4 cụm từ đi kèm hay dùng (có kèm nghĩa Việt ngắn gọn trong ngoặc).\n"
+            . "- 'synonyms' & 'antonyms': từ đồng nghĩa / trái nghĩa tiếng Anh (nếu phù hợp).\n"
+            . "- 'examples': đúng 2 câu ví dụ song ngữ thực tế ({en, vi}).\n\n"
+            . "Trả về DUY NHẤT 1 JSON object hợp lệ với cấu trúc chính xác sau:\n"
+            . "{\n"
+            . "  \"word_en\": \"...\",\n"
+            . "  \"translated_text\": \"...\",\n"
+            . "  \"meaning_vi\": \"...\",\n"
+            . "  \"definition_en\": \"...\",\n"
+            . "  \"phonetic_us\": \"/.../\",\n"
+            . "  \"phonetic_uk\": \"/.../\",\n"
+            . "  \"part_of_speech\": \"...\",\n"
+            . "  \"cefr_level\": \"A1|A2|B1|B2|C1|C2|Giao tiếp\",\n"
+            . "  \"all_meanings\": [{\"pos\": \"...\", \"meaning\": \"...\", \"nuance\": \"...\"}],\n"
+            . "  \"alternative_translations\": [\"...\"],\n"
+            . "  \"word_breakdown\": [{\"term\": \"...\", \"phonetic\": \"/.../\", \"meaning\": \"...\"}],\n"
+            . "  \"grammar_note\": \"...\",\n"
+            . "  \"collocations\": [\"...\"],\n"
+            . "  \"synonyms\": [\"...\"],\n"
+            . "  \"antonyms\": [\"...\"],\n"
+            . "  \"examples\": [{\"en\": \"...\", \"vi\": \"...\"}]\n"
+            . "}";
+
+        $models = ['gemini-2.5-flash', 'gemini-flash-latest', 'gemini-flash-lite-latest'];
+        foreach ($models as $model) {
+            try {
+                $genConfig = [
+                    'temperature' => 0.25,
+                    'maxOutputTokens' => 1400,
+                    'responseMimeType' => 'application/json',
+                ];
+                if (str_contains($model, '2.5')) {
+                    $genConfig['thinkingConfig'] = ['thinkingBudget' => 0];
+                }
+
+                $response = Http::timeout(12)->post("{$this->baseUrl}/{$model}:generateContent?key={$this->apiKey}", [
+                    'contents' => [
+                        ['parts' => [['text' => $prompt]]],
+                    ],
+                    'generationConfig' => $genConfig,
+                ]);
+
+                if (!$response->successful()) {
+                    Log::warning("Gemini translate {$model} status {$response->status()}");
+                    continue;
+                }
+
+                $raw = trim((string) $response->json('candidates.0.content.parts.0.text', ''));
+                if ($raw === '') {
+                    continue;
+                }
+
+                $cleaned = preg_replace('/^```(?:json)?\s*|\s*```$/m', '', $raw);
+                $json = json_decode($cleaned, true);
+                if (!is_array($json) && preg_match('/\{[\s\S]*\}/u', $cleaned, $m)) {
+                    $json = json_decode($m[0], true);
+                }
+
+                if (is_array($json) && (!empty($json['translated_text']) || !empty($json['meaning_vi']) || !empty($json['word_en']))) {
+                    $rawWordEn = trim((string) ($json['word_en'] ?? ''));
+                    $rawMeaningVi = trim((string) ($json['meaning_vi'] ?? ''));
+                    $rawTranslated = trim((string) ($json['translated_text'] ?? ''));
+                    $cleanLower = mb_strtolower($cleanText, 'UTF-8');
+
+                    if ($direction === 'vi2en') {
+                        // Never allow Vietnamese source text to overwrite English translation
+                        $hasViDiacritics = fn (string $s) => (bool) preg_match('/[àáảãạăắằẳẵặâấầẩẫậđèéẻẽẹêếềểễệìíỉĩịòóỏõọôốồổỗộơớờởỡợùúủũụưứừửữựýỳỷỹỵ]/iu', $s);
+                        $wordEn = ($rawWordEn !== '' && mb_strtolower($rawWordEn, 'UTF-8') !== $cleanLower && !$hasViDiacritics($rawWordEn))
+                            ? $rawWordEn
+                            : (($rawTranslated !== '' && mb_strtolower($rawTranslated, 'UTF-8') !== $cleanLower && !$hasViDiacritics($rawTranslated))
+                                ? $rawTranslated
+                                : ($rawWordEn !== '' ? $rawWordEn : $rawTranslated));
+                        $translated = ($rawTranslated !== '' && mb_strtolower($rawTranslated, 'UTF-8') !== $cleanLower && !$hasViDiacritics($rawTranslated))
+                            ? $rawTranslated
+                            : $wordEn;
+                        $meaningVi = $rawMeaningVi !== '' ? $rawMeaningVi : $cleanText;
+                    } else {
+                        $wordEn = $rawWordEn !== '' ? $rawWordEn : $cleanText;
+                        $meaningVi = ($rawMeaningVi !== '' && mb_strtolower($rawMeaningVi, 'UTF-8') !== $cleanLower)
+                            ? $rawMeaningVi
+                            : ($rawTranslated !== '' ? $rawTranslated : $rawMeaningVi);
+                        $translated = ($rawTranslated !== '' && mb_strtolower($rawTranslated, 'UTF-8') !== $cleanLower)
+                            ? $rawTranslated
+                            : $meaningVi;
+                    }
+
+                    $examples = [];
+                    if (!empty($json['examples']) && is_array($json['examples'])) {
+                        foreach (array_slice($json['examples'], 0, 3) as $ex) {
+                            if (is_array($ex) && !empty($ex['en'])) {
+                                $examples[] = [
+                                    'en' => trim((string) $ex['en']),
+                                    'vi' => trim((string) ($ex['vi'] ?? '')),
+                                ];
+                            }
+                        }
+                    }
+
+                    return [
+                        'source' => 'gemini_ai',
+                        'model' => $model,
+                        'detected_lang' => $detectedLang,
+                        'direction' => $direction,
+                        'is_sentence' => $isSentence,
+                        'source_text' => $cleanText,
+                        'word' => $wordEn,
+                        'word_en' => $wordEn,
+                        'translated_text' => $translated,
+                        'meaning_vi' => $meaningVi,
+                        'definition_en' => trim((string) ($json['definition_en'] ?? '')),
+                        'phonetic_us' => trim((string) ($json['phonetic_us'] ?? '')),
+                        'phonetic_uk' => trim((string) ($json['phonetic_uk'] ?? '')),
+                        'part_of_speech' => trim((string) ($json['part_of_speech'] ?? ($isSentence ? 'câu / cụm từ' : ''))),
+                        'cefr_level' => trim((string) ($json['cefr_level'] ?? 'AI')),
+                        'all_meanings' => is_array($json['all_meanings'] ?? null) ? array_slice($json['all_meanings'], 0, 5) : [],
+                        'alternative_translations' => is_array($json['alternative_translations'] ?? null)
+                            ? array_values(array_filter(array_map('trim', array_slice($json['alternative_translations'], 0, 4))))
+                            : [],
+                        'word_breakdown' => is_array($json['word_breakdown'] ?? null) ? array_slice($json['word_breakdown'], 0, 6) : [],
+                        'grammar_note' => trim((string) ($json['grammar_note'] ?? '')),
+                        'collocations' => is_array($json['collocations'] ?? null)
+                            ? array_values(array_filter(array_map('trim', array_slice($json['collocations'], 0, 5))))
+                            : [],
+                        'synonyms' => is_array($json['synonyms'] ?? null)
+                            ? array_values(array_filter(array_map('trim', array_slice($json['synonyms'], 0, 5))))
+                            : [],
+                        'antonyms' => is_array($json['antonyms'] ?? null)
+                            ? array_values(array_filter(array_map('trim', array_slice($json['antonyms'], 0, 4))))
+                            : [],
+                        'examples' => $examples,
+                        'example_en' => $examples[0]['en'] ?? '',
+                        'example_vi' => $examples[0]['vi'] ?? '',
+                    ];
+                }
+            } catch (\Exception $e) {
+                Log::warning("Gemini translate {$model} failed: " . $e->getMessage());
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Dịch dự phòng chính xác hai chiều Anh <-> Việt khi Gemini bận / giới hạn quota
+     */
+    protected function callPublicTranslateFallback(string $cleanText, string $direction, string $detectedLang, bool $isSentence): array
+    {
+        $sl = $direction === 'vi2en' ? 'vi' : 'en';
+        $tl = $direction === 'vi2en' ? 'en' : 'vi';
+
+        $translatedText = '';
+        $allMeanings = [];
+        $alternatives = [];
+        $posDetected = '';
+
+        try {
+            $url = 'https://translate.googleapis.com/translate_a/single'
+                . '?client=gtx&sl=' . $sl . '&tl=' . $tl . '&dt=t&dt=bd&q=' . rawurlencode($cleanText);
+            $resp = Http::timeout(5)->get($url);
+            if ($resp->successful()) {
+                $data = $resp->json();
+                if (is_array($data)) {
+                    // Main translation segments
+                    if (!empty($data[0]) && is_array($data[0])) {
+                        $chunks = [];
+                        foreach ($data[0] as $seg) {
+                            if (is_array($seg) && isset($seg[0]) && is_string($seg[0])) {
+                                $chunks[] = $seg[0];
+                            }
+                        }
+                        $translatedText = trim(implode('', $chunks));
+                    }
+
+                    // Bilingual dictionary breakdown (dt=bd)
+                    if (!empty($data[1]) && is_array($data[1])) {
+                        foreach (array_slice($data[1], 0, 4) as $group) {
+                            if (!is_array($group) || empty($group[0])) {
+                                continue;
+                            }
+                            $gPos = (string) $group[0];
+                            if ($posDetected === '') {
+                                $posDetected = $gPos;
+                            }
+                            $terms = is_array($group[1] ?? null) ? array_slice($group[1], 0, 5) : [];
+                            if (!empty($terms)) {
+                                $allMeanings[] = [
+                                    'pos' => $gPos,
+                                    'meaning' => implode(', ', $terms),
+                                    'nuance' => $direction === 'vi2en' ? 'Từ tương đương tiếng Anh' : 'Nghĩa thông dụng tiếng Việt',
+                                ];
+                                foreach (array_slice($terms, 0, 3) as $t) {
+                                    if (mb_strtolower($t, 'UTF-8') !== mb_strtolower($translatedText, 'UTF-8')) {
+                                        $alternatives[] = $t;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (\Exception $e) {
+            Log::warning('Public translate fallback failed: ' . $e->getMessage());
+        }
+
+        // Secondary free translate fallback (MyMemory) if Google GTX failed
+        if ($translatedText === '') {
+            try {
+                $mm = Http::timeout(5)->get('https://api.mymemory.translated.net/get', [
+                    'q' => $cleanText,
+                    'langpair' => "{$sl}|{$tl}",
+                ]);
+                if ($mm->successful()) {
+                    $mmText = trim((string) $mm->json('responseData.translatedText', ''));
+                    if ($mmText !== '' && !str_contains(strtoupper($mmText), 'MYMEMORY WARNING')) {
+                        $translatedText = $mmText;
+                    }
+                }
+            } catch (\Exception $e) {
+                Log::warning('MyMemory fallback failed: ' . $e->getMessage());
+            }
+        }
+
+        $wordEn = $direction === 'vi2en' ? ($translatedText !== '' ? $translatedText : $cleanText) : $cleanText;
+        $meaningVi = $direction === 'en2vi' ? $translatedText : $cleanText;
+        $phoneticUs = '';
+        $definitionEn = '';
+        $exampleEn = '';
+        $synonyms = [];
+
+        // Enrich English single word with IPA, POS, English definition & example via Free Dictionary API
+        if (!$isSentence && preg_match('/^[a-zA-Z\-]{2,32}$/', trim($wordEn))) {
+            try {
+                $dictResp = Http::timeout(3)->get('https://api.dictionaryapi.dev/api/v2/entries/en/' . rawurlencode(trim($wordEn)));
+                if ($dictResp->successful()) {
+                    $first = $dictResp->json('0');
+                    if (is_array($first)) {
+                        $phoneticUs = (string) ($first['phonetic'] ?? '');
+                        if ($phoneticUs === '' && !empty($first['phonetics']) && is_array($first['phonetics'])) {
+                            foreach ($first['phonetics'] as $p) {
+                                if (!empty($p['text'])) {
+                                    $phoneticUs = (string) $p['text'];
+                                    break;
+                                }
+                            }
+                        }
+                        $m0 = $first['meanings'][0] ?? null;
+                        if (is_array($m0)) {
+                            if ($posDetected === '' && !empty($m0['partOfSpeech'])) {
+                                $posDetected = (string) $m0['partOfSpeech'];
+                            }
+                            $d0 = $m0['definitions'][0] ?? null;
+                            if (is_array($d0)) {
+                                $definitionEn = (string) ($d0['definition'] ?? '');
+                                $exampleEn = (string) ($d0['example'] ?? '');
+                            }
+                            if (!empty($m0['synonyms']) && is_array($m0['synonyms'])) {
+                                $synonyms = array_slice($m0['synonyms'], 0, 5);
+                            }
+                        }
+                    }
+                }
+            } catch (\Exception $e) {
+                // Silent optional enrichment
+            }
+        }
+
+        $examples = [];
+        if ($exampleEn !== '') {
+            $examples[] = ['en' => $exampleEn, 'vi' => ''];
+        }
+
+        $alternatives = array_values(array_unique(array_slice($alternatives, 0, 4)));
+
+        if ($translatedText === '') {
+            return $this->buildLocalGlossaryFallback($cleanText, $direction, $detectedLang, $isSentence);
+        }
+
+        return [
+            'source' => 'ai_translate_fallback',
+            'model' => 'oxvocab-smart-translate',
+            'detected_lang' => $detectedLang,
+            'direction' => $direction,
+            'is_sentence' => $isSentence,
+            'source_text' => $cleanText,
+            'word' => $wordEn,
+            'word_en' => $wordEn,
+            'translated_text' => $translatedText,
+            'meaning_vi' => $meaningVi,
+            'definition_en' => $definitionEn,
+            'phonetic_us' => $phoneticUs,
+            'phonetic_uk' => '',
+            'part_of_speech' => $posDetected !== '' ? $posDetected : ($isSentence ? 'câu / cụm từ' : ''),
+            'cefr_level' => 'AI',
+            'all_meanings' => $allMeanings,
+            'alternative_translations' => $alternatives,
+            'word_breakdown' => [],
+            'grammar_note' => $direction === 'vi2en'
+                ? 'Bản dịch tự động từ tiếng Việt sang tiếng Anh. Bạn có thể bấm nghe phát âm hoặc lưu cụm từ vào Sổ từ cá nhân.'
+                : 'Bản dịch tự động từ tiếng Anh sang tiếng Việt. Bấm "Hỏi sâu hơn với Gia sư AI" nếu muốn phân tích thêm ngữ pháp.',
+            'collocations' => [],
+            'synonyms' => $synonyms,
+            'antonyms' => [],
+            'examples' => $examples,
+            'example_en' => $exampleEn,
+            'example_vi' => '',
+        ];
+    }
+
+    /**
+     * Phân tích & ghép nghĩa dự phòng từ kho 5.000+ từ nội bộ khi máy chủ không kết nối được API ngoài
+     */
+    protected function buildLocalGlossaryFallback(string $cleanText, string $direction, string $detectedLang, bool $isSentence): array
+    {
+        $breakdown = [];
+        $matchedPieces = [];
+        $firstPhonetic = '';
+        $firstExampleEn = '';
+        $firstExampleVi = '';
+
+        $tokens = preg_split('/[^\p{L}\p{N}\'-]+/u', $cleanText, -1, PREG_SPLIT_NO_EMPTY);
+        $seen = [];
+
+        if ($direction === 'en2vi') {
+            $stop = ['the', 'a', 'an', 'is', 'am', 'are', 'was', 'were', 'to', 'of', 'in', 'on', 'at', 'for', 'and', 'or', 'it'];
+            foreach ($tokens as $tok) {
+                $low = mb_strtolower($tok, 'UTF-8');
+                if (isset($seen[$low]) || mb_strlen($low, 'UTF-8') < 2 || in_array($low, $stop, true)) {
+                    continue;
+                }
+                $seen[$low] = true;
+                $v = Vocabulary::whereRaw('LOWER(word) = ?', [$low])->first();
+                if (!$v && preg_match('/^[a-z]{4,}$/', $low)) {
+                    $candidates = [
+                        preg_replace('/ies$/', 'y', $low),
+                        preg_replace('/(es|s|ed|ing)$/', '', $low),
+                        preg_replace('/(ed|ing)$/', 'e', $low),
+                    ];
+                    foreach (array_unique($candidates) as $stem) {
+                        if ($stem && $stem !== $low) {
+                            $v = Vocabulary::whereRaw('LOWER(word) = ?', [$stem])->first();
+                            if ($v) break;
+                        }
+                    }
+                }
+                if ($v) {
+                    $shortMeaning = trim(explode(',', (string) $v->meaning_vi)[0]);
+                    $breakdown[] = [
+                        'term' => $v->word,
+                        'phonetic' => (string) ($v->phonetic_us ?? ''),
+                        'meaning' => (string) $v->meaning_vi,
+                    ];
+                    $matchedPieces[] = "{$v->word}: {$shortMeaning}";
+                    if ($firstPhonetic === '' && $v->phonetic_us) $firstPhonetic = (string) $v->phonetic_us;
+                    if ($firstExampleEn === '' && $v->example_en) {
+                        $firstExampleEn = (string) $v->example_en;
+                        $firstExampleVi = (string) ($v->example_vi ?? '');
+                    }
+                }
+                if (count($breakdown) >= 6) break;
+            }
+        } else {
+            // Try matching 2-word Vietnamese compounds first, then 1-word tokens against DB meanings
+            $ngrams = [];
+            $count = count($tokens);
+            for ($i = 0; $i < $count - 1; $i++) {
+                $ngrams[] = $tokens[$i] . ' ' . $tokens[$i + 1];
+            }
+            foreach ($tokens as $tok) {
+                if (mb_strlen($tok, 'UTF-8') >= 2) {
+                    $ngrams[] = $tok;
+                }
+            }
+            $viStop = ['tôi', 'bạn', 'anh', 'chị', 'em', 'và', 'là', 'của', 'cho', 'với', 'một', 'các', 'những', 'đang', 'đã', 'sẽ', 'khi', 'này', 'đó', 'mỗi', 'ngày'];
+            foreach ($ngrams as $ng) {
+                $low = mb_strtolower($ng, 'UTF-8');
+                if (isset($seen[$low]) || in_array($low, $viStop, true)) {
+                    continue;
+                }
+                $seen[$low] = true;
+                $candidates = Vocabulary::where('meaning_vi', 'like', '%' . $ng . '%')->take(25)->get();
+                $quoted = preg_quote($low, '/');
+                $best = null;
+                $bestScore = 0;
+                foreach ($candidates as $cand) {
+                    $mLow = preg_replace('/\([^)]*\)/u', '', mb_strtolower((string) $cand->meaning_vi, 'UTF-8'));
+                    $segs = array_values(array_filter(array_map('trim', preg_split('/[,;\/]+/u', $mLow))));
+                    $sc = 0;
+                    foreach ($segs as $seg) {
+                        $segClean = preg_replace('/^(sự|cái|con|việc|tính|người)\s+/u', '', $seg);
+                        if ($seg === $low || $segClean === $low) {
+                            $sc = max($sc, 100);
+                        } elseif (preg_match('/(?<!\p{L})' . $quoted . '(?!\p{L})/u', $seg) && mb_strlen($seg, 'UTF-8') <= mb_strlen($low, 'UTF-8') + 10) {
+                            $sc = max($sc, 70);
+                        }
+                    }
+                    if ($sc > $bestScore) {
+                        $bestScore = $sc;
+                        $best = $cand;
+                    }
+                }
+                if ($best && $bestScore >= 70) {
+                    $wk = mb_strtolower((string) $best->word, 'UTF-8');
+                    if (!isset($seen['en:' . $wk])) {
+                        $seen['en:' . $wk] = true;
+                        $breakdown[] = [
+                            'term' => $best->word,
+                            'phonetic' => (string) ($best->phonetic_us ?? ''),
+                            'meaning' => (string) $best->meaning_vi,
+                        ];
+                        $matchedPieces[] = "{$ng} → {$best->word}";
+                        if ($firstPhonetic === '' && $best->phonetic_us) $firstPhonetic = (string) $best->phonetic_us;
+                        if ($firstExampleEn === '' && $best->example_en) {
+                            $firstExampleEn = (string) $best->example_en;
+                            $firstExampleVi = (string) ($best->example_vi ?? '');
+                        }
+                    }
+                }
+                if (count($breakdown) >= 6) break;
+            }
+        }
+
+        $primaryEn = $direction === 'vi2en'
+            ? (!empty($breakdown) ? implode(' / ', array_slice(array_column($breakdown, 'term'), 0, 3)) : $cleanText)
+            : $cleanText;
+
+        $translatedSummary = !empty($matchedPieces)
+            ? implode(' • ', array_slice($matchedPieces, 0, 5))
+            : ($direction === 'vi2en'
+                ? 'Chưa kết nối được máy chủ AI dịch trực tuyến — hãy bấm "Dịch lại bằng AI" khi mạng/API sẵn sàng.'
+                : 'Chưa tìm thấy trong kho từ nội bộ và máy chủ AI đang ngoại tuyến — vui lòng thử lại sau.');
+
+        $examples = $firstExampleEn !== '' ? [['en' => $firstExampleEn, 'vi' => $firstExampleVi]] : [];
+
+        return [
+            'source' => 'offline_fallback',
+            'model' => 'oxvocab-local-glossary',
+            'detected_lang' => $detectedLang,
+            'direction' => $direction,
+            'is_sentence' => $isSentence,
+            'source_text' => $cleanText,
+            'word' => $primaryEn,
+            'word_en' => $primaryEn,
+            'translated_text' => $translatedSummary,
+            'meaning_vi' => $direction === 'en2vi' ? $translatedSummary : $cleanText,
+            'definition_en' => '',
+            'phonetic_us' => $firstPhonetic,
+            'phonetic_uk' => '',
+            'part_of_speech' => $isSentence ? 'câu / cụm từ' : '',
+            'cefr_level' => 'Local',
+            'all_meanings' => [],
+            'alternative_translations' => [],
+            'word_breakdown' => $breakdown,
+            'grammar_note' => 'Máy chủ AI trực tuyến hiện chưa phản hồi (lỗi mạng hoặc chứng chỉ SSL cục bộ). Hệ thống đã tự động phân tích các từ khóa tìm thấy trong kho 5.000+ từ OxVocab.',
+            'collocations' => [],
+            'synonyms' => [],
+            'antonyms' => [],
+            'examples' => $examples,
+            'example_en' => $firstExampleEn,
+            'example_vi' => $firstExampleVi,
         ];
     }
 

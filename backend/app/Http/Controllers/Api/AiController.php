@@ -104,16 +104,45 @@ class AiController extends Controller
     }
 
     /**
-     * Quick word/phrase explanation endpoint
+     * Quick word/phrase explanation endpoint (accepts both 'text' and legacy 'word')
      * POST /api/ai/explain
      */
     public function explain(Request $request, GeminiApiService $gemini)
     {
         $validated = $request->validate([
-            'text' => 'required|string|max:1000',
+            'text' => 'required_without:word|nullable|string|max:1000',
+            'word' => 'required_without:text|nullable|string|max:1000',
+            'direction' => 'nullable|in:auto,en2vi,vi2en',
         ]);
 
-        $result = $gemini->explainOrCorrect($validated['text']);
+        $input = trim((string) ($validated['text'] ?? $validated['word'] ?? ''));
+        if (!empty($validated['word']) && empty($validated['text'])) {
+            $result = $gemini->translateAndExplain($input, (string) ($validated['direction'] ?? 'auto'));
+        } else {
+            $result = $gemini->explainOrCorrect($input);
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'data' => $result,
+        ]);
+    }
+
+    /**
+     * Bidirectional EN <-> VI AI Translation & Detailed Analysis
+     * POST /api/ai/translate
+     */
+    public function translate(Request $request, GeminiApiService $gemini)
+    {
+        $validated = $request->validate([
+            'text' => 'required|string|max:800',
+            'direction' => 'nullable|in:auto,en2vi,vi2en',
+        ]);
+
+        $result = $gemini->translateAndExplain(
+            trim($validated['text']),
+            (string) ($validated['direction'] ?? 'auto')
+        );
 
         return response()->json([
             'status' => 'success',
