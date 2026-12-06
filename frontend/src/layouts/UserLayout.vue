@@ -307,7 +307,7 @@
         :class="authStore.themeMode === 'dark' ? 'bg-dark text-white' : 'bg-white text-dark'"
       >
       <!-- Drawer Header: Có nút Đóng / Thụt lại menu cực kỳ to rõ -->
-      <div class="d-flex justify-content-between align-items-center pb-2.5 border-bottom border-light-subtle mb-3">
+      <div class="d-flex justify-content-between align-items-center pb-2.5 border-bottom border-light-subtle mb-3 flex-shrink-0">
         <div class="d-flex align-items-center gap-2">
           <img
             src="/images/branding/favicon-transparent.png"
@@ -323,7 +323,7 @@
         </div>
         <button
           @click="closeMobileDrawer"
-          class="btn btn-sm btn-outline-danger rounded-pill px-3 py-1 d-flex align-items-center gap-1.5 fw-bold fs-8 shadow-xs"
+          class="btn btn-sm btn-outline-danger rounded-pill px-3 py-1 d-flex align-items-center gap-1.5 fw-bold fs-8 shadow-xs flex-shrink-0"
           title="Đóng / Thụt lại menu"
         >
           <i class="bi bi-x-lg"></i>
@@ -332,9 +332,9 @@
       </div>
 
       <!-- User Profile Card in Drawer (if logged in) -->
-      <div v-if="authStore.isAuthenticated" class="card p-2.5 rounded-3 mb-3 bg-card-custom border shadow-2xs">
+      <div v-if="authStore.isAuthenticated" class="card p-2.5 rounded-3 mb-3 bg-card-custom border shadow-2xs flex-shrink-0">
         <div class="d-flex align-items-center gap-2 mb-2">
-          <img :src="authStore.userAvatar" class="rounded-circle border border-2 border-teal" style="width: 38px; height: 38px; object-fit: cover;" />
+          <img :src="authStore.userAvatar" class="rounded-circle border border-2 border-teal flex-shrink-0" style="width: 38px; height: 38px; object-fit: cover;" />
           <div class="min-w-0 flex-grow-1">
             <div class="fw-bold fs-7 text-truncate">{{ authStore.userName }}</div>
             <div class="text-muted fs-8 text-truncate">{{ authStore.userEmail }}</div>
@@ -348,7 +348,7 @@
       </div>
 
       <!-- Guest Login / Register CTA in Drawer -->
-      <div v-else class="d-flex gap-2 mb-3">
+      <div v-else class="d-flex gap-2 mb-3 flex-shrink-0">
         <router-link to="/login" @click="closeMobileDrawer" class="btn btn-sm btn-outline-secondary flex-fill rounded-pill py-1.5 fs-8 fw-bold">
           Đăng nhập
         </router-link>
@@ -358,7 +358,7 @@
       </div>
 
       <!-- FULL TẤT CẢ CÁC MỤC HỌC TẬP (Liệt kê 100% đầy đủ mọi tính năng, bấm là thụt lại ngay) -->
-      <div class="flex-grow-1 overflow-y-auto no-scrollbar py-1">
+      <div class="flex-grow-1 min-h-0 overflow-y-auto ox-thin-scroll py-1 pe-1" style="overscroll-behavior: contain;">
         <div class="d-flex justify-content-between align-items-center mb-2 px-1">
           <span class="fs-8 fw-bold text-muted text-uppercase">Tất cả mục học tập ({{ MOBILE_FULL_NAV.length }})</span>
           <span class="badge bg-body-tertiary text-secondary fs-9 rounded-pill">Chạm để mở</span>

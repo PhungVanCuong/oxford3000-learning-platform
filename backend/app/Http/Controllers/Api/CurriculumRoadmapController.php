@@ -766,12 +766,26 @@ class CurriculumRoadmapController extends Controller
                 'merge_recent_minutes' => 30,
                 'award_xp' => false,
                 'skip_notification' => $xpGained === 0 && !$stageCompleted,
-                'notification_title' => $stageCompleted
+                'notification_group_key' => "fc_stage_{$topic->id}_{$term->stage_num}",
+                'notification_group_minutes' => 5,
+                'notification_group_title' => $stageCompleted
+                    ? "Hoàn thành Chặng {$term->stage_num} • {$topic->title}"
+                    : "Học Thẻ 3D • {$topic->title} (Chặng {$term->stage_num})",
+                'notification_group_message' => $stageCompleted
+                    ? "Chúc mừng! Đã ghi nhớ đủ {$stageRememberedCount}/{$stageCount} từ ở Chặng {$term->stage_num} (+{total_xp} XP)."
+                    : "Đã nhớ {$stageRememberedCount}/{$stageCount} từ (mới nhất: \"{$term->term}\") • +{total_xp} XP",
+                'notification_toast_title' => $stageCompleted
                     ? "Hoàn thành Chặng {$term->stage_num} • {$topic->title}"
                     : "Đã nhớ từ \"{$term->term}\" (+{$xpGained} XP)",
-                'notification_message' => $stageCompleted
+                'notification_toast_message' => $stageCompleted
                     ? "Chúc mừng bạn đã ghi nhớ đủ {$stageRememberedCount}/{$stageCount} thẻ ở {$topic->title} • Chặng {$term->stage_num}!"
                     : "Thẻ 3D • {$topic->title} (Chặng {$term->stage_num}: {$stageRememberedCount}/{$stageCount} từ).",
+                'notification_title' => $stageCompleted
+                    ? "Hoàn thành Chặng {$term->stage_num} • {$topic->title}"
+                    : "Học Thẻ 3D • {$topic->title} (Chặng {$term->stage_num})",
+                'notification_message' => $stageCompleted
+                    ? "Chúc mừng bạn đã ghi nhớ đủ {$stageRememberedCount}/{$stageCount} thẻ ở {$topic->title} • Chặng {$term->stage_num}!"
+                    : "Đã nhớ {$stageRememberedCount}/{$stageCount} từ (mới nhất: \"{$term->term}\") • +{$xpGained} XP",
             ]);
 
             $freshUser = \App\Models\User::find($user->id) ?? $user;

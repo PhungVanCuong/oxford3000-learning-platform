@@ -320,7 +320,13 @@ class ProgressController extends Controller
                 'merge_recent_minutes' => 30,
                 'award_xp' => false,
                 'skip_notification' => $xpGain === 0,
-                'notification_title' => 'Đã ghi nhớ "' . ($vocab?->word ?? "Từ #{$vocabId}") . '" (+' . $xpGain . ' XP)',
+                'notification_group_key' => 'fc_vocab_' . Carbon::now(\App\Services\ActivityTrackerService::TZ)->toDateString(),
+                'notification_group_minutes' => 5,
+                'notification_group_title' => 'Học Thẻ 3D • Từ vựng Oxford 3000',
+                'notification_group_message' => 'Đã ghi nhớ {count} từ trong phiên gần đây (mới nhất: "' . ($vocab?->word ?? "#{$vocabId}") . '") • +{total_xp} XP',
+                'notification_toast_title' => 'Đã ghi nhớ "' . ($vocab?->word ?? "Từ #{$vocabId}") . '" (+' . $xpGain . ' XP)',
+                'notification_toast_message' => ($vocab?->meaning_vi ? "{$vocab->word}: {$vocab->meaning_vi} • " : '') . "Đã lưu vào tiến độ học Thẻ 3D!",
+                'notification_title' => 'Học Thẻ 3D • Từ vựng Oxford 3000',
                 'notification_message' => ($vocab?->meaning_vi ? "{$vocab->word}: {$vocab->meaning_vi} • " : '') . "Đã lưu vào tiến độ học Thẻ 3D!",
             ]);
 

@@ -1061,7 +1061,8 @@ onUnmounted(() => {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 10px 12px;
+  padding: 12px 14px;
+  flex: 0 0 auto;
   flex-shrink: 0;
   width: 100%;
   min-width: 0;
@@ -1183,6 +1184,8 @@ onUnmounted(() => {
   padding: 10px 12px;
   max-height: 170px;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  flex: 0 0 auto;
   flex-shrink: 0;
   min-width: 0;
 }
@@ -1224,8 +1227,10 @@ onUnmounted(() => {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  padding: 8px 12px;
+  gap: 7px;
+  padding: 10px 12px;
+  min-height: 46px;
+  flex: 0 0 auto;
   flex-shrink: 0;
   width: 100%;
   min-width: 0;
@@ -1233,7 +1238,7 @@ onUnmounted(() => {
 }
 
 .ai-mode-pill {
-  padding: 4px 9px !important;
+  padding: 5px 10px !important;
   font-size: 11.5px !important;
   line-height: 1.25 !important;
   border-radius: 999px !important;
@@ -1256,7 +1261,7 @@ onUnmounted(() => {
   flex: 1 1 0%;
   min-height: 0;
   min-width: 0;
-  padding: 12px;
+  padding: 12px 14px;
   overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior: contain;
@@ -1264,6 +1269,15 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(0, 176, 116, 0.35) transparent;
+}
+.ai-chat-body::-webkit-scrollbar {
+  width: 6px;
+}
+.ai-chat-body::-webkit-scrollbar-thumb {
+  background: rgba(0, 176, 116, 0.35);
+  border-radius: 999px;
 }
 
 .ai-msg-row {
@@ -1345,7 +1359,8 @@ onUnmounted(() => {
   flex-wrap: wrap;
   align-items: center;
   gap: 6px;
-  padding: 8px 12px;
+  padding: 9px 12px;
+  flex: 0 0 auto;
   flex-shrink: 0;
   width: 100%;
   min-width: 0;
@@ -1379,7 +1394,8 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 10px 12px;
+  padding: 11px 12px;
+  flex: 0 0 auto;
   flex-shrink: 0;
   width: 100%;
   min-width: 0;

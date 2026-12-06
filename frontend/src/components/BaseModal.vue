@@ -210,6 +210,19 @@ onUnmounted(() => {
   animation: modalScaleUp 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
+.base-modal-header,
+.base-modal-footer {
+  flex: 0 0 auto;
+  flex-shrink: 0;
+}
+
+.base-modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
 /* CUSTOM THIN SCROLLBAR FOR INTERNAL SCROLL */
 .custom-thin-scrollbar {
   scrollbar-width: thin;

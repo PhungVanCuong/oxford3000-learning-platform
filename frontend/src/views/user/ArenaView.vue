@@ -104,12 +104,12 @@
         <div class="card p-2.5 p-md-3 rounded-4 border-0 shadow-2xs bg-card-custom mb-3.5">
           <div class="d-flex flex-column flex-lg-row justify-content-between align-items-stretch align-items-lg-center gap-2.5">
             <!-- 4 Metric Filter Pills -->
-            <div class="d-flex flex-wrap gap-1.5">
+            <div class="d-flex flex-wrap align-items-center gap-2 py-1">
               <button
                 v-for="ft in leaderboardFilters"
                 :key="ft.type"
                 @click="changeLeaderboardType(ft.type)"
-                class="btn btn-sm rounded-pill px-3 py-1.5 fs-8 fw-bold transition-all border-0 shrink-0 text-nowrap"
+                class="btn btn-sm rounded-pill px-3 py-1.5 fs-8 fw-bold transition-all border-0 flex-shrink-0 text-nowrap"
                 :class="currentLeaderboardType === ft.type ? 'btn-teal text-white shadow-xs' : 'btn-outline-secondary'"
               >
                 <i :class="ft.icon" class="me-1"></i>
@@ -648,15 +648,15 @@
         class="ox-arena-modal-backdrop d-flex align-items-center justify-content-center p-2 p-md-3"
         @mousedown.self="showCreateModal = false"
       >
-        <div class="modal-content rounded-4 border shadow-2xl bg-card-custom w-100 overflow-hidden" style="max-width: 760px; max-height: 92vh; display: flex; flex-direction: column;">
-          <div class="modal-header border-bottom py-3 px-4 d-flex justify-content-between align-items-center shrink-0">
+        <div class="modal-content rounded-4 border shadow-2xl bg-card-custom w-100 overflow-hidden" style="max-width: 760px; max-height: min(92dvh, 860px); display: flex; flex-direction: column;">
+          <div class="modal-header border-bottom py-3 px-4 d-flex justify-content-between align-items-center flex-shrink-0">
             <div>
               <h5 class="modal-title fw-black text-teal mb-0"><i class="bi bi-plus-circle-fill me-1.5"></i> Mở Phòng Thi Đua Quiz Mới</h5>
               <div class="text-muted fs-8">Tùy chỉnh nguồn câu hỏi, bậc CEFR, thời gian, điểm thưởng và mật khẩu</div>
             </div>
-            <button type="button" class="btn-close" @click="showCreateModal = false" aria-label="Close"></button>
+            <button type="button" class="btn-close flex-shrink-0" @click="showCreateModal = false" aria-label="Close"></button>
           </div>
-          <div class="modal-body p-4 overflow-y-auto">
+          <div class="modal-body p-4 overflow-y-auto flex-grow-1 min-h-0 ox-thin-scroll" style="overscroll-behavior: contain;">
             <!-- Room Title -->
             <div class="mb-3">
               <label class="form-label fs-7 fw-bold">Tên phòng thi:</label>

@@ -131,7 +131,7 @@
         <!-- 3. MODULE TABS & ADVANCED FILTER BAR -->
         <div class="card p-3 rounded-4 shadow-sm border bg-card-custom mb-4">
           <!-- 6 Module Tabs with Counts -->
-          <div v-drag-scroll class="d-flex align-items-center gap-1.5 overflow-x-auto pb-2.5 mb-2.5 border-bottom no-scrollbar drag-scroll-x">
+          <div v-drag-scroll class="ox-tab-strip mb-2.5 border-bottom drag-scroll-x">
             <button
               v-for="tab in moduleTabs"
               :key="tab.id"

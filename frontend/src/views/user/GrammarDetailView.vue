@@ -29,15 +29,15 @@
       <div class="row g-4 align-items-start">
         <!-- LEFT SIDEBAR (Desktop >= 992px): All Grammar Lessons Switcher -->
         <div class="col-lg-3 d-none d-lg-block">
-          <div class="card rounded-4 border shadow-sm bg-card-custom sticky-top p-3" style="top: 84px; max-height: calc(100vh - 104px); display: flex; flex-direction: column;">
-            <div class="mb-2.5">
+          <div class="card rounded-4 border shadow-sm bg-card-custom sticky-top p-3 overflow-hidden" style="top: 84px; max-height: calc(100vh - 104px); display: flex; flex-direction: column;">
+            <div class="mb-2.5 flex-shrink-0">
               <div class="text-uppercase text-teal fw-bold fs-9 letter-spacing-1">CHUYÊN ĐỀ NGỮ PHÁP</div>
               <h5 class="fw-black text-dark-emphasis mb-0.5">Chọn bài ngữ pháp</h5>
               <div class="text-muted fs-8">{{ allGrammars.length }} chuyên đề • Đủ 4 kỹ năng</div>
             </div>
 
             <!-- Search Lessons -->
-            <div class="position-relative mb-2.5">
+            <div class="position-relative mb-2.5 flex-shrink-0">
               <i class="bi bi-search position-absolute top-50 start-0 translate-middle-y ms-3 text-teal fs-8"></i>
               <input
                 v-model="searchGrammarQuery"
@@ -48,7 +48,7 @@
             </div>
 
             <!-- Scrollable Lessons List -->
-            <div class="d-flex flex-column gap-2 overflow-y-auto flex-grow-1 pe-1 custom-sidebar-scroll">
+            <div class="d-flex flex-column gap-2 overflow-y-auto flex-grow-1 min-h-0 pe-1 custom-sidebar-scroll" style="overscroll-behavior: contain;">
               <button
                 v-for="(g, gIdx) in filteredAllGrammars"
                 :key="g.id"

@@ -39,6 +39,7 @@ class NotificationController extends Controller
 
     /**
      * GET /api/notifications?category=all|unread|xp|learning|xp_learning|edit|system&page=1&per_page=15
+     * Also supports cursor / rolling pagination: ?limit=15&before_id=123 or ?limit=15&offset=15
      */
     public function index(Request $request)
     {
@@ -51,43 +52,90 @@ class NotificationController extends Controller
                     'items' => [],
                     'unread_count' => 0,
                     'counts_by_category' => ['all' => 0, 'unread' => 0, 'xp' => 0, 'learning' => 0, 'xp_learning' => 0, 'edit' => 0, 'system' => 0],
-                    'pagination' => ['page' => 1, 'current_page' => 1, 'per_page' => 15, 'total' => 0, 'last_page' => 1, 'total_pages' => 1],
+                    'has_more' => false,
+                    'next_before_id' => null,
+                    'pagination' => ['page' => 1, 'current_page' => 1, 'per_page' => 15, 'limit' => 15, 'total' => 0, 'last_page' => 1, 'total_pages' => 1, 'has_more' => false],
                 ],
             ]);
         }
 
         $category = trim((string) $request->query('category', 'all'));
         $search = trim((string) $request->query('search', ''));
+        $limitParam = $request->query('limit');
+        $perPage = max(5, min(50, (int) ($limitParam !== null ? $limitParam : $request->query('per_page', 15))));
+        $beforeId = $request->query('before_id') !== null ? max(0, (int) $request->query('before_id')) : null;
+        $offsetParam = $request->query('offset') !== null ? max(0, (int) $request->query('offset')) : null;
         $page = max(1, (int) $request->query('page', 1));
-        $perPage = max(5, min(100, (int) $request->query('per_page', 15)));
 
-        $query = UserNotification::where('user_id', $user->id);
+        $baseQuery = UserNotification::where('user_id', $user->id);
 
         if ($category === 'unread') {
-            $query->where('is_read', false);
+            $baseQuery->where('is_read', false);
         } elseif ($category === 'xp_learning') {
-            $query->whereIn('category', ['xp', 'learning', 'achievement', 'arena']);
+            $baseQuery->whereIn('category', ['xp', 'learning', 'achievement', 'arena']);
         } elseif ($category !== '' && $category !== 'all') {
-            $query->where('category', $category);
+            $baseQuery->where('category', $category);
         }
 
         if ($search !== '') {
-            $query->where(function ($sub) use ($search) {
+            $baseQuery->where(function ($sub) use ($search) {
                 $sub->where('title', 'like', "%{$search}%")
                     ->orWhere('message', 'like', "%{$search}%");
             });
         }
 
-        $total = (clone $query)->count();
+        $total = (clone $baseQuery)->count();
         $lastPage = max(1, (int) ceil($total / $perPage));
-        $page = min($page, $lastPage);
+        $hasMore = false;
 
-        $rows = $query
-            ->orderByDesc('created_at')
-            ->orderByDesc('id')
-            ->forPage($page, $perPage)
-            ->get();
+        if ($beforeId !== null && $beforeId > 0) {
+            // Cursor-based rolling pagination (O(log N) via idx_notif_user_created)
+            $cursorRow = UserNotification::where('user_id', $user->id)->where('id', $beforeId)->first();
+            $cursorQuery = clone $baseQuery;
+            if ($cursorRow && $cursorRow->created_at) {
+                $cursorTs = $cursorRow->created_at;
+                $cursorQuery->where(function ($q) use ($cursorTs, $beforeId) {
+                    $q->where('created_at', '<', $cursorTs)
+                        ->orWhere(function ($q2) use ($cursorTs, $beforeId) {
+                            $q2->where('created_at', '=', $cursorTs)
+                                ->where('id', '<', $beforeId);
+                        });
+                });
+            } else {
+                $cursorQuery->where('id', '<', $beforeId);
+            }
 
+            $fetched = $cursorQuery
+                ->orderByDesc('created_at')
+                ->orderByDesc('id')
+                ->limit($perPage + 1)
+                ->get();
+
+            $hasMore = $fetched->count() > $perPage;
+            $rows = $hasMore ? $fetched->slice(0, $perPage)->values() : $fetched;
+        } elseif ($offsetParam !== null) {
+            $fetched = (clone $baseQuery)
+                ->orderByDesc('created_at')
+                ->orderByDesc('id')
+                ->offset($offsetParam)
+                ->limit($perPage + 1)
+                ->get();
+
+            $hasMore = $fetched->count() > $perPage;
+            $rows = $hasMore ? $fetched->slice(0, $perPage)->values() : $fetched;
+            $page = (int) floor($offsetParam / $perPage) + 1;
+        } else {
+            $page = min($page, $lastPage);
+            $rows = (clone $baseQuery)
+                ->orderByDesc('created_at')
+                ->orderByDesc('id')
+                ->forPage($page, $perPage)
+                ->get();
+            $hasMore = ($page * $perPage) < $total;
+        }
+
+        $lastRow = $rows->last();
+        $nextBeforeId = ($hasMore && $lastRow) ? (int) $lastRow->id : null;
         $counts = NotificationService::getCategoryCounts($user->id);
 
         return $this->noCacheJson([
@@ -97,13 +145,18 @@ class NotificationController extends Controller
                 'unread_count' => $counts['unread'],
                 'counts_by_category' => $counts,
                 'latest_id' => (int) (UserNotification::where('user_id', $user->id)->max('id') ?? 0),
+                'has_more' => $hasMore,
+                'next_before_id' => $nextBeforeId,
                 'pagination' => [
                     'page' => $page,
                     'current_page' => $page,
                     'per_page' => $perPage,
+                    'limit' => $perPage,
                     'total' => $total,
                     'last_page' => $lastPage,
                     'total_pages' => $lastPage,
+                    'has_more' => $hasMore,
+                    'next_before_id' => $nextBeforeId,
                 ],
             ],
         ]);
@@ -169,7 +222,7 @@ class NotificationController extends Controller
 
         if (!$notif->is_read) {
             $notif->is_read = true;
-            $notif->read_at = Carbon::now(NotificationService::TZ);
+            $notif->read_at = Carbon::now();
             $notif->save();
         }
 
@@ -199,7 +252,7 @@ class NotificationController extends Controller
             ->where('is_read', false)
             ->update([
                 'is_read' => true,
-                'read_at' => Carbon::now(NotificationService::TZ),
+                'read_at' => Carbon::now(),
             ]);
 
         $counts = NotificationService::getCategoryCounts($user->id);

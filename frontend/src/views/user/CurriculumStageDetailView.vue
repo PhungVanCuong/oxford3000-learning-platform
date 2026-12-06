@@ -44,15 +44,15 @@
       <div class="row g-4 align-items-start">
         <!-- LEFT SIDEBAR (Desktop >= 992px): 25 Topics Switcher (Matches CEFR Left Sidebar) -->
         <div class="col-lg-3 d-none d-lg-block">
-          <div class="card rounded-4 border shadow-sm bg-card-custom sticky-top p-3" style="top: 84px; max-height: calc(100vh - 104px); display: flex; flex-direction: column;">
-            <div class="mb-2.5">
+          <div class="card rounded-4 border shadow-sm bg-card-custom sticky-top p-3 overflow-hidden" style="top: 84px; max-height: calc(100vh - 104px); display: flex; flex-direction: column;">
+            <div class="mb-2.5 flex-shrink-0">
               <div class="text-uppercase text-teal fw-bold fs-9 letter-spacing-1">LỘ TRÌNH CHỦ ĐỀ</div>
               <h5 class="fw-black text-dark-emphasis mb-0.5">Chọn chủ đề học</h5>
               <div class="text-muted fs-8">25 chủ đề thực chiến • 10 chặng/chủ đề</div>
             </div>
 
             <!-- Search Topics -->
-            <div class="position-relative mb-2.5">
+            <div class="position-relative mb-2.5 flex-shrink-0">
               <i class="bi bi-search position-absolute top-50 start-0 translate-middle-y ms-3 text-teal fs-8"></i>
               <input
                 v-model="searchTopicQuery"
@@ -63,7 +63,7 @@
             </div>
 
             <!-- Topics Scroll List -->
-            <div class="d-flex flex-column gap-2 overflow-y-auto flex-grow-1 pe-1 custom-sidebar-scroll">
+            <div class="d-flex flex-column gap-2 overflow-y-auto flex-grow-1 min-h-0 pe-1 custom-sidebar-scroll" style="overscroll-behavior: contain;">
               <button
                 v-for="t in filteredTopics"
                 :key="t.id"

@@ -33,7 +33,7 @@ class NotificationService
             $level = 'xp';
         }
 
-        $now = Carbon::now(self::TZ);
+        $now = Carbon::now();
 
         $notification = UserNotification::create([
             'user_id' => $userId,
@@ -56,6 +56,135 @@ class NotificationService
     }
 
     /**
+     * Push or smartly group a rapid sequence of notifications (e.g. 3D Flashcard stage study within 5 minutes)
+     * into a single clean summary entry so the Notification Bell never gets spammed with 24 duplicate rows,
+     * while preserving 100% granular word records in learning_histories & user_xp_logs.
+     */
+    public static function pushOrGroup(int|User $user, array $payload, ?string $groupKey = null, int $windowMinutes = 5): array
+    {
+        $userId = $user instanceof User ? (int) $user->id : (int) $user;
+        $groupKey = $groupKey ? mb_substr(trim($groupKey), 0, 100) : null;
+
+        if (!$groupKey || $windowMinutes <= 0) {
+            return self::push($userId, $payload);
+        }
+
+        $category = $payload['category'] ?? 'xp';
+        if (!in_array($category, ['xp', 'learning', 'edit', 'achievement', 'arena', 'system'], true)) {
+            $category = 'learning';
+        }
+
+        $level = $payload['level'] ?? ($category === 'xp' ? 'xp' : 'success');
+        if (!in_array($level, ['success', 'info', 'warning', 'error', 'xp'], true)) {
+            $level = 'info';
+        }
+
+        $xpDelta = max(0, (int) ($payload['xp_amount'] ?? 0));
+        if ($xpDelta > 0 && $level === 'info') {
+            $level = 'xp';
+        }
+
+        $now = Carbon::now();
+        $cutoff = $now->copy()->subMinutes($windowMinutes);
+
+        $existing = UserNotification::where('user_id', $userId)
+            ->where('reference_id', $groupKey)
+            ->where('updated_at', '>=', $cutoff)
+            ->orderByDesc('id')
+            ->lockForUpdate()
+            ->first();
+
+        if ($existing) {
+            $meta = is_array($existing->metadata_json) ? $existing->metadata_json : [];
+            $incomingMeta = isset($payload['metadata']) && is_array($payload['metadata']) ? $payload['metadata'] : [];
+
+            $groupedCount = max(1, (int) ($meta['grouped_count'] ?? 1)) + 1;
+            $newTotalXp = (int) ($existing->xp_amount ?? 0) + $xpDelta;
+
+            $mergedMeta = array_merge($meta, $incomingMeta, [
+                'grouped_count' => $groupedCount,
+                'group_key' => $groupKey,
+                'last_xp_delta' => $xpDelta,
+                'cumulative_xp' => $newTotalXp,
+            ]);
+
+            $title = (string) ($payload['group_title'] ?? $payload['title'] ?? $existing->title);
+            $message = (string) ($payload['group_message'] ?? $payload['message'] ?? $existing->message);
+
+            // Interpolate cumulative XP & grouped count placeholders if caller passed templates
+            $title = str_replace(
+                ['{total_xp}', '{count}'],
+                [(string) $newTotalXp, (string) $groupedCount],
+                $title
+            );
+            $message = str_replace(
+                ['{total_xp}', '{count}'],
+                [(string) $newTotalXp, (string) $groupedCount],
+                $message
+            );
+
+            $existing->category = $category;
+            $existing->level = $newTotalXp > 0 ? 'xp' : $level;
+            $existing->title = mb_substr($title, 0, 255);
+            $existing->message = $message;
+            $existing->xp_amount = $newTotalXp;
+            if (!empty($payload['module_type'])) {
+                $existing->module_type = mb_substr((string) $payload['module_type'], 0, 50);
+            }
+            if (!empty($payload['action_url'])) {
+                $existing->action_url = mb_substr((string) $payload['action_url'], 0, 255);
+            }
+            $existing->metadata_json = $mergedMeta;
+            $existing->is_read = false;
+            $existing->read_at = null;
+            $existing->created_at = $now;
+            $existing->updated_at = $now;
+            $existing->save();
+
+            $formatted = self::format($existing);
+            $formatted['is_grouped_update'] = true;
+            $formatted['toast_title'] = (string) ($payload['toast_title'] ?? $payload['title'] ?? $formatted['title']);
+            $formatted['toast_message'] = (string) ($payload['toast_message'] ?? $formatted['message']);
+            $formatted['toast_xp'] = $xpDelta;
+            return $formatted;
+        }
+
+        // First notification in this 5-minute group window
+        $initialMeta = array_merge(
+            isset($payload['metadata']) && is_array($payload['metadata']) ? $payload['metadata'] : [],
+            [
+                'grouped_count' => 1,
+                'group_key' => $groupKey,
+                'last_xp_delta' => $xpDelta,
+                'cumulative_xp' => $xpDelta,
+            ]
+        );
+
+        $title = str_replace(
+            ['{total_xp}', '{count}'],
+            [(string) $xpDelta, '1'],
+            (string) ($payload['group_title'] ?? $payload['title'] ?? 'Thông báo mới')
+        );
+        $message = str_replace(
+            ['{total_xp}', '{count}'],
+            [(string) $xpDelta, '1'],
+            (string) ($payload['group_message'] ?? $payload['message'] ?? '')
+        );
+
+        $created = self::push($userId, array_merge($payload, [
+            'title' => $title,
+            'message' => $message,
+            'reference_id' => $groupKey,
+            'metadata' => $initialMeta,
+        ]));
+        $created['is_grouped_update'] = false;
+        $created['toast_title'] = (string) ($payload['toast_title'] ?? $payload['title'] ?? $created['title']);
+        $created['toast_message'] = (string) ($payload['toast_message'] ?? $created['message']);
+        $created['toast_xp'] = $xpDelta;
+        return $created;
+    }
+
+    /**
      * Broadcast a system notification to all users or specific user IDs.
      */
     public static function broadcast(array $payload, ?array $userIds = null): array
@@ -75,7 +204,7 @@ class NotificationService
             return ['sent_count' => 0, 'target_user_ids' => []];
         }
 
-        $now = Carbon::now(self::TZ)->format('Y-m-d H:i:s');
+        $now = Carbon::now()->format('Y-m-d H:i:s');
         $metadataEncoded = isset($payload['metadata']) && is_array($payload['metadata'])
             ? json_encode($payload['metadata'], JSON_UNESCAPED_UNICODE)
             : null;

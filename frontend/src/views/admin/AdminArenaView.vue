@@ -30,7 +30,7 @@
     </div>
 
     <!-- Main Navigation Tabs: Leaderboard | Live Rooms | Question Bank -->
-    <ul class="nav nav-pills gap-2 mb-4 border-bottom pb-2 fs-7 fw-bold flex-nowrap overflow-x-auto">
+    <ul class="nav nav-pills ox-tab-strip mb-4 border-bottom fs-7 fw-bold flex-nowrap">
       <li class="nav-item">
         <button
           class="nav-link rounded-pill px-3.5 py-2 d-flex align-items-center gap-1.5 ox-nowrap-btn"

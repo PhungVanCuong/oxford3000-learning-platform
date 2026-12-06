@@ -81,17 +81,17 @@
 
       <!-- Drawer Content Panel -->
       <aside
-        class="admin-drawer-content d-lg-none d-flex flex-column justify-content-between p-3 shadow-lg"
+        class="admin-drawer-content d-lg-none d-flex flex-column p-3 shadow-lg overflow-hidden"
         :class="[
           isMobileAdminSidebarOpen ? 'show' : '',
           authStore.themeMode === 'dark' ? 'bg-dark text-white border-secondary' : 'bg-white text-dark border-light-subtle'
         ]"
       >
-      <div>
+      <div class="flex-shrink-0">
         <!-- Drawer Header with Logo & Prominent Close / Retract Button -->
         <div class="d-flex align-items-center justify-content-between pb-3 mb-3 border-bottom">
           <div class="d-flex align-items-center gap-2">
-            <div class="rounded-3 d-flex align-items-center justify-content-center text-white fw-black shadow-sm" style="width: 38px; height: 38px; background: linear-gradient(135deg, #00b074 0%, #064e40 100%);">
+            <div class="rounded-3 d-flex align-items-center justify-content-center text-white fw-black shadow-sm flex-shrink-0" style="width: 38px; height: 38px; background: linear-gradient(135deg, #00b074 0%, #064e40 100%);">
               Ox
             </div>
             <div class="d-flex flex-column">
@@ -105,7 +105,7 @@
           <!-- NÚT THỤT LẠI / ĐÓNG MENU DÀNH CHO MOBILE -->
           <button
             @click="closeMobileAdminSidebar"
-            class="btn btn-sm btn-danger text-white rounded-pill px-2.5 py-1 fw-bold fs-8 d-flex align-items-center gap-1 shadow-sm"
+            class="btn btn-sm btn-danger text-white rounded-pill px-2.5 py-1 fw-bold fs-8 d-flex align-items-center gap-1 shadow-sm flex-shrink-0"
             title="Thụt lại menu"
           >
             <i class="bi bi-x-lg fs-8"></i>
@@ -117,7 +117,7 @@
         <div class="p-2.5 rounded-3 mb-3 border d-flex align-items-center gap-2.5" :class="authStore.themeMode === 'dark' ? 'bg-secondary bg-opacity-10 border-secondary' : 'bg-light border-light-subtle'">
           <img
             :src="authStore.userAvatar"
-            class="rounded-circle border border-2 border-teal shrink-0"
+            class="rounded-circle border border-2 border-teal flex-shrink-0"
             style="width: 40px; height: 40px; object-fit: cover;"
           />
           <div class="min-w-0 flex-grow-1">
@@ -137,7 +137,10 @@
           </div>
           <span class="badge bg-success text-white" style="font-size: 9px;">Hoạt động</span>
         </div>
+      </div>
 
+      <!-- Scrollable Navigation Links -->
+      <div class="flex-grow-1 min-h-0 overflow-y-auto ox-thin-scroll pe-1" style="overscroll-behavior: contain;">
         <!-- Navigation Links (Full 7 Modules) -->
         <div class="text-uppercase text-muted fs-8 fw-bold mb-2 px-1" style="letter-spacing: 0.5px;">Điều Hành Dữ Liệu</div>
         <div class="d-flex flex-column gap-1.5">
@@ -265,7 +268,7 @@
       </div>
 
       <!-- Drawer Bottom Section -->
-      <div class="pt-3 border-top mt-3">
+      <div class="pt-3 border-top mt-2 flex-shrink-0">
         <router-link to="/" class="admin-nav-link mb-1 text-secondary" @click="closeMobileAdminSidebar">
           <i class="bi bi-box-arrow-left text-secondary"></i>
           <span>Vào Cổng Học Viên</span>
@@ -290,8 +293,8 @@
     <div class="container-fluid flex-grow-1 p-0">
       <div class="row g-0 flex-lg-nowrap">
         <!-- 1. PERMANENT DESKTOP SIDEBAR (Width 260px, chỉ hiện trên PC / Laptop lớn >= 992px) -->
-        <nav class="col-auto border-end p-3 shadow-sm d-none d-lg-flex flex-column justify-content-between" :class="authStore.themeMode === 'dark' ? 'bg-card-custom border-secondary-subtle' : 'bg-white border-light-subtle'" style="min-height: calc(100vh - 64px); width: 260px;">
-          <div>
+        <nav class="col-auto border-end p-3 shadow-sm d-none d-lg-flex flex-column overflow-hidden sticky-top" :class="authStore.themeMode === 'dark' ? 'bg-card-custom border-secondary-subtle' : 'bg-white border-light-subtle'" style="top: 64px; height: calc(100vh - 64px); width: 260px;">
+          <div class="flex-shrink-0">
             <!-- Brand in Sidebar -->
             <div class="d-flex align-items-center gap-2.5 mb-3 pb-3 border-bottom">
               <img src="/images/branding/favicon-transparent.png" alt="OxVocab" width="40" height="40" class="rounded-3 shadow-xs" />
@@ -315,7 +318,10 @@
               </div>
               <span class="badge bg-success text-white" style="font-size: 10px;">Hoạt động</span>
             </div>
+          </div>
 
+          <!-- Scrollable Desktop Admin Menu -->
+          <div class="flex-grow-1 min-h-0 overflow-y-auto ox-thin-scroll pe-1" style="overscroll-behavior: contain;">
             <!-- Navigation Links -->
             <div class="text-uppercase text-muted fs-8 fw-bold mb-2 px-2" style="letter-spacing: 0.5px;">Điều Hành Dữ Liệu</div>
             <div class="d-flex flex-column gap-1.5">
@@ -432,7 +438,7 @@
           </div>
 
           <!-- Bottom Sidebar Section -->
-          <div class="pt-3 border-top mt-auto">
+          <div class="pt-3 border-top mt-2 flex-shrink-0">
             <router-link to="/" class="admin-nav-link mb-1 text-secondary">
               <i class="bi bi-box-arrow-left text-secondary"></i>
               <span>Vào Cổng Học Viên</span>

@@ -79,7 +79,7 @@ class LearningHistoryService
             $skipNotification,
             $data
         ) {
-            $now = Carbon::now(self::TZ);
+            $now = Carbon::now();
             $history = null;
 
             // Smart session coalescing (e.g. rapid 3D flashcard study within 30 minutes on same deck)
@@ -211,11 +211,15 @@ class LearningHistoryService
                 $notifCategory = $data['notification_category'] ?? ($moduleType === 'arena' ? 'arena' : ($xpEarned > 0 ? 'xp' : 'learning'));
                 $notifLevel = $xpEarned > 0 ? 'xp' : ($accuracy >= 80 || $status === 'passed' || $status === 'completed' ? 'success' : 'info');
 
-                $notification = NotificationService::push($userId, [
+                $notifPayload = [
                     'category' => $notifCategory,
                     'level' => $notifLevel,
                     'title' => $notifTitle,
                     'message' => $notifMessage,
+                    'group_title' => $data['notification_group_title'] ?? null,
+                    'group_message' => $data['notification_group_message'] ?? null,
+                    'toast_title' => $data['notification_toast_title'] ?? $notifTitle,
+                    'toast_message' => $data['notification_toast_message'] ?? $notifMessage,
                     'xp_amount' => $xpEarned,
                     'module_type' => $moduleType,
                     'reference_id' => (string) $history->id,
@@ -227,7 +231,16 @@ class LearningHistoryService
                         'total_items' => $totalItems,
                     ],
                     'action_url' => $data['notification_action_url'] ?? ("/history?open_id={$history->id}"),
-                ]);
+                ];
+
+                $groupKey = $data['notification_group_key'] ?? null;
+                $groupWindow = (int) ($data['notification_group_minutes'] ?? 5);
+
+                if ($groupKey) {
+                    $notification = NotificationService::pushOrGroup($userId, $notifPayload, $groupKey, $groupWindow);
+                } else {
+                    $notification = NotificationService::push($userId, $notifPayload);
+                }
             }
 
             $freshUser = User::find($userId) ?? $userObj;

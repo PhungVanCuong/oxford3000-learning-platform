@@ -121,8 +121,8 @@ export function useToast() {
     },
 
     fromNotification(notif) {
-      if (!notif || !notif.message) return null
-      const xpAmt = Number(notif.xp_amount || 0)
+      if (!notif || !(notif.toast_message || notif.message)) return null
+      const xpAmt = notif.toast_xp !== undefined ? Number(notif.toast_xp || 0) : Number(notif.xp_amount || 0)
       let type = 'info'
       if (xpAmt > 0 || notif.level === 'xp' || notif.category === 'xp') {
         type = 'xp'
@@ -138,8 +138,8 @@ export function useToast() {
 
       return toastStore.addToast({
         type,
-        title: notif.title || 'Thông báo mới',
-        message: notif.message,
+        title: notif.toast_title || notif.title || 'Thông báo mới',
+        message: notif.toast_message || notif.message,
         xpAmount: xpAmt,
         actionUrl: notif.action_url || null,
         actionLabel: notif.action_url?.includes('/history') ? 'Xem lịch sử' : 'Xem chi tiết',

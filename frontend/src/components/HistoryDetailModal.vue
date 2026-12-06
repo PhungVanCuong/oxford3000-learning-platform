@@ -5,7 +5,7 @@
       class="ox-history-detail-modal ox-hdm-backdrop d-flex align-items-center justify-content-center p-2 p-md-4"
       @click.self="$emit('close')"
     >
-      <div class="ox-hdm-dialog rounded-4 shadow-2xl border d-flex flex-column overflow-hidden w-100" style="max-width: 880px; max-height: 90vh;">
+      <div class="ox-hdm-dialog rounded-4 shadow-2xl border d-flex flex-column overflow-hidden w-100" style="max-width: 880px; max-height: min(90dvh, 860px);">
         <!-- Loading State -->
         <div v-if="loading" class="p-5 text-center">
           <div class="spinner-border text-teal mb-2"></div>
@@ -14,7 +14,7 @@
 
         <template v-else-if="item">
           <!-- Modal Header -->
-          <div class="ox-hdm-header px-3.5 px-md-4 py-3 border-bottom d-flex align-items-start justify-content-between gap-3">
+          <div class="ox-hdm-header px-3.5 px-md-4 py-3 border-bottom d-flex align-items-start justify-content-between gap-3 flex-shrink-0">
             <div class="min-w-0">
               <div class="d-flex align-items-center flex-wrap gap-1.5 mb-1.5">
                 <span class="badge rounded-pill px-2.5 py-1 fw-bold fs-9" :class="moduleBadgeClass(item.module_type)">
@@ -49,7 +49,7 @@
           </div>
 
           <!-- Top Metric Strip -->
-          <div class="ox-hdm-metrics px-3.5 px-md-4 py-2.5 border-bottom d-flex align-items-center justify-content-between flex-wrap gap-2">
+          <div class="ox-hdm-metrics px-3.5 px-md-4 py-2.5 border-bottom d-flex align-items-center justify-content-between flex-wrap gap-2 flex-shrink-0">
             <div class="d-flex align-items-center flex-wrap gap-3 fs-8">
               <div>
                 <span class="text-muted">Kết quả:</span>
@@ -78,7 +78,7 @@
           </div>
 
           <!-- Scrollable Detail Body -->
-          <div class="ox-hdm-body p-3.5 p-md-4 overflow-y-auto flex-grow-1">
+          <div class="ox-hdm-body p-3.5 p-md-4 overflow-y-auto flex-grow-1 min-h-0 ox-thin-scroll" style="overscroll-behavior: contain;">
             <!-- ==================== 1. FLASHCARD 3D DETAIL ==================== -->
             <template v-if="item.module_type === 'flashcard_3d'">
               <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
@@ -487,7 +487,15 @@ const statusBadgeClass = (st) => ({
 
 .ox-hdm-header,
 .ox-hdm-metrics {
+  flex: 0 0 auto;
+  flex-shrink: 0;
   background: #f4fbf8;
+}
+
+.ox-hdm-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overscroll-behavior: contain;
 }
 
 .ox-hdm-card {

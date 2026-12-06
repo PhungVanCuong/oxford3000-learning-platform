@@ -271,15 +271,15 @@
 
       <!-- Right: Fast Lobby Chat -->
       <div class="col-12 col-lg-4">
-        <div class="card p-3.5 rounded-4 border bg-card-custom shadow-sm h-100 d-flex flex-column" style="min-height: 380px;">
-          <div class="d-flex align-items-center justify-content-between pb-2.5 mb-2.5 border-bottom">
+        <div class="card p-3.5 rounded-4 border bg-card-custom shadow-sm h-100 d-flex flex-column overflow-hidden" style="min-height: 380px; max-height: 520px;">
+          <div class="d-flex align-items-center justify-content-between pb-2.5 mb-2 border-bottom flex-shrink-0">
             <h6 class="fw-black mb-0 text-dark-emphasis">
               <i class="bi bi-chat-dots-fill text-teal me-1.5"></i>Chat Phòng Chờ
             </h6>
             <span class="badge bg-teal-subtle text-teal rounded-pill fs-9">Live</span>
           </div>
 
-          <div ref="chatScrollRef" class="flex-grow-1 overflow-y-auto pe-1 mb-2.5 d-flex flex-column gap-2" style="max-height: 290px;">
+          <div ref="chatScrollRef" class="flex-grow-1 min-h-0 overflow-y-auto ox-thin-scroll pe-1 py-1 mb-2 d-flex flex-column gap-2" style="overscroll-behavior: contain;">
             <div v-if="messages.length === 0" class="text-center text-muted fs-8 my-auto py-4">
               <i class="bi bi-chat-heart fs-3 d-block mb-1 text-teal"></i>
               Gửi lời chào đến các đối thủ trong phòng!
@@ -291,7 +291,7 @@
               class="d-flex align-items-start gap-2"
               :class="m.user_id === authStore.user?.id ? 'flex-row-reverse' : ''"
             >
-              <img :src="m.user_avatar" class="rounded-circle shrink-0 mt-0.5" style="width: 28px; height: 28px;" />
+              <img :src="m.user_avatar" class="rounded-circle flex-shrink-0 mt-0.5" style="width: 28px; height: 28px;" />
               <div
                 class="px-3 py-1.5 rounded-3 fs-8"
                 :class="m.user_id === authStore.user?.id ? 'bg-teal text-white' : 'bg-body-tertiary text-dark-emphasis border'"
@@ -304,19 +304,19 @@
           </div>
 
           <!-- Quick Chat Chips -->
-          <div class="d-flex gap-1 overflow-x-auto pb-2 mb-1">
+          <div class="d-flex align-items-center gap-1.5 overflow-x-auto no-scrollbar py-2 mb-1 flex-shrink-0 border-top" style="min-height: 44px;">
             <button
               v-for="chip in quickChatChips"
               :key="chip"
               type="button"
               @click="sendQuickChat(chip)"
-              class="btn btn-xs btn-outline-secondary rounded-pill px-2.5 py-0.5 fs-9 ox-nowrap-btn"
+              class="btn btn-xs btn-outline-secondary rounded-pill px-2.5 py-1 fs-9 ox-nowrap-btn flex-shrink-0"
             >
               {{ chip }}
             </button>
           </div>
 
-          <form @submit.prevent="submitChat" class="d-flex gap-1.5">
+          <form @submit.prevent="submitChat" class="d-flex gap-1.5 flex-shrink-0 pt-1">
             <input
               v-model="chatInput"
               type="text"

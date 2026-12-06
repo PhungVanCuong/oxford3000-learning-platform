@@ -332,7 +332,7 @@
 
       <div v-else-if="detailData" class="d-flex flex-column gap-3.5">
         <!-- Detail Modal Tabs: Overview vs Detailed 5-Module Learning History -->
-        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 border-bottom pb-2.5">
+        <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 border-bottom pb-2.5 flex-shrink-0">
           <div class="btn-group btn-group-sm rounded-pill p-0.5 bg-body-tertiary border">
             <button
               type="button"
@@ -471,7 +471,7 @@
 
         <!-- TAB 2: STUDENT DETAILED 5-MODULE LEARNING HISTORY -->
         <template v-else-if="detailActiveTab === 'history'">
-          <div class="d-flex align-items-center gap-1.5 flex-wrap mb-1">
+          <div class="d-flex align-items-center gap-2 flex-wrap py-1.5 flex-shrink-0">
             <button
               v-for="mt in studentHistoryTabs"
               :key="mt.id"

@@ -67,8 +67,8 @@
           </div>
 
           <!-- Search Input & Direction Switcher -->
-          <div class="p-3 border-bottom bg-body-tertiary flex-shrink-0">
-            <form @submit.prevent="performLookup(searchQuery, null, preferredDirection)" class="d-flex gap-2 mb-2 ox-dict-search-form">
+          <div class="ox-dict-controls px-3 py-3 border-bottom bg-body-tertiary flex-shrink-0">
+            <form @submit.prevent="performLookup(searchQuery, null, preferredDirection)" class="d-flex gap-2 mb-2.5 ox-dict-search-form">
               <div class="position-relative ox-dict-search-wrap">
                 <i class="bi bi-search position-absolute top-50 start-0 translate-middle-y ms-3 text-muted"></i>
                 <input
@@ -86,8 +86,8 @@
             </form>
 
             <!-- Direction Pills -->
-            <div class="d-flex align-items-center justify-content-between flex-wrap gap-1.5">
-              <div class="d-flex align-items-center gap-1.5 flex-wrap">
+            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 pt-0.5">
+              <div class="d-flex align-items-center gap-2 flex-wrap">
                 <button
                   v-for="opt in directionOptions"
                   :key="opt.id"
@@ -106,7 +106,7 @@
           </div>
 
           <!-- Body -->
-          <div class="ox-dict-body p-3.5 p-md-4 overflow-y-auto flex-grow-1">
+          <div class="ox-dict-body p-3.5 p-md-4 overflow-y-auto flex-grow-1 min-h-0 ox-thin-scroll">
             <!-- Loading State (Dictionary or Auto-AI) -->
             <div v-if="isLoading || isAiLoading" class="py-5 text-center">
               <div class="spinner-border text-teal mb-2.5" role="status"></div>
@@ -1186,12 +1186,18 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 12px 14px;
+  padding: 13px 16px;
+  flex: 0 0 auto;
   flex-shrink: 0;
   width: 100%;
   min-width: 0;
   box-sizing: border-box;
   background: linear-gradient(135deg, #022c22 0%, #065f46 65%, #047857 100%);
+}
+
+.ox-dict-controls {
+  flex: 0 0 auto;
+  flex-shrink: 0;
 }
 
 .ox-dict-header-brand {
@@ -1246,15 +1252,18 @@ onBeforeUnmount(() => {
 }
 
 .ox-dict-body {
+  flex: 1 1 auto;
+  min-height: 0;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
 }
 
 .ox-dir-pill {
-  padding: 3px 10px !important;
-  font-size: 11.5px !important;
-  line-height: 1.3 !important;
+  padding: 5px 12px !important;
+  font-size: 12px !important;
+  line-height: 1.25 !important;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .ox-dir-badge {

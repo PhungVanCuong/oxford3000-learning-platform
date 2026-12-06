@@ -135,7 +135,7 @@
           <div class="d-none d-md-block col-md-5 col-lg-5 col-xl-4">
             <div class="card border-0 shadow-sm rounded-4 overflow-hidden w-100" style="position: sticky; top: 88px; max-height: calc(100vh - 108px); z-index: 20; display: flex; flex-direction: column;">
               <!-- Dark Forest Teal Header Card -->
-              <div class="p-4 text-white" style="background: linear-gradient(135deg, #032b24 0%, #064e40 60%, #087F75 100%);">
+              <div class="p-4 text-white flex-shrink-0" style="background: linear-gradient(135deg, #032b24 0%, #064e40 60%, #087F75 100%);">
                 <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-1">
                   <span class="badge px-3 py-1 rounded-pill fw-bold text-uppercase" style="background: rgba(255,255,255,0.18); color: #5eead4; font-size: 11px; letter-spacing: 0.5px;">
                     THƯ VIỆN IELTS
@@ -166,7 +166,7 @@
               </div>
 
               <!-- Scrollable 25 Topics List -->
-              <div class="topic-sidebar-content p-3 overflow-y-auto flex-grow-1 d-flex flex-column gap-2.5">
+              <div class="topic-sidebar-content p-3 overflow-y-auto flex-grow-1 min-h-0 ox-thin-scroll d-flex flex-column gap-2.5" style="overscroll-behavior: contain;">
                 <div
                   v-for="t in filteredTopics"
                   :key="t.id"
