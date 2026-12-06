@@ -11,6 +11,7 @@ use App\Models\AppSetting;
 use App\Models\UserStudyLog;
 use App\Models\UserListeningProgress;
 use App\Models\UserLearningHistory;
+use App\Services\ActivityTrackerService;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\File;
 
@@ -377,24 +378,18 @@ class DictationController extends Controller
         $xpAwardedNow = 0;
 
         if ($user) {
-            $today = Carbon::now()->toDateString();
             $cacheKey = "dictation_reward_{$user->id}_{$validated['lesson_id']}_{$validated['challenge_id']}";
             if (!Cache::has($cacheKey)) {
                 Cache::put($cacheKey, true, now()->addDays(7));
                 $xpAwardedNow = $earnedXp;
-                $user->xp_points = ($user->xp_points ?? 0) + $xpAwardedNow;
-                $user->last_study_date = $today;
-                $user->save();
             }
 
-            $log = UserStudyLog::firstOrNew([
-                'user_id' => $user->id,
-                'study_date' => $today,
+            ActivityTrackerService::record($user, 'listening', $xpAwardedNow, [
+                'quizzes_completed' => $xpAwardedNow > 0 ? 1 : 0,
+                'study_minutes' => max(1, (int) round(($validated['time_spent'] ?? 30) / 60)),
+                'reference_id' => $validated['lesson_id'] . '_' . $validated['challenge_id'],
+                'description' => "Nghe chép chính tả: " . ($validated['lesson_title'] ?? $validated['lesson_id']),
             ]);
-            $log->minutes_spent = ($log->minutes_spent ?? 0) + max(1, (int) round(($validated['time_spent'] ?? 30) / 60));
-            $log->xp_earned = ($log->xp_earned ?? 0) + $xpAwardedNow;
-            $log->exercises_done = ($log->exercises_done ?? 0) + 1;
-            $log->save();
 
             // Persist per-lesson listening progress & history
             $prog = UserListeningProgress::firstOrNew([

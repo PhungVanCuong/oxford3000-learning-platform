@@ -98,7 +98,7 @@
               <th class="py-3">Chủ đề</th>
               <th class="py-3 text-center">Cấp độ</th>
               <th class="py-3 text-center">Số câu</th>
-              <th class="pe-4 py-3 text-end">Thao tác</th>
+              <th class="col-actions pe-4 py-3 text-end">Thao tác</th>
             </tr>
           </thead>
           <tbody>
@@ -162,7 +162,7 @@
               <th class="py-3">Chế độ</th>
               <th class="py-3 text-center">Trình độ</th>
               <th class="py-3 text-center">Số mục</th>
-              <th class="pe-4 py-3 text-end">Thao tác</th>
+              <th class="col-actions pe-4 py-3 text-end">Thao tác</th>
             </tr>
           </thead>
           <tbody>

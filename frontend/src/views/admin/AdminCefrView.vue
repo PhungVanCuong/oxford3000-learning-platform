@@ -90,14 +90,14 @@
         <table class="table table-hover align-middle mb-0">
           <thead class="table-light fs-8 text-uppercase">
             <tr>
-              <th style="width: 50px;">STT</th>
+              <th class="col-stt">STT</th>
               <th>Bậc & Bài</th>
               <th>Từ tiếng Anh</th>
               <th>Phiên âm US</th>
               <th>Loại từ</th>
               <th>Nghĩa tiếng Việt</th>
               <th>Ví dụ câu</th>
-              <th class="text-center">Thao tác</th>
+              <th class="col-actions text-center">Thao tác</th>
             </tr>
           </thead>
           <tbody class="fs-7">

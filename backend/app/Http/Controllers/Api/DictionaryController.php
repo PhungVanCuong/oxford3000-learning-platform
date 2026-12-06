@@ -8,6 +8,8 @@ use App\Models\Vocabulary;
 use App\Models\Topic;
 use App\Models\User;
 use App\Models\UserVocabularyProgress;
+use App\Models\CurriculumTerm;
+use App\Models\PhrasalVerb;
 
 class DictionaryController extends Controller
 {
@@ -91,7 +93,7 @@ class DictionaryController extends Controller
                 break;
             case 'frequency':
                 // A1 first, then A2, B1, B2
-                $query->orderByRaw("FIELD(cefr_level, 'A1', 'A2', 'B1', 'B2', '') ASC")->orderBy('id', 'asc');
+                $query->orderByRaw("CASE WHEN cefr_level = 'A1' THEN 1 WHEN cefr_level = 'A2' THEN 2 WHEN cefr_level = 'B1' THEN 3 WHEN cefr_level = 'B2' THEN 4 WHEN cefr_level = 'C1' THEN 5 WHEN cefr_level = 'C2' THEN 6 ELSE 7 END ASC")->orderBy('id', 'asc');
                 break;
             case 'default':
             default:
@@ -138,6 +140,104 @@ class DictionaryController extends Controller
                 'per_page' => $results->perPage(),
                 'items' => $transformed,
                 'topics' => $topics,
+            ],
+        ]);
+    }
+
+    /**
+     * Quick Lookup (Từ điển tra nhanh OxVocab)
+     * GET /api/dictionary/lookup?q=resilient
+     * Exact match across Vocabulary -> CurriculumTerm -> PhrasalVerb + up to 6 suggestions
+     */
+    public function lookup(Request $request)
+    {
+        $q = trim((string) $request->query('q', ''));
+        $q = mb_substr(preg_replace('/\s+/', ' ', $q), 0, 80);
+
+        if ($q === '') {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Vui lòng nhập từ cần tra.',
+            ], 422);
+        }
+
+        $lower = mb_strtolower($q, 'UTF-8');
+        $exact = null;
+
+        $vocab = Vocabulary::whereRaw('LOWER(word) = ?', [$lower])->first();
+        if ($vocab) {
+            $exact = [
+                'id' => $vocab->id,
+                'source' => 'oxford_3000',
+                'word' => $vocab->word,
+                'phonetic_us' => $vocab->phonetic_us,
+                'part_of_speech' => $vocab->part_of_speech,
+                'cefr_level' => $vocab->cefr_level,
+                'meaning_vi' => $vocab->meaning_vi,
+                'example_en' => $vocab->example_en,
+                'example_vi' => $vocab->example_vi,
+                'audio_url' => $vocab->audio_url,
+            ];
+        }
+
+        if (!$exact) {
+            $term = CurriculumTerm::whereRaw('LOWER(term) = ?', [$lower])->first();
+            if ($term) {
+                $examples = $term->examples ? array_values(array_filter(array_map('trim', explode('|', (string) $term->examples)))) : [];
+                $exact = [
+                    'id' => $term->id,
+                    'source' => 'curriculum',
+                    'word' => $term->term,
+                    'phonetic_us' => '',
+                    'part_of_speech' => $term->part_of_speech,
+                    'cefr_level' => '',
+                    'meaning_vi' => $term->definition,
+                    'example_en' => $examples[0] ?? '',
+                    'example_vi' => '',
+                    'pattern' => $term->pattern,
+                ];
+            }
+        }
+
+        if (!$exact) {
+            $phrase = PhrasalVerb::whereRaw('LOWER(phrase) = ?', [$lower])->first();
+            if ($phrase) {
+                $exact = [
+                    'id' => $phrase->id,
+                    'source' => 'phrasal_verb',
+                    'word' => $phrase->phrase,
+                    'phonetic_us' => '',
+                    'part_of_speech' => $phrase->type,
+                    'cefr_level' => $phrase->cefr_level,
+                    'meaning_vi' => $phrase->meaning_vi,
+                    'example_en' => $phrase->example_en,
+                    'example_vi' => $phrase->example_vi,
+                ];
+            }
+        }
+
+        $suggestions = Vocabulary::where('word', 'like', $q . '%')
+            ->whereRaw('LOWER(word) <> ?', [$lower])
+            ->orderByRaw('LENGTH(word) ASC')
+            ->take(6)
+            ->get(['id', 'word', 'phonetic_us', 'part_of_speech', 'cefr_level', 'meaning_vi', 'example_en', 'example_vi'])
+            ->values();
+
+        if ($suggestions->count() < 6) {
+            $more = Vocabulary::where('word', 'like', '%' . $q . '%')
+                ->whereRaw('LOWER(word) <> ?', [$lower])
+                ->whereNotIn('id', $suggestions->pluck('id'))
+                ->take(6 - $suggestions->count())
+                ->get(['id', 'word', 'phonetic_us', 'part_of_speech', 'cefr_level', 'meaning_vi', 'example_en', 'example_vi']);
+            $suggestions = $suggestions->concat($more)->values();
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'data' => [
+                'query' => $q,
+                'exact' => $exact,
+                'suggestions' => $suggestions,
             ],
         ]);
     }

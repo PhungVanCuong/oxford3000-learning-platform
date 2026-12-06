@@ -41,6 +41,7 @@ import AdminGrammarsView from '@/views/admin/AdminGrammarsView.vue'
 import AdminCefrView from '@/views/admin/AdminCefrView.vue'
 
 const AdminMediaPracticeView = () => import('@/views/admin/AdminMediaPracticeView.vue')
+const AdminSystemSettingsView = () => import('@/views/admin/AdminSystemSettingsView.vue')
 
 // Auth Views
 import LoginView from '@/views/auth/LoginView.vue'
@@ -178,6 +179,12 @@ const routes = [
         name: 'admin-media-practice',
         component: AdminMediaPracticeView,
         beforeEnter: requireAdminPermission(['manage_curriculum', 'manage_vocab'], 'Bạn không có quyền truy cập vào mục Quản lý Nghe & Viết.')
+      },
+      {
+        path: 'settings',
+        name: 'admin-settings',
+        component: AdminSystemSettingsView,
+        beforeEnter: requireAdminPermission(['manage_roles', 'manage_users', 'view_reports'], 'Bạn không có quyền truy cập vào Cấu hình Hệ thống.')
       },
     ],
   },

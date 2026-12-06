@@ -1,224 +1,298 @@
 <template>
-  <div class="ai-assistant-wrapper">
-    <!-- Floating Trigger Button (FAB) - Neo cố định góc dưới màn hình laptop & mobile -->
+  <div class="ox-ai-widget">
+    <!-- 1. Floating Draggable Launcher Pill (Fixed bottom-right by default, freely draggable anywhere) -->
     <button
-      @click="toggleChat"
-      class="ai-assistant-fab shadow-lg rounded-circle d-flex align-items-center justify-content-center text-white border-0 transition-all position-relative"
-      :class="{ 'fab-active': isOpen, 'fab-bounce': hasUnreadHint }"
-      :title="isOpen ? 'Thu nhỏ Trợ lý AI' : 'Gia sư AI Tiếng Anh 24/7 (Google Gemini)'"
-      aria-label="Toggle OxVocab AI Assistant"
+      v-if="!isOpen"
+      ref="launcherRef"
       type="button"
+      @pointerdown="startDrag($event, 'launcher')"
+      class="ai-assistant-fab d-flex align-items-center gap-2 rounded-pill px-3.5 py-2.5 shadow-2xl border-0 text-white"
+      :class="{ 'is-dragging': isDragging }"
+      :style="fabPositionStyle"
+      title="Kéo thả tự do hoặc bấm để mở Gia sư AI OxVocab"
     >
-      <!-- Icon Robot / Stars when closed, Close when open -->
-      <transition name="fade" mode="out-in">
-        <i v-if="!isOpen" class="bi bi-robot fs-4"></i>
-        <i v-else class="bi bi-x-lg fs-5"></i>
-      </transition>
-
-      <!-- Active Pulse Badge (Chấm xanh / vàng AI sẵn sàng) -->
-      <span
-        v-if="!isOpen"
-        class="position-absolute top-0 start-100 translate-middle p-1.5 bg-warning border border-light rounded-circle shadow-xs animate-pulse"
-        style="transform: translate(-35%, 25%) !important;"
-        title="Gemini AI Sẵn sàng"
-      ></span>
+      <div class="rounded-circle bg-white text-teal d-flex align-items-center justify-content-center shadow-xs fab-icon-wrap">
+        <i class="bi bi-stars fs-5"></i>
+      </div>
+      <div class="text-start d-none d-md-block pe-1">
+        <div class="fw-black fs-8 lh-1 text-white">Gia Sư AI</div>
+        <div class="text-white-50" style="font-size: 10px;">Kéo thả • Hỏi 24/7</div>
+      </div>
+      <span v-if="hasUnreadHint" class="fab-ping-dot"></span>
     </button>
 
-    <!-- AI Chat Window / Drawer (Floating Viewport Modal) -->
-    <transition name="ai-drawer">
+    <!-- 2. Floating Draggable & Dockable Chat Window -->
+    <transition name="ai-pop">
       <div
         v-if="isOpen"
-        class="ai-chat-window shadow-2xl rounded-4 border d-flex flex-column"
-        :class="[
-          isDarkMode ? 'bg-dark text-white border-secondary' : 'bg-white text-dark border-light-subtle',
-          isExpanded ? 'ai-window-expanded' : ''
-        ]"
+        ref="windowRef"
+        class="ai-chat-window card border-0 shadow-2xl rounded-4 overflow-hidden d-flex flex-column"
+        :class="{
+          'ai-chat-expanded': isExpanded,
+          'ai-chat-docked-left': dockMode === 'dock-left',
+          'ai-chat-docked-right': dockMode === 'dock-right',
+          'is-dragging': isDragging
+        }"
+        :style="windowPositionStyle"
       >
-        <!-- 1. CHAT HEADER -->
-        <div class="p-3 border-bottom d-flex align-items-center justify-content-between bg-teal text-white rounded-top-4 flex-shrink-0">
-          <div class="d-flex align-items-center gap-2 min-w-0">
-            <div class="rounded-circle bg-white text-teal d-flex align-items-center justify-content-center flex-shrink-0 shadow-xs" style="width: 36px; height: 36px;">
-              <i class="bi bi-stars fs-5 text-warning"></i>
-            </div>
-            <div class="min-w-0">
-              <div class="fw-bold fs-7 leading-tight text-truncate d-flex align-items-center gap-1.5">
-                <span>OxVocab AI Tutor</span>
-                <span class="badge bg-warning text-dark fs-9 rounded-pill px-1.5 py-0.5 fw-bold">Gemini 2.5</span>
-              </div>
-              <div class="fs-9 opacity-90 text-truncate text-white-50">
-                {{ contextSubtitle }}
-              </div>
-            </div>
-          </div>
-
-          <!-- Header Actions: Expand/Contract + Clear + Close -->
-          <div class="d-flex align-items-center gap-1 flex-shrink-0">
-            <!-- Expand / Restore (Desktop only) -->
-            <button
-              @click="isExpanded = !isExpanded"
-              class="btn btn-sm btn-link text-white text-decoration-none p-1 fs-8 d-none d-md-inline-flex"
-              :title="isExpanded ? 'Thu nhỏ cửa sổ' : 'Mở rộng cửa sổ'"
-              type="button"
-            >
-              <i class="bi" :class="isExpanded ? 'bi-fullscreen-exit' : 'bi-arrows-angle-expand'"></i>
-            </button>
-
-            <!-- Clear Conversation -->
-            <button
-              @click="confirmClearMessages"
-              class="btn btn-sm btn-link text-white text-decoration-none p-1 fs-8"
-              title="Làm mới cuộc trò chuyện"
-              type="button"
-            >
-              <i class="bi bi-trash3"></i>
-            </button>
-
-            <!-- Close Drawer -->
-            <button
-              @click="isOpen = false"
-              class="btn btn-sm btn-link text-white text-decoration-none p-1 fs-7"
-              title="Đóng cửa sổ"
-              type="button"
-            >
-              <i class="bi bi-x-lg"></i>
-            </button>
-          </div>
-        </div>
-
-        <!-- 2. QUICK MODE TOOLBAR (Chế độ hỗ trợ 1 chạm) -->
-        <div class="px-2.5 py-1.5 border-bottom d-flex gap-1 overflow-x-auto no-scrollbar flex-shrink-0" :class="isDarkMode ? 'bg-black/20' : 'bg-body-secondary'">
-          <button
-            v-for="mode in quickModes"
-            :key="mode.id"
-            @click="applyMode(mode)"
-            class="btn btn-xs rounded-pill px-2.5 py-1 text-nowrap fs-9 border d-inline-flex align-items-center gap-1 transition-all"
-            :class="activeMode === mode.id ? 'btn-teal text-white border-teal shadow-xs' : (isDarkMode ? 'bg-secondary text-white border-secondary' : 'bg-white text-dark border-light-subtle')"
-            type="button"
-          >
-            <span>{{ mode.icon }}</span>
-            <span>{{ mode.label }}</span>
-          </button>
-        </div>
-
-        <!-- 3. CONTEXT-AWARE SMART CHIPS (Gợi ý câu hỏi tự động theo trang đang mở) -->
-        <div class="px-2.5 py-2 border-bottom overflow-x-auto no-scrollbar d-flex gap-1.5 flex-shrink-0" :class="isDarkMode ? 'bg-dark-subtle' : 'bg-body-tertiary'">
-          <button
-            v-for="(chip, idx) in activePromptChips"
-            :key="idx"
-            @click="sendChip(chip.prompt)"
-            class="btn btn-xs rounded-pill px-2.5 py-1 text-nowrap fs-9 border shadow-2xs hover-shadow d-inline-flex align-items-center gap-1 transition-all"
-            :class="isDarkMode ? 'bg-dark text-light border-secondary hover-teal' : 'bg-white text-dark border-light-subtle hover-teal'"
-            type="button"
-          >
-            <span>{{ chip.label }}</span>
-          </button>
-        </div>
-
-        <!-- 4. MESSAGES BODY (Scrollable area with Markdown + TTS) -->
+        <!-- Header Bar (Drag handle + Position Controls + Session Selector + Close) -->
         <div
-          ref="messagesBody"
-          class="flex-grow-1 p-3 overflow-y-auto d-flex flex-column gap-2.5 messages-area custom-chat-scrollbar"
+          class="ai-chat-header px-2.5 py-2.5 text-white d-flex justify-content-between align-items-center gap-1.5 border-bottom border-white-10 shrink-0"
+          style="background: linear-gradient(135deg, #022c22 0%, #065f46 60%, #059669 100%); cursor: grab;"
+          @pointerdown="startDrag($event, 'header')"
         >
+          <div class="d-flex align-items-center gap-2 min-w-0 flex-grow-1 overflow-hidden">
+            <div class="rounded-circle bg-white text-teal d-flex align-items-center justify-content-center shadow-xs shrink-0" style="width: 32px; height: 32px;">
+              <i class="bi bi-robot fs-6"></i>
+            </div>
+            <div class="min-w-0 flex-grow-1 overflow-hidden">
+              <div class="d-flex align-items-center gap-1 flex-nowrap">
+                <h6 class="fw-black mb-0 fs-8 text-white text-truncate">Gia Sư AI OxVocab</h6>
+                <span class="badge bg-warning text-dark px-1.5 py-0.5 rounded-pill fw-bold shrink-0" style="font-size: 8.5px;">PRO</span>
+              </div>
+              <div class="text-white-50 text-truncate" style="font-size: 10px;">
+                <i class="bi bi-geo-alt-fill text-warning me-1"></i>{{ contextSubtitle }}
+              </div>
+            </div>
+          </div>
+
+          <!-- Position Controls, Session Drawer Toggle, Reset, Expand & Close -->
+          <div class="d-flex align-items-center gap-1 shrink-0" @pointerdown.stop>
+            <!-- Reset to default bottom-right -->
+            <button
+              type="button"
+              @click="resetToDefaultPosition"
+              class="btn btn-xs btn-glass-white rounded-circle p-0 d-flex align-items-center justify-content-center shrink-0"
+              style="width: 26px; height: 26px;"
+              title="Quay lại vị trí mặc định (Góc dưới phải)"
+            >
+              <i class="bi bi-arrow-counterclockwise fs-9"></i>
+            </button>
+
+            <!-- Snap/Pin Position Menu -->
+            <div class="position-relative shrink-0">
+              <button
+                type="button"
+                @click="showSnapMenu = !showSnapMenu"
+                class="btn btn-xs btn-glass-white rounded-circle p-0 d-flex align-items-center justify-content-center"
+                style="width: 26px; height: 26px;"
+                title="Chọn nhanh vị trí neo"
+              >
+                <i class="bi bi-pin-angle-fill fs-9"></i>
+              </button>
+
+              <div
+                v-if="showSnapMenu"
+                class="ai-snap-menu rounded-3 shadow-lg p-1.5 border"
+                @click.stop
+              >
+                <div class="px-2 py-1 fs-9 fw-bold text-uppercase text-muted border-bottom mb-1">Ghim vị trí nhanh</div>
+                <button
+                  v-for="preset in snapPresets"
+                  :key="preset.id"
+                  type="button"
+                  @click="applySnapPreset(preset.id)"
+                  class="btn btn-sm w-100 text-start px-2 py-1 rounded-2 fs-9 d-flex align-items-center gap-1.5"
+                  :class="dockMode === preset.id ? 'bg-teal text-white fw-bold' : 'text-dark-emphasis hover-bg-light'"
+                >
+                  <i :class="preset.icon"></i>
+                  <span>{{ preset.label }}</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Toggle Session History -->
+            <button
+              v-if="authStore.isAuthenticated"
+              type="button"
+              @click="showSessions = !showSessions"
+              class="btn btn-xs btn-glass-white rounded-circle p-0 d-flex align-items-center justify-content-center shrink-0"
+              style="width: 26px; height: 26px;"
+              title="Lịch sử phiên trò chuyện"
+            >
+              <i class="bi bi-clock-history fs-9"></i>
+            </button>
+
+            <!-- Expand / Shrink -->
+            <button
+              type="button"
+              @click="isExpanded = !isExpanded"
+              class="btn btn-xs btn-glass-white rounded-circle p-0 d-none d-md-flex align-items-center justify-content-center shrink-0"
+              style="width: 26px; height: 26px;"
+              :title="isExpanded ? 'Thu gọn khung chat' : 'Mở rộng khung chat'"
+            >
+              <i class="bi" :class="isExpanded ? 'bi-arrows-angle-contract fs-9' : 'bi-arrows-angle-expand fs-9'"></i>
+            </button>
+
+            <!-- Reset Conversation -->
+            <button
+              type="button"
+              @click="createNewSession"
+              class="btn btn-xs btn-glass-white rounded-circle p-0 d-flex align-items-center justify-content-center shrink-0"
+              style="width: 26px; height: 26px;"
+              title="Tạo cuộc trò chuyện mới"
+            >
+              <i class="bi bi-plus-lg fs-8"></i>
+            </button>
+
+            <!-- Close -->
+            <button
+              type="button"
+              @click="toggleChat"
+              class="btn btn-xs btn-glass-white rounded-circle p-0 d-flex align-items-center justify-content-center shrink-0"
+              style="width: 26px; height: 26px;"
+              title="Thu nhỏ"
+            >
+              <i class="bi bi-x-lg fs-8"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- Session Switcher Drawer (Authenticated users) -->
+        <div v-if="showSessions && authStore.isAuthenticated" class="p-2.5 bg-body-tertiary border-bottom shrink-0" style="max-height: 170px; overflow-y: auto;">
+          <div class="d-flex justify-content-between align-items-center mb-1.5">
+            <span class="fs-9 fw-bold text-uppercase text-muted">Phiên trò chuyện gần đây ({{ sessions.length }})</span>
+            <button type="button" @click="createNewSession" class="btn btn-xs btn-teal text-white rounded-pill px-2 py-0.5 fs-9 fw-bold">+ Phiên mới</button>
+          </div>
+          <div v-if="sessions.length === 0" class="fs-9 text-muted py-1">Chưa có lịch sử phiên nào được lưu.</div>
+          <div class="d-flex flex-column gap-1">
+            <div
+              v-for="s in sessions"
+              :key="s.id"
+              class="d-flex align-items-center justify-content-between px-2 py-1 rounded-2 border fs-9 cursor-pointer"
+              :class="activeSessionId === s.id ? 'bg-teal-subtle border-teal text-teal fw-bold' : 'bg-card-custom text-dark-emphasis'"
+              @click="loadSessionMessages(s.id)"
+            >
+              <span class="text-truncate me-2">{{ s.title }}</span>
+              <button
+                type="button"
+                @click.stop="deleteSession(s.id)"
+                class="btn btn-xs text-danger p-0 border-0 bg-transparent"
+                title="Xóa phiên"
+              >
+                <i class="bi bi-trash3"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Context & Mode Bar -->
+        <div class="px-3 py-1.5 bg-body-tertiary border-bottom d-flex align-items-center justify-content-between gap-1.5 overflow-x-auto custom-scrollbar-x shrink-0">
+          <div class="d-flex align-items-center gap-1.5">
+            <button
+              v-for="mode in quickModes"
+              :key="mode.id"
+              type="button"
+              @click="applyMode(mode)"
+              class="btn btn-xs rounded-pill px-2.5 py-1 fs-9 fw-bold text-nowrap transition-all"
+              :class="activeMode === mode.id ? 'btn-teal text-white shadow-2xs' : 'bg-card-custom text-muted border'"
+            >
+              {{ mode.icon }} {{ mode.label }}
+            </button>
+          </div>
+          <span class="badge rounded-pill bg-teal-subtle text-teal border border-teal-subtle fs-9 px-2 py-0.5 text-nowrap shrink-0">
+            {{ routePageTag }}
+          </span>
+        </div>
+
+        <!-- Chat Messages Area -->
+        <div ref="messagesBody" class="ai-chat-body flex-grow-1 p-3 overflow-y-auto custom-scrollbar d-flex flex-column gap-3">
           <div
             v-for="(msg, idx) in messages"
             :key="idx"
-            class="d-flex"
-            :class="msg.sender === 'user' ? 'justify-content-end' : 'justify-content-start'"
+            class="d-flex flex-column"
+            :class="msg.sender === 'user' ? 'align-items-end' : 'align-items-start'"
           >
             <div
-              class="p-2.5 rounded-3 max-w-xs fs-8 message-bubble shadow-2xs position-relative"
-              :class="msg.sender === 'user'
-                ? 'bg-teal text-white rounded-br-0 user-bubble'
-                : (isDarkMode ? 'bg-secondary text-white rounded-bl-0 bot-bubble-dark' : 'bg-body-secondary text-dark rounded-bl-0 bot-bubble-light')"
+              class="message-bubble p-2.5 px-3 rounded-4 fs-7 shadow-2xs ox-text-break"
+              :class="msg.sender === 'user' ? 'user-bubble bg-teal text-white' : 'bot-bubble border'"
             >
-              <!-- Message Text (Markdown with table & code support) -->
-              <div
-                v-if="msg.sender === 'bot'"
-                class="message-content chat-markdown ox-text-break"
-                v-html="renderMarkdown(msg.text)"
-              ></div>
-              <div v-else class="message-content ox-text-break" style="white-space: pre-wrap;">{{ msg.text }}</div>
+              <div v-html="formatMarkdown(msg.text)" class="markdown-body leading-relaxed"></div>
 
-              <!-- Action Bar (Bot replies only): Timestamp + Bilingual TTS + Copy + Add to Notebook -->
-              <div class="d-flex justify-content-between align-items-center mt-2 pt-1.5 opacity-80 fs-9 border-top border-black/10">
-                <span class="fs-9 font-monospace">{{ msg.time }}</span>
-
-                <div v-if="msg.sender === 'bot'" class="d-flex align-items-center gap-2 ms-2">
-                  <!-- Copy Button -->
+              <!-- Action bar under bot replies -->
+              <div v-if="msg.sender === 'bot'" class="d-flex align-items-center justify-content-between gap-2 mt-2 pt-1.5 border-top border-secondary-subtle">
+                <div class="d-flex align-items-center gap-1.5 flex-wrap">
                   <button
-                    @click="copyText(msg.text, idx)"
-                    class="btn btn-xs btn-link p-0 text-decoration-none"
-                    :class="isDarkMode ? 'text-white' : 'text-teal'"
-                    :title="copiedIdx === idx ? 'Đã sao chép!' : 'Sao chép câu trả lời'"
                     type="button"
-                  >
-                    <i :class="copiedIdx === idx ? 'bi bi-check-lg text-success fw-bold' : 'bi bi-clipboard'"></i>
-                  </button>
-
-                  <!-- Bilingual TTS Play / Stop Button with Ripple -->
-                  <button
                     @click="toggleSpeakMessage(msg.text, idx)"
-                    class="btn btn-xs btn-link p-0 text-decoration-none d-inline-flex align-items-center"
-                    :class="isDarkMode ? 'text-white' : 'text-teal'"
-                    :title="speakingIdx === idx ? 'Dừng đọc' : 'Nghe AI đọc song ngữ Anh - Việt'"
-                    type="button"
+                    class="btn btn-xs btn-outline-secondary rounded-pill px-2 py-0.5 fs-9 d-flex align-items-center gap-1 transition-all ox-nowrap-btn"
+                    :class="{ 'bg-teal text-white border-teal': speakingIdx === idx }"
+                    title="Nghe gia sư đọc (song ngữ Anh–Việt theo Profile)"
                   >
-                    <i
-                      :class="speakingIdx === idx ? 'bi bi-stop-circle-fill text-danger speaker-ripple-active' : 'bi bi-volume-up-fill'"
-                    ></i>
+                    <i class="bi" :class="speakingIdx === idx ? 'bi-stop-fill' : 'bi-volume-up-fill'"></i>
+                    <span>{{ speakingIdx === idx ? 'Dừng' : 'Nghe' }}</span>
                   </button>
 
-                  <!-- Quick Save to Notebook (if message has word/definition) -->
+                  <button
+                    type="button"
+                    @click="copyText(msg.text, idx)"
+                    class="btn btn-xs btn-outline-secondary rounded-pill px-2 py-0.5 fs-9 d-flex align-items-center gap-1 ox-nowrap-btn"
+                  >
+                    <i class="bi" :class="copiedIdx === idx ? 'bi-check2 text-success' : 'bi-clipboard'"></i>
+                    <span>{{ copiedIdx === idx ? 'Đã chép' : 'Copy' }}</span>
+                  </button>
+
                   <button
                     v-if="canSaveWordFromMessage(msg.text)"
-                    @click="saveWordFromMessage(msg.text)"
-                    class="btn btn-xs btn-link p-0 text-decoration-none"
-                    :class="isDarkMode ? 'text-warning' : 'text-success'"
-                    title="Lưu từ này vào Sổ tay"
                     type="button"
+                    @click="saveWordFromMessage(msg.text)"
+                    class="btn btn-xs btn-outline-teal rounded-pill px-2 py-0.5 fs-9 fw-semibold d-flex align-items-center gap-1 ox-nowrap-btn"
                   >
-                    <i class="bi bi-bookmark-plus-fill"></i>
+                    <i class="bi bi-bookmark-plus"></i> Lưu từ
                   </button>
                 </div>
+                <span class="text-muted fs-9 opacity-75">{{ msg.time }}</span>
+              </div>
+              <div v-else class="text-end mt-1" style="font-size: 9px; opacity: 0.78;">
+                {{ msg.time }}
               </div>
             </div>
           </div>
 
-          <!-- AI Thinking / Loading indicator -->
-          <div v-if="isThinking" class="d-flex justify-content-start">
-            <div
-              class="p-2.5 rounded-3 fs-8 d-flex align-items-center gap-2 shadow-2xs"
-              :class="isDarkMode ? 'bg-secondary text-white' : 'bg-body-secondary text-muted'"
-            >
-              <div class="spinner-grow spinner-grow-sm text-teal" role="status"></div>
-              <span>Gemini AI đang soạn lời giải thích chi tiết...</span>
+          <!-- Typing Indicator -->
+          <div v-if="isThinking" class="d-flex align-items-start">
+            <div class="bot-bubble p-2.5 px-3 rounded-4 border shadow-2xs d-flex align-items-center gap-2">
+              <div class="typing-dots d-flex align-items-center gap-1">
+                <span></span><span></span><span></span>
+              </div>
+              <span class="fs-9 text-muted fst-italic">Gia sư AI đang phân tích...</span>
             </div>
           </div>
         </div>
 
-        <!-- 5. CHAT FOOTER INPUT -->
-        <div class="p-2.5 border-top d-flex gap-2 align-items-center flex-shrink-0" :class="isDarkMode ? 'bg-dark-subtle border-secondary' : 'bg-body-tertiary border-light-subtle'">
+        <!-- Contextual Quick Chips -->
+        <div class="px-3 py-1.5 border-top bg-card-custom d-flex gap-1.5 overflow-x-auto custom-scrollbar-x shrink-0">
+          <button
+            v-for="(chip, cIdx) in activePromptChips"
+            :key="cIdx"
+            type="button"
+            @click="sendChip(chip.prompt)"
+            class="btn btn-xs btn-outline-teal rounded-pill px-2.5 py-1 fs-9 fw-medium text-nowrap shadow-2xs flex-shrink-0"
+          >
+            {{ chip.label }}
+          </button>
+        </div>
+
+        <!-- Input Box -->
+        <form @submit.prevent="handleSend" class="p-2.5 border-top bg-card-custom d-flex align-items-center gap-2 shrink-0">
           <input
             ref="inputFieldRef"
             v-model="inputQuery"
-            @keyup.enter="handleSend"
             type="text"
-            class="form-control rounded-pill fs-8 py-2 px-3 border shadow-xs"
-            :class="isDarkMode ? 'bg-dark text-white border-secondary' : 'bg-white text-dark border-light-subtle'"
+            class="form-control form-control-sm rounded-pill px-3 py-2 border fs-7 flex-grow-1"
             :placeholder="inputPlaceholder"
             :disabled="isThinking"
           />
           <button
-            @click="handleSend"
+            type="submit"
             :disabled="!inputQuery.trim() || isThinking"
-            class="btn btn-teal text-white rounded-circle d-flex align-items-center justify-content-center p-2 flex-shrink-0 shadow-xs transition-all"
-            style="width: 40px; height: 40px;"
-            title="Gửi câu hỏi cho Gemini AI (Enter)"
-            type="button"
+            class="btn btn-teal text-white rounded-circle p-0 d-flex align-items-center justify-content-center shadow-sm flex-shrink-0"
+            style="width: 36px; height: 36px;"
+            title="Gửi câu hỏi"
           >
-            <i class="bi bi-send-fill fs-8"></i>
+            <i class="bi bi-send-fill fs-7"></i>
           </button>
-        </div>
+        </form>
       </div>
     </transition>
   </div>
@@ -229,35 +303,240 @@ import { ref, computed, nextTick, onMounted, onUnmounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import axios from 'axios'
 import { useAuthStore } from '@/stores/authStore'
+import { useAudioStore } from '@/stores/audioStore'
 import { useToast } from '@/composables/useToast'
-import { useSpeech } from '@/composables/useSpeech'
 
 const authStore = useAuthStore()
+const audioStore = useAudioStore()
 const toast = useToast()
 const route = useRoute()
-const speech = useSpeech()
-
-const isDarkMode = computed(() => authStore.themeMode === 'dark')
 
 const isOpen = ref(false)
 const isExpanded = ref(false)
+const showSnapMenu = ref(false)
+const showSessions = ref(false)
 const inputQuery = ref('')
 const isThinking = ref(false)
 const messagesBody = ref(null)
 const inputFieldRef = ref(null)
+const launcherRef = ref(null)
+const windowRef = ref(null)
+
 const copiedIdx = ref(null)
 const speakingIdx = ref(null)
 const hasUnreadHint = ref(false)
 const activeMode = ref('general')
 
-const STORAGE_KEY = 'oxvocab_ai_chat_history_v2'
+const sessions = ref([])
+const activeSessionId = ref(null)
+
+const STORAGE_KEY = 'oxvocab_ai_chat_history_v3'
+const POS_STORAGE_KEY = 'oxvocab_ai_widget_pos_v1'
+
+// Position & Dragging State (Viewport Coordinates)
+const customCoords = ref(null) // { left, top } or null for default bottom-right
+const dockMode = ref('bottom-right') // bottom-right | top-left | top-right | bottom-left | dock-left | dock-right | custom
+const isDragging = ref(false)
+let dragSession = null
+let suppressToggleClick = false
+
+const snapPresets = [
+  { id: 'bottom-right', label: 'Góc dưới phải (Mặc định)', icon: 'bi bi-box-arrow-in-down-right' },
+  { id: 'bottom-left', label: 'Góc dưới trái', icon: 'bi bi-box-arrow-in-down-left' },
+  { id: 'top-right', label: 'Góc trên phải', icon: 'bi bi-box-arrow-in-up-right' },
+  { id: 'top-left', label: 'Góc trên trái', icon: 'bi bi-box-arrow-in-up-left' },
+  { id: 'dock-left', label: 'Ghim cạnh trái (Sidebar)', icon: 'bi bi-layout-sidebar' },
+  { id: 'dock-right', label: 'Ghim cạnh phải (Sidebar)', icon: 'bi bi-layout-sidebar-reverse' }
+]
+
+const clampCoords = (left, top, elWidth, elHeight) => {
+  const margin = 12
+  const minTop = 16
+  const maxL = Math.max(margin, window.innerWidth - elWidth - margin)
+  const maxT = Math.max(minTop, window.innerHeight - elHeight - margin)
+  return {
+    left: Math.round(Math.min(Math.max(margin, left), maxL)),
+    top: Math.round(Math.min(Math.max(minTop, top), maxT))
+  }
+}
+
+const saveWidgetPosition = () => {
+  try {
+    localStorage.setItem(
+      POS_STORAGE_KEY,
+      JSON.stringify({
+        dockMode: dockMode.value,
+        customCoords: customCoords.value
+      })
+    )
+  } catch (_) {}
+}
+
+const loadWidgetPosition = () => {
+  try {
+    const raw = localStorage.getItem(POS_STORAGE_KEY)
+    if (!raw) return
+    const parsed = JSON.parse(raw)
+    if (parsed.dockMode) dockMode.value = parsed.dockMode
+    if (parsed.customCoords && typeof parsed.customCoords.left === 'number' && typeof parsed.customCoords.top === 'number') {
+      customCoords.value = parsed.customCoords
+    }
+  } catch (_) {}
+}
+
+const fabPositionStyle = computed(() => {
+  if (customCoords.value && dockMode.value === 'custom') {
+    return {
+      position: 'fixed',
+      left: `${customCoords.value.left}px`,
+      top: `${customCoords.value.top}px`,
+      right: 'auto',
+      bottom: 'auto',
+      zIndex: 9999
+    }
+  }
+  const isMobileViewport = typeof window !== 'undefined' && window.innerWidth < 768
+  const defaultBottom = isMobileViewport ? '82px' : '24px'
+  switch (dockMode.value) {
+    case 'top-left':
+    case 'dock-left':
+      return { position: 'fixed', top: '86px', left: '16px', right: 'auto', bottom: 'auto', zIndex: 9999 }
+    case 'top-right':
+      return { position: 'fixed', top: '86px', right: '16px', left: 'auto', bottom: 'auto', zIndex: 9999 }
+    case 'bottom-left':
+      return { position: 'fixed', bottom: defaultBottom, left: '16px', right: 'auto', top: 'auto', zIndex: 9999 }
+    default:
+      return { position: 'fixed', bottom: defaultBottom, right: isMobileViewport ? '14px' : '24px', left: 'auto', top: 'auto', zIndex: 9999 }
+  }
+})
+
+const windowPositionStyle = computed(() => {
+  if (dockMode.value === 'dock-left') {
+    return { position: 'fixed', top: '12px', bottom: '12px', left: '12px', right: 'auto', zIndex: 9999 }
+  }
+  if (dockMode.value === 'dock-right') {
+    return { position: 'fixed', top: '12px', bottom: '12px', right: '12px', left: 'auto', zIndex: 9999 }
+  }
+  if (customCoords.value && dockMode.value === 'custom') {
+    return {
+      position: 'fixed',
+      left: `${customCoords.value.left}px`,
+      top: `${customCoords.value.top}px`,
+      right: 'auto',
+      bottom: 'auto',
+      zIndex: 9999
+    }
+  }
+  switch (dockMode.value) {
+    case 'top-left':
+      return { position: 'fixed', top: '24px', left: '24px', right: 'auto', bottom: 'auto', zIndex: 9999 }
+    case 'top-right':
+      return { position: 'fixed', top: '24px', right: '24px', left: 'auto', bottom: 'auto', zIndex: 9999 }
+    case 'bottom-left':
+      return { position: 'fixed', bottom: '24px', left: '24px', right: 'auto', top: 'auto', zIndex: 9999 }
+    default:
+      return { position: 'fixed', bottom: '24px', right: '24px', left: 'auto', top: 'auto', zIndex: 9999 }
+  }
+})
+
+const resetToDefaultPosition = () => {
+  dockMode.value = 'bottom-right'
+  customCoords.value = null
+  isExpanded.value = false
+  showSnapMenu.value = false
+  saveWidgetPosition()
+  toast.info('Đã đưa Gia sư AI về góc dưới bên phải màn hình.', 'Vị trí mặc định')
+}
+
+const applySnapPreset = (presetId) => {
+  dockMode.value = presetId
+  customCoords.value = null
+  showSnapMenu.value = false
+  saveWidgetPosition()
+}
+
+const startDrag = (e, targetType) => {
+  if (e.button && e.button !== 0) return
+  const targetEl = targetType === 'launcher' ? launcherRef.value : windowRef.value
+  if (!targetEl) return
+
+  const rect = targetEl.getBoundingClientRect()
+  dragSession = {
+    targetType,
+    startX: e.clientX,
+    startY: e.clientY,
+    origLeft: rect.left,
+    origTop: rect.top,
+    width: rect.width,
+    height: rect.height,
+    moved: false
+  }
+  suppressToggleClick = false
+
+  window.addEventListener('pointermove', onPointerMove)
+  window.addEventListener('pointerup', onPointerUp)
+  window.addEventListener('pointercancel', onPointerUp)
+}
+
+const onPointerMove = (e) => {
+  if (!dragSession) return
+  const dx = e.clientX - dragSession.startX
+  const dy = e.clientY - dragSession.startY
+  if (!dragSession.moved && Math.hypot(dx, dy) > 5) {
+    dragSession.moved = true
+    isDragging.value = true
+    suppressToggleClick = true
+    dockMode.value = 'custom'
+  }
+  if (dragSession.moved) {
+    customCoords.value = clampCoords(
+      dragSession.origLeft + dx,
+      dragSession.origTop + dy,
+      dragSession.width,
+      dragSession.height
+    )
+  }
+}
+
+const onPointerUp = () => {
+  window.removeEventListener('pointermove', onPointerMove)
+  window.removeEventListener('pointerup', onPointerUp)
+  window.removeEventListener('pointercancel', onPointerUp)
+
+  const wasLauncherClick = dragSession && dragSession.targetType === 'launcher' && !dragSession.moved
+  if (dragSession?.moved) {
+    saveWidgetPosition()
+  }
+  dragSession = null
+  isDragging.value = false
+
+  if (wasLauncherClick && !suppressToggleClick) {
+    toggleChat()
+  }
+  suppressToggleClick = false
+}
+
+const handleViewportResize = () => {
+  if (dockMode.value !== 'custom' || !customCoords.value) return
+  const targetEl = isOpen.value ? windowRef.value : launcherRef.value
+  if (!targetEl) return
+  const rect = targetEl.getBoundingClientRect()
+  customCoords.value = clampCoords(customCoords.value.left, customCoords.value.top, rect.width, rect.height)
+}
+
+// Re-clamp when switching between FAB and full chat window
+watch(isOpen, () => {
+  if (dockMode.value === 'custom' && customCoords.value) {
+    nextTick(() => handleViewportResize())
+  }
+})
 
 // Quick Modes
 const quickModes = [
-  { id: 'general', icon: '💬', label: 'Hỏi đáp AI', placeholder: 'Tra từ, hỏi ngữ pháp, dịch câu, đàm thoại...' },
-  { id: 'grammar', icon: '✍️', label: 'Chữa ngữ pháp', placeholder: 'Nhập câu tiếng Anh bạn muốn sửa lỗi và giải thích...' },
-  { id: 'vocab', icon: '📖', label: 'Tra từ chuyên sâu', placeholder: 'Nhập từ vựng cần tra nghĩa, IPA, collocation, ví dụ...' },
-  { id: 'quiz', icon: '🎯', label: 'Tạo bài tập', placeholder: 'Yêu cầu Gemini tạo câu hỏi trắc nghiệm ngữ pháp/từ vựng...' }
+  { id: 'general', icon: '💬', label: 'Hỏi đáp AI', placeholder: 'Tra từ, hỏi ngữ pháp, dịch câu...' },
+  { id: 'grammar', icon: '✍️', label: 'Chữa câu', placeholder: 'Nhập câu tiếng Anh bạn muốn sửa lỗi...' },
+  { id: 'vocab', icon: '📖', label: 'Tra từ sâu', placeholder: 'Nhập từ vựng cần tra nghĩa, IPA, ví dụ...' },
+  { id: 'quiz', icon: '🎯', label: 'Mini-Quiz', placeholder: 'Yêu cầu AI tạo câu hỏi trắc nghiệm...' }
 ]
 
 const inputPlaceholder = computed(() => {
@@ -265,85 +544,57 @@ const inputPlaceholder = computed(() => {
   return m ? m.placeholder : 'Tra từ, hỏi ngữ pháp, đặt ví dụ...'
 })
 
-// Subtitle based on current page
-const contextSubtitle = computed(() => {
+const routePageTag = computed(() => {
   const p = route.path
-  if (p.startsWith('/curriculum')) return 'Gợi ý theo bài học Lộ Trình'
-  if (p.startsWith('/grammar')) return 'Chuyên gia Ngữ pháp 12 thì'
-  if (p.startsWith('/phrasal-verbs')) return 'Chuyên gia Cụm từ & Collocations'
-  if (p.startsWith('/dictation')) return 'Trợ lý Luyện nghe & Chép chính tả'
-  if (p.startsWith('/review')) return 'Cố vấn Ôn tập & Spaced Repetition'
-  if (p.startsWith('/vocabulary-notebook')) return 'Trợ lý Sổ tay Từ vựng'
-  return 'Gia sư Tiếng Anh 24/7 (Google Gemini)'
+  if (p.startsWith('/curriculum')) return 'Lộ trình'
+  if (p.startsWith('/grammar')) return 'Ngữ pháp'
+  if (p.startsWith('/phrasal-verbs')) return 'Cụm từ'
+  if (p.startsWith('/dictation')) return 'Luyện nghe'
+  if (p.startsWith('/arena')) return 'Đấu trường'
+  if (p.startsWith('/cefr')) return 'CEFR'
+  if (p.startsWith('/profile')) return 'Hồ sơ'
+  if (p.startsWith('/admin')) return 'Quản trị'
+  return 'OxVocab'
 })
 
-// Dynamic Context-Aware Prompt Chips based on route
+const contextSubtitle = computed(() => {
+  const p = route.path
+  if (p.startsWith('/curriculum')) return 'Đang hỗ trợ: Lộ trình Chủ đề'
+  if (p.startsWith('/grammar')) return 'Đang hỗ trợ: Ngữ pháp CEFR'
+  if (p.startsWith('/phrasal-verbs')) return 'Đang hỗ trợ: Phrasal Verbs'
+  if (p.startsWith('/dictation')) return 'Đang hỗ trợ: Luyện nghe'
+  if (p.startsWith('/review')) return 'Đang hỗ trợ: Ôn tập SM-2'
+  if (p.startsWith('/vocabulary-notebook')) return 'Đang hỗ trợ: Sổ tay Từ vựng'
+  if (p.startsWith('/arena')) return 'Đang hỗ trợ: Đấu trường'
+  return 'Gia sư AI 24/7 (Google Gemini)'
+})
+
 const activePromptChips = computed(() => {
   const p = route.path
   if (p.startsWith('/curriculum')) {
     return [
-      { label: '📖 Giải thích từ khó trong bài', prompt: 'Hãy giải thích nghĩa, phát âm IPA và ngữ cảnh của các từ vựng khó trong bài này' },
-      { label: '💬 Đoạn hội thoại mẫu theo chủ đề', prompt: 'Viết một đoạn hội thoại mẫu tự nhiên 6 câu về chủ đề bài học này kèm bản dịch tiếng Việt' },
-      { label: '🎯 Đặt 3 câu ứng dụng thực tế', prompt: 'Đặt 3 câu ví dụ giao tiếp thực tế với các từ vừa học trong bài' },
-      { label: '💡 Mẹo nhớ từ nhanh', prompt: 'Chia sẻ 3 mẹo liên tưởng để nhớ nhanh các từ vựng này' }
+      { label: '📖 Giải thích từ khó', prompt: 'Giải thích nghĩa, phiên âm IPA và mẹo nhớ các từ trọng tâm trong chủ đề này' },
+      { label: '💬 Hội thoại mẫu 6 câu', prompt: 'Viết đoạn hội thoại mẫu 6 câu theo chủ đề bài học kèm dịch tiếng Việt' },
+      { label: '🎯 Tạo 3 câu trắc nghiệm', prompt: 'Tạo 3 câu trắc nghiệm từ vựng có đáp án giải thích' }
     ]
   }
-
   if (p.startsWith('/grammar')) {
     return [
-      { label: '⚡ Phân biệt Past Simple vs Present Perfect', prompt: 'Phân biệt cách dùng quá khứ đơn (Past Simple) và hiện tại hoàn thành (Present Perfect) qua 3 cặp ví dụ tương phản' },
-      { label: '🧩 Công thức câu điều kiện loại 2 & 3', prompt: 'Giải thích công thức và mẹo nhớ câu điều kiện loại 2 và loại 3' },
-      { label: '✍️ Sửa lỗi câu ngữ pháp', prompt: 'Hãy sửa và giải thích chi tiết lỗi sai của câu sau: ' },
-      { label: '📝 Tạo 3 câu trắc nghiệm ngữ pháp', prompt: 'Tạo cho tôi 3 câu trắc nghiệm ngữ pháp có 4 đáp án A B C D kèm lời giải thích' }
+      { label: '⚡ So sánh thì hay nhầm', prompt: 'Phân biệt Past Simple và Present Perfect qua bảng tóm tắt & 3 ví dụ song ngữ' },
+      { label: '✍️ Sửa lỗi câu', prompt: 'Kiểm tra lỗi ngữ pháp và gợi ý viết hay hơn cho câu: ' },
+      { label: '📝 Tạo 3 câu quiz ngữ pháp', prompt: 'Tạo 3 câu trắc nghiệm ngữ pháp 4 lựa chọn A B C D kèm giải thích' }
     ]
   }
-
-  if (p.startsWith('/phrasal-verbs')) {
-    return [
-      { label: '🔍 Phân biệt take up, take off, take on', prompt: 'Phân biệt ý nghĩa và cách dùng của take up, take off, take on' },
-      { label: '🎯 5 cụm từ ăn điểm IELTS', prompt: 'Cho tôi 5 cụm động từ (Phrasal Verbs) thông dụng và ăn điểm trong IELTS Speaking' },
-      { label: '✍️ Đặt câu với cụm từ', prompt: 'Đặt 3 câu ví dụ tự nhiên với cụm động từ: ' },
-      { label: '💡 Mẹo học cụm từ theo giới từ', prompt: 'Mẹo nhớ cụm từ theo giới từ out, off, up, down' }
-    ]
-  }
-
-  if (p.startsWith('/dictation')) {
-    return [
-      { label: '👂 Mẹo nghe nối âm (connected speech)', prompt: 'Giải thích hiện tượng nối âm (linking sounds) trong tiếng Anh và cách luyện nghe hiệu quả' },
-      { label: '🎧 Phân biệt âm /i:/ và /ɪ/', prompt: 'Cách phân biệt âm /i:/ dài và /ɪ/ ngắn khi nghe người bản xứ nói nhanh' },
-      { label: '📝 Vì sao câu nghe này bị nhầm?', prompt: 'Giải thích vì sao người học thường nghe nhầm câu này: ' }
-    ]
-  }
-
-  if (p.startsWith('/review')) {
-    return [
-      { label: '🧠 Giải thích câu tôi vừa làm sai', prompt: 'Hãy giải thích vì sao đáp án này là đúng và phân tích bẫy trong câu hỏi: ' },
-      { label: '📈 Nguyên lý Lặp lại ngắt quãng (SM-2)', prompt: 'Spaced Repetition (Lặp lại ngắt quãng) giúp ghi nhớ từ vựng như thế nào?' },
-      { label: '💡 Cách nhớ 20 từ vựng mỗi ngày', prompt: 'Phương pháp khoa học để ghi nhớ bền vững 20 từ vựng mỗi ngày mà không bị quên' }
-    ]
-  }
-
-  if (p.startsWith('/vocabulary-notebook')) {
-    return [
-      { label: '📝 Viết truyện ngắn từ sổ tay', prompt: 'Hãy viết một mẩu chuyện ngắn vui nhộn 4 câu bằng tiếng Anh chứa các từ tôi vừa lưu vào sổ tay' },
-      { label: '🏷️ Phân loại từ theo ngữ cảnh', prompt: 'Gợi ý cách nhóm và phân loại các từ vựng đã lưu để dễ ôn tập nhất' },
-      { label: '💡 Đặt câu với từ khó nhớ nhất', prompt: 'Cho 2 câu ví dụ cực kỳ dễ nhớ cho từ: ' }
-    ]
-  }
-
-  // Default / Trang chủ
   return [
-    { label: '💡 Phân biệt "Make" & "Do"', prompt: 'Phân biệt cách dùng của Make và Do kèm ví dụ cụ thể' },
-    { label: '✍️ Chữa lỗi câu tiếng Anh', prompt: 'Hãy kiểm tra lỗi sai ngữ pháp và từ vựng trong câu này giúp tôi: ' },
-    { label: '🎯 3 câu ví dụ Hiện tại hoàn thành', prompt: 'Cho tôi 3 câu ví dụ thì Hiện tại hoàn thành kèm giải nghĩa tiếng Việt' },
-    { label: '📖 Tra từ & Collocation', prompt: 'Giải thích từ vựng, phiên âm IPA, loại từ và collocations của từ: ' }
+    { label: '💡 Phân biệt Make & Do', prompt: 'Phân biệt Make và Do kèm bảng so sánh và ví dụ song ngữ' },
+    { label: '✍️ Chữa lỗi câu tiếng Anh', prompt: 'Kiểm tra và sửa lỗi ngữ pháp cho câu: ' },
+    { label: '📖 Tra từ & Collocation', prompt: 'Phân tích từ vựng, IPA và collocations của: ' }
   ]
 })
 
-// Initial messages with fallback to localStorage
 const defaultInitialMessage = {
   sender: 'bot',
-  text: 'Xin chào! Mình là **Gia sư AI OxVocab** (Google Gemini). Bạn có câu hỏi nào về từ vựng, ngữ pháp, muốn chữa bài viết hay giải thích câu hỏi không? Mình sẵn sàng hỗ trợ bạn 24/7!',
+  text: 'Xin chào! Mình là **Gia sư AI OxVocab**. Bạn có thể kéo thả mình đến bất kỳ đâu trên màn hình để hỏi từ vựng, ngữ pháp hoặc bấm **Nghe** để nghe giọng Anh–Việt đồng bộ Profile!',
   time: 'Vừa xong'
 }
 
@@ -359,30 +610,91 @@ const loadHistory = () => {
         return
       }
     }
-  } catch (e) {
-    console.warn('Could not parse AI chat history:', e)
-  }
+  } catch (_) {}
   messages.value = [defaultInitialMessage]
 }
 
 const saveHistory = () => {
   try {
-    // Keep max 40 latest messages
-    const toSave = messages.value.slice(-40)
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(toSave))
-  } catch (e) {}
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(messages.value.slice(-40)))
+  } catch (_) {}
+}
+
+const fetchSessions = async () => {
+  if (!authStore.isAuthenticated) return
+  try {
+    const res = await axios.get('/api/ai/sessions')
+    sessions.value = res.data?.data || []
+  } catch (_) {}
+}
+
+const loadSessionMessages = async (sessionId) => {
+  try {
+    const res = await axios.get(`/api/ai/sessions/${sessionId}`)
+    const data = res.data?.data
+    if (data?.messages?.length > 0) {
+      activeSessionId.value = sessionId
+      messages.value = data.messages.map((m) => ({
+        sender: m.role === 'user' ? 'user' : 'bot',
+        text: m.content,
+        time: new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      }))
+      showSessions.value = false
+      scrollToBottom()
+    }
+  } catch (_) {
+    toast.error('Không thể tải lịch sử phiên trò chuyện này.')
+  }
+}
+
+const createNewSession = async () => {
+  activeSessionId.value = null
+  audioStore.stopSpeech()
+  speakingIdx.value = null
+  messages.value = [
+    {
+      sender: 'bot',
+      text: 'Đã mở phiên học mới! Bạn muốn hỏi từ vựng, cấu trúc ngữ pháp hay sửa câu nào?',
+      time: 'Vừa xong'
+    }
+  ]
+  saveHistory()
+  showSessions.value = false
+  if (authStore.isAuthenticated) {
+    try {
+      const res = await axios.post('/api/ai/sessions', {
+        title: `Học ${routePageTag.value} • ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`,
+        context_type: routePageTag.value,
+        context_id: route.params?.id ? String(route.params.id) : route.path
+      })
+      if (res.data?.data?.id) {
+        activeSessionId.value = res.data.data.id
+        fetchSessions()
+      }
+    } catch (_) {}
+  }
+}
+
+const deleteSession = async (sessionId) => {
+  try {
+    await axios.delete(`/api/ai/sessions/${sessionId}`)
+    sessions.value = sessions.value.filter(s => s.id !== sessionId)
+    if (activeSessionId.value === sessionId) {
+      activeSessionId.value = null
+    }
+  } catch (_) {}
 }
 
 const toggleChat = () => {
   isOpen.value = !isOpen.value
   hasUnreadHint.value = false
+  showSnapMenu.value = false
   if (isOpen.value) {
+    if (authStore.isAuthenticated) fetchSessions()
     scrollToBottom()
-    nextTick(() => {
-      inputFieldRef.value?.focus()
-    })
+    nextTick(() => inputFieldRef.value?.focus())
   } else {
-    speech.stopSpeech()
+    audioStore.stopSpeech()
     speakingIdx.value = null
   }
 }
@@ -397,13 +709,9 @@ const scrollToBottom = () => {
 
 const applyMode = (mode) => {
   activeMode.value = mode.id
-  if (mode.id === 'grammar') {
-    inputQuery.value = 'Hãy kiểm tra và chữa lỗi cho câu này: '
-  } else if (mode.id === 'vocab') {
-    inputQuery.value = 'Giải thích từ vựng, phiên âm IPA, collocations và ví dụ của từ: '
-  } else if (mode.id === 'quiz') {
-    inputQuery.value = 'Tạo cho tôi 3 câu hỏi trắc nghiệm ngữ pháp kèm đáp án giải thích'
-  }
+  if (mode.id === 'grammar') inputQuery.value = 'Hãy kiểm tra và sửa lỗi cho câu này: '
+  else if (mode.id === 'vocab') inputQuery.value = 'Giải thích từ vựng, phiên âm IPA và ví dụ của từ: '
+  else if (mode.id === 'quiz') inputQuery.value = 'Tạo cho tôi 3 câu hỏi trắc nghiệm tiếng Anh có đáp án giải thích'
   inputFieldRef.value?.focus()
 }
 
@@ -416,351 +724,317 @@ const sendChip = (prompt) => {
   handleSend()
 }
 
-let isPendingAiClear = false
-const confirmClearMessages = () => {
-  if (!isPendingAiClear) {
-    isPendingAiClear = true
-    toast.warning('Bấm nút làm mới lần nữa trong 4 giây để xóa lịch sử trò chuyện AI.', 'Xác nhận làm mới')
-    setTimeout(() => {
-      isPendingAiClear = false
-    }, 4000)
-    return
-  }
-  isPendingAiClear = false
-  speech.stopSpeech()
-  speakingIdx.value = null
-  messages.value = [
-    {
-      sender: 'bot',
-      text: 'Cuộc trò chuyện đã được làm mới. Bạn cần hỗ trợ từ vựng hoặc điểm ngữ pháp nào tiếp theo?',
-      time: 'Vừa xong'
-    }
-  ]
-  saveHistory()
-  toast.success('Đã làm mới cuộc hội thoại với Gemini AI', 'Làm mới')
-}
-
 const copyText = async (text, idx) => {
   try {
-    // Clean markdown before copying for clean text
     await navigator.clipboard.writeText(text)
     copiedIdx.value = idx
-    toast.success('Đã sao chép nội dung vào bộ nhớ tạm!', 'Sao chép')
+    toast.success('Đã sao chép nội dung!', 'Sao chép')
     setTimeout(() => {
       if (copiedIdx.value === idx) copiedIdx.value = null
     }, 2000)
-  } catch (e) {
+  } catch (_) {
     toast.info('Vui lòng chọn bôi đen văn bản để sao chép.')
   }
 }
 
-// Bilingual TTS speaker with active toggle & soundwave
-const toggleSpeakMessage = (text, idx) => {
+const toggleSpeakMessage = async (text, idx) => {
   if (speakingIdx.value === idx) {
-    speech.stopSpeech()
+    audioStore.stopSpeech()
     speakingIdx.value = null
     return
   }
-
-  speech.stopSpeech()
+  audioStore.stopSpeech()
   speakingIdx.value = idx
-
-  // Clean markdown tags
   const clean = text
-    .replace(/[#*`_>~]/g, '')
+    .replace(/[#*`_>~|]/g, ' ')
     .replace(/\[(.*?)\]\(.*?\)/g, '$1')
     .replace(/<[^>]*>/g, '')
     .trim()
-
-  speech.speak(clean)
-
-  // Auto reset speaking index when speech stops
-  const checkInterval = setInterval(() => {
-    if (!speech.isSpeaking.value) {
-      speakingIdx.value = null
-      clearInterval(checkInterval)
-    }
-  }, 400)
+  await audioStore.speak(clean, null, 'auto')
+  if (speakingIdx.value === idx) {
+    speakingIdx.value = null
+  }
 }
 
-// Detect if a message defines a word that can be saved
 const canSaveWordFromMessage = (text) => {
   if (!text) return false
-  // Check for patterns like "Từ: **word**" or "Word: " or single word bolding
-  return /\*\*[a-zA-Z\s\-]{2,30}\*\*/.test(text) || /\b(từ vựng|collocation|nghĩa là)\b/i.test(text)
+  return /\*\*[a-zA-Z\s\-]{2,30}\*\*/.test(text)
 }
 
-// Quick Save Word extracted from message to Notebook
 const saveWordFromMessage = async (text) => {
   const match = text.match(/\*\*([a-zA-Z\s\-]{2,30})\*\*/)
   const extractedWord = match ? match[1].trim() : ''
-
-  if (!extractedWord) {
-    toast.info('Vui lòng nhập trực tiếp từ vào Sổ tay.')
-    return
-  }
+  if (!extractedWord) return
 
   try {
     const rawNotebook = localStorage.getItem('oxford_user_notebook')
     const list = rawNotebook ? JSON.parse(rawNotebook) : []
-    const exists = list.some(item => item.word.toLowerCase() === extractedWord.toLowerCase())
-
-    if (!exists) {
+    if (!list.some(item => (item.word || '').toLowerCase() === extractedWord.toLowerCase())) {
       list.unshift({
         id: Date.now(),
         word: extractedWord,
-        meaning: 'Được lưu từ Trợ lý Gemini AI',
+        meaning: 'Được lưu từ Gia sư AI OxVocab',
         phonetic: '',
-        example: text.slice(0, 100),
+        example: text.slice(0, 120),
         saved_at: new Date().toISOString()
       })
       localStorage.setItem('oxford_user_notebook', JSON.stringify(list))
+      if (authStore.isAuthenticated) {
+        axios.post('/api/user/notebook/sync', { items: list }).catch(() => {})
+      }
       window.dispatchEvent(new CustomEvent('notebook-updated', { detail: { count: list.length } }))
-      toast.success(`Đã thêm từ "${extractedWord}" vào Sổ tay của bạn!`, 'Sổ tay')
+      toast.success(`Đã lưu "${extractedWord}" vào Sổ từ vựng!`, 'Sổ từ vựng')
     } else {
-      toast.info(`Từ "${extractedWord}" đã có sẵn trong Sổ tay của bạn.`, 'Sổ tay')
+      toast.info(`Từ "${extractedWord}" đã có sẵn trong Sổ tay.`)
     }
-  } catch (err) {
-    toast.error('Không thể lưu vào sổ tay: ' + err.message)
-  }
-}
-
-const renderMarkdown = (content) => {
-  if (!content) return ''
-  let html = content
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    // Headings
-    .replace(/^### (.*$)/gim, '<h6 class="fw-bold text-teal mt-2 mb-1">$1</h6>')
-    .replace(/^## (.*$)/gim, '<h6 class="fw-bold text-teal mt-2 mb-1 fs-7">$1</h6>')
-    // Bold
-    .replace(/\*\*(.*?)\*\*/g, '<strong class="text-teal-emphasis fw-bold text-decoration-none">$1</strong>')
-    // Italic
-    .replace(/\*(.*?)\*/g, '<em class="fst-italic opacity-90">$1</em>')
-    // Inline code
-    .replace(/`([^`]+)`/g, '<code class="bg-body-tertiary px-1.5 py-0.5 rounded text-teal font-monospace fs-9 border">$1</code>')
-    // Bullet list items
-    .replace(/^[\*\-\•]\s+(.*$)/gim, '<div class="d-flex align-items-start gap-1.5 ms-1 my-0.5"><span class="text-teal fw-bold">•</span><span>$1</span></div>')
-    // Numbered lists
-    .replace(/^(\d+)\.\s+(.*$)/gim, '<div class="d-flex align-items-start gap-1.5 ms-1 my-0.5"><span class="badge bg-teal-subtle text-teal fs-9 rounded-pill">$1</span><span>$2</span></div>')
-    // Blockquote
-    .replace(/^&gt;\s+(.*$)/gim, '<div class="border-start border-3 border-teal ps-2 my-1 text-muted fst-italic">$1</div>')
-    // Line breaks
-    .replace(/\n/g, '<br/>')
-  return html
+  } catch (_) {}
 }
 
 const handleSend = async () => {
   const query = inputQuery.value.trim()
   if (!query || isThinking.value) return
 
-  const currentTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-
-  // Push user message
-  messages.value.push({
-    sender: 'user',
-    text: query,
-    time: currentTime
-  })
+  const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  messages.value.push({ sender: 'user', text: query, time: nowTime })
   inputQuery.value = ''
-  isThinking.value = true
-  scrollToBottom()
   saveHistory()
+  scrollToBottom()
 
-  // Format previous conversation history for Gemini multi-turn payload
-  const historyPayload = messages.value.slice(-8, -1).map(m => ({
-    role: m.sender === 'user' ? 'user' : 'model',
-    text: m.text
-  }))
-
+  isThinking.value = true
   try {
+    const historySlice = messages.value.slice(-10, -1).map(m => ({
+      role: m.sender === 'user' ? 'user' : 'assistant',
+      text: m.text
+    }))
+
     const res = await axios.post('/api/ai/chat', {
       message: query,
-      history: historyPayload
+      session_id: activeSessionId.value,
+      history: historySlice,
+      page_context: {
+        path: route.path,
+        route_name: route.name ? String(route.name) : '',
+        page_label: routePageTag.value,
+        topic_id: route.params?.id || null
+      },
+      context: `Người dùng đang học ở trang ${route.path} (${contextSubtitle.value}). Hãy trả lời súc tích, thân thiện, dùng Markdown và ví dụ song ngữ Anh–Việt.`
     })
 
-    const reply = res.data?.data?.reply || 'Cảm ơn câu hỏi của bạn. Hãy tiếp tục luyện tập và đặt câu nhé!'
+    const reply = res.data?.data?.reply || 'Mình đã tiếp nhận câu hỏi nhưng hiện chưa có phản hồi. Hãy thử lại nhé!'
+    if (res.data?.data?.session_id) {
+      activeSessionId.value = res.data.data.session_id
+      fetchSessions()
+    }
     messages.value.push({
       sender: 'bot',
       text: reply,
       time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     })
-    saveHistory()
-  } catch (err) {
-    console.warn('AI Chat API error:', err)
+  } catch (_) {
     messages.value.push({
       sender: 'bot',
-      text: `Chào bạn! Mình ghi nhận câu hỏi về "${query}". Để nhớ sâu, bạn hãy đặt 1 câu ví dụ thực tế và thêm vào sổ tay ôn tập nhé!`,
+      text: '⚠️ Máy chủ AI đang bận nhẹ, bạn vui lòng thử lại sau ít giây nhé!',
       time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     })
-    saveHistory()
   } finally {
     isThinking.value = false
+    saveHistory()
     scrollToBottom()
   }
 }
 
-// Global custom event listener so any button in the app can open AI Chat
-const handleOpenAiChatEvent = (e) => {
+const formatMarkdown = (raw) => {
+  if (!raw) return ''
+  let html = String(raw)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+
+  // Markdown Tables -> Responsive HTML table
+  html = html.replace(/((?:\|.+\|\r?\n)+)/g, (block) => {
+    const lines = block.trim().split(/\r?\n/).filter(Boolean)
+    if (lines.length < 2) return block
+    const parseRow = (line) => line.split('|').slice(1, -1).map(c => c.trim())
+    const headers = parseRow(lines[0])
+    const isSep = /^[\s|:-]+$/.test(lines[1])
+    const bodyRows = (isSep ? lines.slice(2) : lines.slice(1)).map(parseRow)
+    return `<div class="table-responsive my-2"><table class="table table-sm table-bordered mb-0 fs-8 ai-md-table"><thead><tr>${headers.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${bodyRows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`
+  })
+
+  return html
+    .replace(/^### (.*$)/gm, '<h6 class="fw-bold text-teal mt-2 mb-1 fs-7">$1</h6>')
+    .replace(/\*\*(.*?)\*\*/g, '<strong class="fw-bold">$1</strong>')
+    .replace(/\*([^*\n]+)\*/g, '<em>$1</em>')
+    .replace(/`(.*?)`/g, '<code class="px-1.5 py-0.5 rounded bg-body-secondary text-teal font-monospace fs-8">$1</code>')
+    .replace(/^- (.*$)/gm, '<li class="ms-3 mb-0.5">$1</li>')
+    .replace(/\n/g, '<br>')
+}
+
+const handleOpenAiEvent = (e) => {
+  const customPrompt = e?.detail?.prompt
   isOpen.value = true
-  if (e.detail?.prompt) {
-    inputQuery.value = e.detail.prompt
-    handleSend()
+  hasUnreadHint.value = false
+  if (customPrompt) {
+    inputQuery.value = customPrompt
+    nextTick(() => {
+      if (!customPrompt.endsWith(': ')) handleSend()
+      else inputFieldRef.value?.focus()
+    })
   } else {
-    scrollToBottom()
+    nextTick(() => inputFieldRef.value?.focus())
+  }
+  scrollToBottom()
+}
+
+const handleDocumentClick = (e) => {
+  if (showSnapMenu.value && !e.target.closest('.ai-snap-menu') && !e.target.closest('[title="Chọn nhanh vị trí neo"]')) {
+    showSnapMenu.value = false
   }
 }
 
 onMounted(() => {
+  loadWidgetPosition()
   loadHistory()
-  window.addEventListener('open-ai-chat', handleOpenAiChatEvent)
+  window.addEventListener('open-ai-chat', handleOpenAiEvent)
+  window.addEventListener('resize', handleViewportResize)
+  document.addEventListener('click', handleDocumentClick)
 })
 
 onUnmounted(() => {
-  window.removeEventListener('open-ai-chat', handleOpenAiChatEvent)
-  speech.stopSpeech()
+  window.removeEventListener('open-ai-chat', handleOpenAiEvent)
+  window.removeEventListener('resize', handleViewportResize)
+  document.removeEventListener('click', handleDocumentClick)
+  audioStore.stopSpeech()
 })
 </script>
 
 <style scoped>
-/* 1. WRAPPER PINNED TO VIEWPORT (KHÔNG DÍNH VÀO FOOTER) */
-.ai-assistant-wrapper {
-  position: fixed;
-  bottom: 28px;
-  right: 28px;
-  z-index: 1080;
-  pointer-events: none; /* Let clicks pass through empty wrapper */
-}
-
-/* 2. FLOATING ACTION BUTTON (FAB) */
 .ai-assistant-fab {
-  pointer-events: auto;
-  width: 54px;
-  height: 54px;
-  background: linear-gradient(135deg, #00b074 0%, #064e40 100%);
-  cursor: pointer;
-  transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-  box-shadow: 0 10px 25px rgba(0, 176, 116, 0.4), 0 0 0 1px rgba(255, 255, 255, 0.2);
+  background: linear-gradient(135deg, #065f46 0%, #00b074 100%);
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
 
-.ai-assistant-fab:hover {
-  transform: scale(1.08) translateY(-2px);
-  box-shadow: 0 14px 30px rgba(0, 176, 116, 0.55), 0 0 0 2px rgba(94, 234, 212, 0.4);
+.ai-assistant-fab.is-dragging,
+.ai-chat-window.is-dragging {
+  cursor: grabbing !important;
+  transition: none !important;
+  opacity: 0.96;
 }
 
-.ai-assistant-fab:active {
-  transform: scale(0.96);
+.ai-assistant-fab:hover:not(.is-dragging) {
+  transform: translateY(-3px) scale(1.02);
+  box-shadow: 0 14px 30px rgba(0, 176, 116, 0.35) !important;
 }
 
-.fab-bounce {
-  animation: fabBounce 2s infinite ease-in-out;
+.fab-icon-wrap {
+  width: 34px;
+  height: 34px;
 }
 
-@keyframes fabBounce {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-6px); }
-}
-
-/* 3. FLOATING CHAT WINDOW / DRAWER */
-.ai-chat-window {
-  pointer-events: auto;
+.fab-ping-dot {
   position: absolute;
-  bottom: 68px;
+  top: -2px;
+  right: -2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #f59e0b;
+  border: 2px solid #ffffff;
+}
+
+.ai-chat-window {
+  width: min(400px, calc(100vw - 24px));
+  height: min(590px, calc(100dvh - 36px));
+  background: var(--ox-surface-1, #ffffff);
+  border: 1px solid rgba(0, 176, 116, 0.28) !important;
+  transition: width 0.22s ease, height 0.22s ease;
+}
+
+.ai-chat-expanded {
+  width: min(640px, calc(100vw - 24px));
+  height: min(740px, calc(100dvh - 36px));
+}
+
+.ai-chat-docked-left,
+.ai-chat-docked-right {
+  width: min(430px, calc(100vw - 24px));
+  height: calc(100dvh - 24px) !important;
+}
+
+.ai-chat-header {
+  user-select: none;
+  touch-action: none;
+}
+
+.btn-glass-white {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+}
+
+.btn-glass-white:hover {
+  background: rgba(255, 255, 255, 0.28);
+  color: #ffffff;
+}
+
+.ai-snap-menu {
+  position: absolute;
+  top: 115%;
   right: 0;
-  width: 410px;
-  max-width: calc(100vw - 36px);
-  height: 590px;
-  max-height: calc(100vh - 110px);
-  max-height: calc(100dvh - 110px);
-  overflow: hidden;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.12);
-  transition: width 0.3s cubic-bezier(0.16, 1, 0.3, 1), height 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+  width: 215px;
+  background: var(--ox-surface-1, #ffffff);
+  color: var(--ox-text-main, #1f2937);
+  z-index: 10005;
 }
 
-/* Expanded mode on Desktop for long lessons / grammar checking */
-.ai-window-expanded {
-  width: 560px;
-  height: 680px;
+:global([data-bs-theme="dark"]) .ai-chat-window,
+:global([data-bs-theme="dark"]) .ai-snap-menu {
+  background: #142220 !important;
+  color: #e6f2f0 !important;
+  border-color: #28413c !important;
 }
 
-/* 4. MESSAGE BUBBLES */
-.message-bubble {
-  max-width: 88%;
-  line-height: 1.55;
-  border-radius: 14px;
+.bot-bubble {
+  background: #f8fafc;
+  color: #1e293b;
+  max-width: 92%;
+}
+
+:global([data-bs-theme="dark"]) .bot-bubble {
+  background: #1b2c29 !important;
+  color: #eef7f5 !important;
+  border-color: #2b443f !important;
 }
 
 .user-bubble {
-  border-bottom-right-radius: 2px !important;
-  box-shadow: 0 4px 12px rgba(0, 176, 116, 0.25);
+  max-width: 86%;
 }
 
-.bot-bubble-light {
-  border-bottom-left-radius: 2px !important;
-  background-color: #f1f5f9 !important;
-  color: #0f172a !important;
-  border: 1px solid #e2e8f0;
+.typing-dots span {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #00b074;
+  animation: aiBounce 1.1s infinite ease-in-out both;
+}
+.typing-dots span:nth-child(2) { animation-delay: 0.18s; }
+.typing-dots span:nth-child(3) { animation-delay: 0.36s; }
+
+@keyframes aiBounce {
+  0%, 80%, 100% { transform: scale(0.5); opacity: 0.4; }
+  40% { transform: scale(1); opacity: 1; }
 }
 
-.bot-bubble-dark {
-  border-bottom-left-radius: 2px !important;
-  background-color: #1e293b !important;
-  color: #f8fafc !important;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+.ai-pop-enter-active,
+.ai-pop-leave-active {
+  transition: opacity 0.22s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
-
-.chat-markdown {
-  font-size: 13.5px;
-}
-
-/* Custom Chat Scrollbar */
-.custom-chat-scrollbar {
-  scrollbar-width: thin;
-  scrollbar-color: rgba(0, 176, 116, 0.35) transparent;
-}
-.custom-chat-scrollbar::-webkit-scrollbar {
-  width: 5px;
-}
-.custom-chat-scrollbar::-webkit-scrollbar-thumb {
-  background: rgba(0, 176, 116, 0.35);
-  border-radius: 999px;
-}
-
-/* Transitions */
-.ai-drawer-enter-active,
-.ai-drawer-leave-active {
-  transition: opacity 0.26s cubic-bezier(0.16, 1, 0.3, 1), transform 0.26s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-.ai-drawer-enter-from,
-.ai-drawer-leave-to {
+.ai-pop-enter-from,
+.ai-pop-leave-to {
   opacity: 0;
-  transform: translateY(18px) scale(0.96);
-}
-
-.hover-teal:hover {
-  border-color: #00b074 !important;
-  color: #00b074 !important;
-}
-
-/* MOBILE ADAPTATION (< 992px) */
-@media (max-width: 991.98px) {
-  .ai-assistant-wrapper {
-    bottom: 74px; /* Trên thanh mobile bottom nav */
-    right: 16px;
-  }
-
-  .ai-assistant-fab {
-    width: 48px;
-    height: 48px;
-  }
-
-  .ai-chat-window {
-    width: calc(100vw - 24px);
-    right: -4px;
-    height: 520px;
-    max-height: calc(100dvh - 145px);
-  }
+  transform: scale(0.94) translateY(10px);
 }
 </style>

@@ -20,6 +20,7 @@ use App\Http\Controllers\Api\AiController;
 use App\Http\Controllers\Api\DictationController;
 use App\Http\Controllers\Api\HistoryController;
 use App\Http\Controllers\Api\WritingController;
+use App\Http\Controllers\Api\AudioSettingController;
 
 // 1. Authentication & Profile
 Route::post('/auth/login', [AuthController::class, 'login']);
@@ -34,6 +35,9 @@ Route::post('/auth/reset-progress', [AuthController::class, 'resetMyProgress']);
 Route::get('/auth/me', [AuthController::class, 'me']);
 Route::post('/auth/profile', [AuthController::class, 'updateProfile']);
 Route::post('/auth/logout', [AuthController::class, 'logout']);
+Route::get('/profile/audio-settings', [AudioSettingController::class, 'show']);
+Route::put('/profile/audio-settings', [AudioSettingController::class, 'update']);
+Route::get('/tts/speak', [AudioSettingController::class, 'speakFallback']);
 
 // 1.1 Google OAuth 2.0 Endpoints
 Route::get('/auth/google/url', [GoogleAuthController::class, 'getAuthUrl']);
@@ -64,13 +68,21 @@ Route::get('/arena/leaderboard', [ArenaController::class, 'leaderboard']);
 Route::get('/arena/rooms', [ArenaController::class, 'index']);
 Route::post('/arena/rooms', [ArenaController::class, 'store']);
 Route::post('/arena/rooms/join', [ArenaController::class, 'join']);
+Route::post('/arena/rooms/{id}/join', [ArenaController::class, 'join']);
 Route::get('/arena/rooms/{id}', [ArenaController::class, 'show']);
+Route::post('/arena/rooms/{id}/sync', [ArenaController::class, 'syncRoom']);
+Route::post('/arena/rooms/{id}/leave', [ArenaController::class, 'leave']);
+Route::post('/arena/rooms/{id}/toggle-ready', [ArenaController::class, 'toggleReady']);
+Route::post('/arena/rooms/{id}/kick', [ArenaController::class, 'kickPlayer']);
+Route::post('/arena/rooms/{id}/chat', [ArenaController::class, 'sendChat']);
 Route::post('/arena/rooms/{id}/start', [ArenaController::class, 'start']);
 Route::post('/arena/rooms/{id}/answer', [ArenaController::class, 'submitAnswer']);
 
 // 4.2 User Activity, Productivity Charts, Tree, History & Notebook Sync
 Route::get('/user/study-stats', [ActivityController::class, 'getStudyStats']);
 Route::get('/user/contribution-heatmap', [ActivityController::class, 'getContributionHeatmap']);
+Route::get('/user/daily-dashboard', [ActivityController::class, 'getDailyDashboard']);
+Route::get('/user/xp-logs', [ActivityController::class, 'getXpLogs']);
 Route::get('/user/tree-state', [ActivityController::class, 'getTreeState']);
 Route::post('/user/study-action', [ActivityController::class, 'logStudyAction']);
 Route::get('/user/notebook', [ActivityController::class, 'getNotebook']);
@@ -104,11 +116,16 @@ Route::delete('/phrasal-verbs/{id}', [PhrasalVerbController::class, 'destroy']);
 
 // 9. Dictionary Search (3000+ words) & Aliases
 Route::get('/dictionary/search', [DictionaryController::class, 'search']);
+Route::get('/dictionary/lookup', [DictionaryController::class, 'lookup']);
 Route::get('/vocabulary/search', [DictionaryController::class, 'search']);
 
 // 10. Gemini AI Integration (Chatbot & Assistant for Students & Admin)
 Route::post('/ai/chat', [AiController::class, 'chat']);
 Route::post('/ai/explain', [AiController::class, 'explain']);
+Route::get('/ai/sessions', [AiController::class, 'listSessions']);
+Route::post('/ai/sessions', [AiController::class, 'createSession']);
+Route::get('/ai/sessions/{id}', [AiController::class, 'showSession']);
+Route::delete('/ai/sessions/{id}', [AiController::class, 'destroySession']);
 Route::post('/ai/generate-examples', [AdminController::class, 'generateAiExamples']);
 
 // 10.1 Dictation (Nghe chép chính tả & Lưu tiến độ)
@@ -142,10 +159,12 @@ Route::prefix('admin')->group(function () {
     Route::put('/users/{id}', [AdminController::class, 'updateUser']);
     Route::delete('/users/{id}', [AdminController::class, 'deleteUser']);
     Route::post('/users/{id}/reset-progress', [AdminController::class, 'resetUserProgress']);
+    Route::post('/users/{id}/toggle-lock', [AdminController::class, 'toggleLockUser']);
     Route::get('/permissions', [AdminController::class, 'getPermissionsList']);
     Route::put('/roles/{roleKey}', [AdminController::class, 'updateRolePackage']);
     Route::put('/users/{id}/role-permissions', [AdminController::class, 'updateUserRoleAndPermissions']);
 
+    Route::get('/vocabularies', [AdminController::class, 'getVocabularies']);
     Route::post('/vocabularies', [AdminController::class, 'createVocabulary']);
     Route::put('/vocabularies/{id}', [AdminController::class, 'updateVocabulary']);
     Route::delete('/vocabularies/{id}', [AdminController::class, 'deleteVocabulary']);
@@ -169,8 +188,15 @@ Route::prefix('admin')->group(function () {
     Route::put('/curriculum/terms/{id}', [CurriculumRoadmapController::class, 'adminUpdateTerm']);
     Route::delete('/curriculum/terms/{id}', [CurriculumRoadmapController::class, 'adminDeleteTerm']);
 
-    // Admin Arena Quiz Room Management
+    // Admin Arena Quiz Room Management & Question Bank
     Route::get('/arena/rooms', [ArenaController::class, 'adminIndex']);
     Route::post('/arena/rooms/{id}/close', [ArenaController::class, 'closeRoom']);
     Route::delete('/arena/rooms/{id}', [ArenaController::class, 'destroy']);
+    Route::get('/arena/questions', [ArenaController::class, 'adminGetQuestions']);
+    Route::post('/arena/questions', [ArenaController::class, 'adminSaveQuestion']);
+    Route::delete('/arena/questions/{id}', [ArenaController::class, 'adminDeleteQuestion']);
+
+    // Admin System Settings (AI Tutor & Audio Defaults)
+    Route::get('/system-settings', [AdminController::class, 'getSystemSettings']);
+    Route::put('/system-settings', [AdminController::class, 'saveSystemSettings']);
 });

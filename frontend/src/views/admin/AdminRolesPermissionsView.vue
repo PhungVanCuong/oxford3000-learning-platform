@@ -283,13 +283,13 @@
         <table class="table table-hover align-middle mb-0">
           <thead class="table-light fs-8 text-uppercase">
             <tr>
-              <th style="width: 50px;">ID</th>
+              <th class="col-stt">ID</th>
               <th>Thành viên</th>
               <th>Email</th>
               <th>Chức vụ hiện tại</th>
               <th>Chức năng được cấp thực tế</th>
               <th>Gán chức vụ mới</th>
-              <th class="text-center">Thao tác</th>
+              <th class="col-actions text-center">Thao tác</th>
             </tr>
           </thead>
           <tbody class="fs-7">

@@ -10,6 +10,10 @@ use App\Models\UserStudyLog;
 use App\Models\UserVocabularyProgress;
 use App\Models\UserGrammarProgress;
 use App\Models\CurriculumUserProgress;
+use App\Models\UserDailyActivity;
+use App\Models\UserXpLog;
+use App\Models\ArenaRoomParticipant;
+use App\Services\ActivityTrackerService;
 use Carbon\Carbon;
 
 class ActivityController extends Controller
@@ -222,29 +226,17 @@ class ActivityController extends Controller
             $xpAwarded = (int) ($validated['xp_delta'] ?? 0);
         }
 
-        if ($xpAwarded > 0) {
-            $user->xp_points = ($user->xp_points ?? 0) + $xpAwarded;
-            if (!$user->last_study_date || $user->last_study_date->toDateString() !== $today) {
-                $yesterday = Carbon::yesterday()->toDateString();
-                if ($user->last_study_date && $user->last_study_date->toDateString() === $yesterday) {
-                    $user->streak_days = ($user->streak_days ?? 0) + 1;
-                } elseif (!$user->last_study_date || ($user->streak_days ?? 0) === 0) {
-                    $user->streak_days = 1;
-                }
-                $user->last_study_date = $today;
-            }
-            $user->save();
+        if ($xpAwarded > 0 || !empty($validated['words_count']) || !empty($validated['minutes'])) {
+            $trackerType = str_starts_with($action, 'tree_') ? 'daily_checkin' : ($action === 'cefr_quiz' ? 'quiz' : 'flashcard');
+            ActivityTrackerService::record($user, $trackerType, $xpAwarded, [
+                'words_learned' => (int) ($validated['words_count'] ?? 0),
+                'quizzes_completed' => $action === 'cefr_quiz' ? 1 : 0,
+                'study_minutes' => (int) ($validated['minutes'] ?? ($xpAwarded > 0 ? 1 : 0)),
+                'reference_id' => $action . ($validated['slot_id'] ?? ''),
+                'description' => "Hoạt động: {$action}",
+                'force_log' => $xpAwarded > 0,
+            ]);
         }
-
-        $log = UserStudyLog::firstOrNew([
-            'user_id' => $user->id,
-            'study_date' => $today,
-        ]);
-        $log->xp_earned = ($log->xp_earned ?? 0) + $xpAwarded;
-        $log->minutes_spent = ($log->minutes_spent ?? 0) + (int) ($validated['minutes'] ?? ($xpAwarded > 0 ? 1 : 0));
-        $log->words_learned = ($log->words_learned ?? 0) + (int) ($validated['words_count'] ?? 0);
-        $log->exercises_done = ($log->exercises_done ?? 0) + 1;
-        $log->save();
 
         return response()->json([
             'status' => 'success',
@@ -315,73 +307,283 @@ class ActivityController extends Controller
     }
 
     /**
-     * Get GitHub-Style Contribution Heatmap (Matching Image 2)
+     * Get GitHub-Style Contribution Heatmap from REAL user_daily_activities
      */
     public function getContributionHeatmap(Request $request)
     {
-        $user = $this->resolveCurrentUser($request) ?? User::first();
-        $userId = $user ? $user->id : 1;
-        $selectedYear = (int)$request->query('year', Carbon::now()->year);
-
-        $startDate = Carbon::createFromDate($selectedYear, 1, 1)->startOfWeek(Carbon::MONDAY);
-        $endDate = Carbon::createFromDate($selectedYear, 12, 31)->endOfWeek(Carbon::SUNDAY);
-
-        $logs = UserStudyLog::where('user_id', $userId)
-            ->whereBetween('study_date', [$startDate->toDateString(), $endDate->toDateString()])
-            ->get()->keyBy(fn($l) => Carbon::parse($l->study_date)->toDateString());
-
-        $days = [];
-        $totalContributions = 0;
-        $curr = $startDate->copy();
-
-        // If user has streak > 0 but no logs for this year, generate deterministic realistic data
-        $generateDemo = $logs->isEmpty() && $user && $user->streak_days > 0;
-
-        while ($curr->lte($endDate)) {
-            $dateStr = $curr->toDateString();
-            $count = 0;
-
-            if (isset($logs[$dateStr])) {
-                $count = $logs[$dateStr]->exercises_done + $logs[$dateStr]->words_learned;
-            } elseif ($generateDemo) {
-                // Generate sporadic realistic active spots matching GitHub screenshot
-                $dayOfYear = $curr->dayOfYear;
-                if ($dayOfYear % 3 === 0 || ($dayOfYear > 120 && $dayOfYear < 280 && $dayOfYear % 2 === 0)) {
-                    $count = ($dayOfYear % 5) + 1;
-                }
-            }
-
-            $intensity = 0;
-            if ($count > 0 && $count <= 2) $intensity = 1;
-            elseif ($count > 2 && $count <= 5) $intensity = 2;
-            elseif ($count > 5 && $count <= 8) $intensity = 3;
-            elseif ($count > 8) $intensity = 4;
-
-            $totalContributions += $count;
-
-            $days[] = [
-                'date' => $dateStr,
-                'count' => $count,
-                'intensity' => $intensity,
-                'day_of_week' => $curr->dayOfWeekIso, // 1 (Mon) to 7 (Sun)
-                'month' => $curr->format('M'),
-            ];
-
-            $curr->addDay();
-        }
-
-        if ($generateDemo && $totalContributions === 0) {
-            $totalContributions = 214; // Matching Image 2!
-        }
+        $user = $this->resolveCurrentUser($request);
+        $selectedYear = (int) $request->query('year', Carbon::now(ActivityTrackerService::TZ)->year);
+        $days = $this->buildHeatmapForUser($user?->id, $selectedYear);
+        $totalContributions = array_sum(array_column($days, 'count'));
 
         return response()->json([
             'status' => 'success',
             'data' => [
                 'year' => $selectedYear,
                 'total_contributions' => $totalContributions,
-                'available_years' => [2026, 2025, 2024, 2023, 2022],
+                'available_years' => [2026, 2025, 2024],
                 'days' => $days,
             ],
-        ]);
+        ])->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+    }
+
+    /**
+     * Unified Daily Activity, Level/Rank, Chart & 365-day Heatmap Dashboard
+     * GET /api/user/daily-dashboard?period=7d|30d|monthly&year=2026
+     */
+    public function getDailyDashboard(Request $request)
+    {
+        $user = $this->resolveCurrentUser($request);
+        if (!$user) {
+            return response()->json([
+                'status' => 'guest',
+                'data' => null,
+            ])->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+        }
+
+        $period = $request->query('range', $request->query('period', '7d')); // 7d | 30d | monthly
+        $year = (int) $request->query('year', Carbon::now(ActivityTrackerService::TZ)->year);
+
+        $xp = (int) ($user->xp_points ?? 0);
+        $level = max(1, (int) floor($xp / 250) + 1);
+        $prevThreshold = ($level - 1) * 250;
+        $nextThreshold = $level * 250;
+        $levelProgress = $nextThreshold > $prevThreshold
+            ? min(100, (int) round((($xp - $prevThreshold) / ($nextThreshold - $prevThreshold)) * 100))
+            : 100;
+
+        $rankInfo = match (true) {
+            $xp >= 5000 => ['title' => 'Đại Cao Thủ', 'badge' => '💎'],
+            $xp >= 3000 => ['title' => 'Kim Cương', 'badge' => '💠'],
+            $xp >= 1500 => ['title' => 'Bạch Kim', 'badge' => '🏅'],
+            $xp >= 800  => ['title' => 'Vàng', 'badge' => '🌟'],
+            $xp >= 300  => ['title' => 'Bạc', 'badge' => '🥈'],
+            default     => ['title' => 'Đồng', 'badge' => '🥉'],
+        };
+
+        $masteredWords = UserVocabularyProgress::where('user_id', $user->id)->where('status', 'mastered')->count()
+            + CurriculumUserProgress::where('user_id', $user->id)->where('status', 'remembered')->count();
+        $quizzesDone = (int) UserDailyActivity::where('user_id', $user->id)->sum('quizzes_completed');
+        $arenaMatches = max(
+            (int) UserDailyActivity::where('user_id', $user->id)->sum('arena_matches'),
+            ArenaRoomParticipant::where('user_id', $user->id)->count()
+        );
+
+        $nowTz = Carbon::now(ActivityTrackerService::TZ);
+        $chartSeries = [];
+
+        if ($period === 'monthly') {
+            $rows = UserDailyActivity::where('user_id', $user->id)
+                ->whereYear('activity_date', $year)
+                ->get()
+                ->groupBy(fn ($r) => (int) Carbon::parse($r->activity_date)->month);
+
+            for ($m = 1; $m <= 12; $m++) {
+                $monthRows = $rows->get($m, collect());
+                $chartSeries[] = [
+                    'label' => "T{$m}",
+                    'date' => sprintf('%04d-%02d', $year, $m),
+                    'xp_earned' => (int) $monthRows->sum('xp_earned'),
+                    'words_learned' => (int) $monthRows->sum('words_learned'),
+                    'quizzes_completed' => (int) $monthRows->sum('quizzes_completed'),
+                    'study_minutes' => (int) $monthRows->sum('study_minutes'),
+                ];
+            }
+        } else {
+            $daysCount = $period === '30d' ? 30 : 7;
+            $start = $nowTz->copy()->subDays($daysCount - 1)->startOfDay();
+            $rows = UserDailyActivity::where('user_id', $user->id)
+                ->whereBetween('activity_date', [$start->toDateString(), $nowTz->toDateString()])
+                ->get()
+                ->keyBy(fn ($r) => Carbon::parse($r->activity_date)->toDateString());
+
+            for ($i = 0; $i < $daysCount; $i++) {
+                $d = $start->copy()->addDays($i);
+                $dateKey = $d->toDateString();
+                $row = $rows->get($dateKey);
+                $chartSeries[] = [
+                    'label' => $d->format('d/m'),
+                    'date' => $dateKey,
+                    'xp_earned' => $row ? (int) $row->xp_earned : 0,
+                    'words_learned' => $row ? (int) $row->words_learned : 0,
+                    'quizzes_completed' => $row ? (int) $row->quizzes_completed : 0,
+                    'study_minutes' => $row ? (int) $row->study_minutes : 0,
+                ];
+            }
+        }
+
+        $heatmapDays = $this->buildHeatmapForUser($user->id, $year);
+        $todayKey = $nowTz->toDateString();
+        $todayRow = UserDailyActivity::where('user_id', $user->id)
+            ->whereDate('activity_date', $todayKey)
+            ->first();
+
+        $activeDaysCount = collect($heatmapDays)->filter(fn ($d) => ($d['xp_earned'] ?? 0) > 0 || ($d['count'] ?? 0) > 0)->count();
+
+        $summaryPayload = [
+            'level' => $level,
+            'rank_title' => $rankInfo['title'],
+            'rank_badge' => $rankInfo['badge'],
+            'total_xp' => $xp,
+            'xp_points' => $xp,
+            'xp_into_level' => max(0, $xp - $prevThreshold),
+            'xp_needed_for_next' => 250,
+            'next_level_xp' => $nextThreshold,
+            'level_progress_percent' => $levelProgress,
+            'streak_days' => (int) ($user->streak_days ?? 1),
+            'today_xp' => $todayRow ? (int) $todayRow->xp_earned : 0,
+            'today_words' => $todayRow ? (int) $todayRow->words_learned : 0,
+            'today_quizzes' => $todayRow ? (int) $todayRow->quizzes_completed : 0,
+            'mastered_words' => $masteredWords,
+            'quizzes_completed' => $quizzesDone,
+            'arena_matches' => $arenaMatches,
+        ];
+
+        return response()->json([
+            'status' => 'success',
+            'data' => [
+                'summary' => $summaryPayload,
+                'overview' => $summaryPayload,
+                'range' => $period,
+                'period' => $period,
+                'year' => $year,
+                'series' => $chartSeries,
+                'chart_series' => $chartSeries,
+                'active_days_count' => $activeDaysCount,
+                'heatmap' => $heatmapDays,
+                'heatmap_meta' => [
+                    'year' => $year,
+                    'total_contributions' => array_sum(array_column($heatmapDays, 'count')),
+                    'days' => $heatmapDays,
+                ],
+            ],
+        ])->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+    }
+
+    /**
+     * Paginated XP Logs with date & action filters
+     * GET /api/user/xp-logs?page=1&per_page=10&action_type=&date_from=&date_to=
+     */
+    public function getXpLogs(Request $request)
+    {
+        $user = $this->resolveCurrentUser($request);
+        if (!$user) {
+            return response()->json([
+                'status' => 'guest',
+                'data' => [
+                    'records' => [],
+                    'pagination' => ['page' => 1, 'current_page' => 1, 'per_page' => 10, 'total' => 0, 'total_pages' => 1, 'last_page' => 1],
+                ],
+            ]);
+        }
+
+        $page = max(1, (int) $request->query('page', 1));
+        $perPage = max(5, min(100, (int) $request->query('per_page', 10)));
+        $actionType = trim((string) $request->query('action_type', ''));
+        $dateFrom = trim((string) $request->query('date_from', ''));
+        $dateTo = trim((string) $request->query('date_to', ''));
+
+        $query = UserXpLog::where('user_id', $user->id)->orderByDesc('created_at')->orderByDesc('id');
+
+        if ($actionType !== '' && $actionType !== 'all') {
+            $query->where('action_type', $actionType);
+        }
+        if ($dateFrom !== '') {
+            $query->whereDate('created_at', '>=', $dateFrom);
+        }
+        if ($dateTo !== '') {
+            $query->whereDate('created_at', '<=', $dateTo);
+        }
+
+        $total = (clone $query)->count();
+        $totalPages = max(1, (int) ceil($total / $perPage));
+        $page = min($page, $totalPages);
+        $records = $query->forPage($page, $perPage)->get()->map(function ($log) {
+            return [
+                'id' => $log->id,
+                'action_type' => $log->action_type,
+                'xp_amount' => (int) $log->xp_amount,
+                'reference_id' => $log->reference_id,
+                'description' => $log->description,
+                'created_at' => $log->created_at ? Carbon::parse($log->created_at)->timezone(ActivityTrackerService::TZ)->format('H:i d/m/Y') : '',
+                'created_iso' => $log->created_at ? Carbon::parse($log->created_at)->toIso8601String() : null,
+            ];
+        });
+
+        $paginationPayload = [
+            'page' => $page,
+            'current_page' => $page,
+            'per_page' => $perPage,
+            'total' => $total,
+            'total_pages' => $totalPages,
+            'last_page' => $totalPages,
+        ];
+
+        return response()->json([
+            'status' => 'success',
+            'pagination' => $paginationPayload,
+            'data' => [
+                'items' => $records,
+                'records' => $records,
+                'pagination' => $paginationPayload,
+            ],
+        ])->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+    }
+
+    protected function buildHeatmapForUser(?int $userId, int $selectedYear): array
+    {
+        $startDate = Carbon::createFromDate($selectedYear, 1, 1, ActivityTrackerService::TZ)->startOfWeek(Carbon::MONDAY);
+        $endDate = Carbon::createFromDate($selectedYear, 12, 31, ActivityTrackerService::TZ)->endOfWeek(Carbon::SUNDAY);
+
+        $dailyRows = $userId
+            ? UserDailyActivity::where('user_id', $userId)
+                ->whereBetween('activity_date', [$startDate->toDateString(), $endDate->toDateString()])
+                ->get()
+                ->keyBy(fn ($r) => Carbon::parse($r->activity_date)->toDateString())
+            : collect();
+
+        $days = [];
+        $curr = $startDate->copy();
+
+        while ($curr->lte($endDate)) {
+            $dateStr = $curr->toDateString();
+            $row = $dailyRows->get($dateStr);
+
+            $xp = $row ? (int) $row->xp_earned : 0;
+            $words = $row ? (int) $row->words_learned : 0;
+            $quizzes = $row ? (int) $row->quizzes_completed : 0;
+            $arena = $row ? (int) $row->arena_matches : 0;
+            $minutes = $row ? (int) $row->study_minutes : 0;
+            $count = $words + $quizzes + $arena + ($xp > 0 ? 1 : 0);
+
+            $intensity = 0;
+            if ($xp >= 200 || $count >= 9) {
+                $intensity = 4;
+            } elseif ($xp >= 100 || $count >= 6) {
+                $intensity = 3;
+            } elseif ($xp >= 30 || $count >= 3) {
+                $intensity = 2;
+            } elseif ($xp > 0 || $count > 0) {
+                $intensity = 1;
+            }
+
+            $days[] = [
+                'date' => $dateStr,
+                'count' => $count,
+                'xp_earned' => $xp,
+                'words_learned' => $words,
+                'quizzes_completed' => $quizzes,
+                'arena_matches' => $arena,
+                'study_minutes' => $minutes,
+                'level' => $intensity,
+                'intensity' => $intensity,
+                'day_of_week' => $curr->dayOfWeekIso,
+                'month' => $curr->format('M'),
+            ];
+
+            $curr->addDay();
+        }
+
+        return $days;
     }
 }

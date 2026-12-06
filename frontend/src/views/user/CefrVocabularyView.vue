@@ -584,7 +584,7 @@
             <table class="table table-hover align-middle mb-0">
               <thead class="table-light fs-8 text-uppercase">
                 <tr>
-                  <th style="width: 50px;" class="text-center">#</th>
+                  <th class="col-stt text-center">#</th>
                   <th>Từ tiếng Anh</th>
                   <th>Nghĩa tiếng Việt</th>
                   <th>Từ loại</th>

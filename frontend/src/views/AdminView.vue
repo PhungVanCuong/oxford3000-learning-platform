@@ -89,7 +89,7 @@
                 <th class="text-center">Chuỗi</th>
                 <th>Từ đã thuộc</th>
                 <th>Ngữ pháp</th>
-                <th class="text-center">Thao tác</th>
+                <th class="col-actions text-center">Thao tác</th>
               </tr>
             </thead>
             <tbody class="fs-7">
@@ -157,14 +157,14 @@
           <table class="table table-hover align-middle mb-0">
             <thead class="table-light fs-8 text-uppercase">
               <tr>
-                <th style="width: 50px;">ID</th>
+                <th class="col-stt">ID</th>
                 <th>Từ tiếng Anh</th>
                 <th>Phiên âm</th>
                 <th>Loại từ</th>
                 <th>Nghĩa tiếng Việt</th>
                 <th>Ví dụ tiếng Anh</th>
                 <th class="text-center">Cấp độ</th>
-                <th class="text-center">Thao tác</th>
+                <th class="col-actions text-center">Thao tác</th>
               </tr>
             </thead>
             <tbody class="fs-7">

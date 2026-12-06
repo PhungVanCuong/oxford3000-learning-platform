@@ -432,12 +432,6 @@
 
     <!-- Global Login Required Gate Modal -->
     <LoginRequiredModal />
-
-    <!-- Global In-page Quick Lookup Tooltip (Bôi đen từ là tra ngay & lưu vào sổ tay) -->
-    <QuickLookupPopup />
-
-    <!-- Global 24/7 AI English Tutor Assistant Widget -->
-    <AiAssistantModal />
   </div>
 </template>
 
@@ -450,8 +444,6 @@ import { useGoogleAuth } from '@/composables/useGoogleAuth'
 import { useToast } from '@/composables/useToast'
 import AuthHeaderWidget from '@/components/AuthHeaderWidget.vue'
 import LoginRequiredModal from '@/components/LoginRequiredModal.vue'
-import QuickLookupPopup from '@/components/QuickLookupPopup.vue'
-import AiAssistantModal from '@/components/AiAssistantModal.vue'
 import { NAV_CATALOG, DEFAULT_HEADER_NAV_IDS, buildOrderedMoreItems } from '@/constants/navCatalog'
 
 const authStore = useAuthStore()

@@ -21,7 +21,7 @@
                 <span class="badge rounded-pill px-2.5 py-1 fw-bold fs-8 bg-warning text-dark shadow-xs">
                   🏆 MÙA 1 - 2026: CHIẾN THẦN TRI THỨC
                 </span>
-                <span class="badge bg-white bg-opacity-20 text-white rounded-pill px-2 py-0.5 fs-8">
+                <span class="badge rounded-pill px-2.5 py-1 fs-8 fw-semibold" style="background: rgba(255, 255, 255, 0.18); color: #ffffff; border: 1px solid rgba(255, 255, 255, 0.3);">
                   Cụm Global VN-01
                 </span>
               </div>
@@ -33,17 +33,17 @@
 
             <!-- Mini stats counter -->
             <div class="d-flex w-100 w-md-auto justify-content-between gap-1.5 gap-md-2 mt-2 mt-md-0">
-              <div class="flex-fill px-2 py-1.5 px-md-3 py-md-2 rounded-3 text-center" style="background: rgba(255, 255, 255, 0.1); backdrop-filter: blur(4px);">
-                <div class="fs-8 text-white-50">Học viên</div>
+              <div class="flex-fill px-2 py-1.5 px-md-3 py-md-2 rounded-3 text-center" style="background: rgba(255, 255, 255, 0.14); border: 1px solid rgba(255, 255, 255, 0.18); backdrop-filter: blur(4px);">
+                <div class="fs-8" style="color: #d1fae5;">Học viên</div>
                 <div class="fw-black fs-6 text-white">{{ totalLearners }}</div>
               </div>
-              <div class="flex-fill px-2 py-1.5 px-md-3 py-md-2 rounded-3 text-center" style="background: rgba(255, 255, 255, 0.1); backdrop-filter: blur(4px);">
-                <div class="fs-8 text-white-50">Tổng XP</div>
-                <div class="fw-black fs-6 text-warning">{{ (totalSystemXp / 1000).toFixed(1) }}k</div>
+              <div class="flex-fill px-2 py-1.5 px-md-3 py-md-2 rounded-3 text-center" style="background: rgba(255, 255, 255, 0.14); border: 1px solid rgba(255, 255, 255, 0.18); backdrop-filter: blur(4px);">
+                <div class="fs-8" style="color: #d1fae5;">Tổng XP</div>
+                <div class="fw-black fs-6" style="color: #fde047;">{{ (totalSystemXp / 1000).toFixed(1) }}k</div>
               </div>
-              <div class="flex-fill px-2 py-1.5 px-md-3 py-md-2 rounded-3 text-center" style="background: rgba(255, 255, 255, 0.1); backdrop-filter: blur(4px);">
-                <div class="fs-8 text-white-50">Phòng mở</div>
-                <div class="fw-black fs-6 text-success">{{ rooms.length }}</div>
+              <div class="flex-fill px-2 py-1.5 px-md-3 py-md-2 rounded-3 text-center" style="background: rgba(255, 255, 255, 0.14); border: 1px solid rgba(110, 231, 183, 0.4); backdrop-filter: blur(4px);">
+                <div class="fs-8" style="color: #d1fae5;">Phòng mở</div>
+                <div class="fw-black fs-6" style="color: #6ee7b7;">{{ openRoomsCount }}</div>
               </div>
             </div>
           </div>
@@ -73,10 +73,10 @@
               @click="switchTab('rooms')"
             >
               <i class="bi bi-controller"></i>
-              <span>Phòng Thi Đấu Realtime</span>
-              <span class="badge bg-white text-dark rounded-pill px-2 py-0.5 fs-8" v-if="rooms.length">
-                {{ rooms.length }}
-              </span>
+                <span>Phòng Thi Đấu Realtime</span>
+                <span class="badge bg-white text-dark rounded-pill px-2 py-0.5 fs-8" v-if="openRoomsCount">
+                  {{ openRoomsCount }}
+                </span>
             </button>
           </li>
         </ul>
@@ -103,8 +103,8 @@
         <!-- Filter & Search Toolbar (Mượt mà, vuốt ngang dễ dàng trên di động) -->
         <div class="card p-2.5 p-md-3 rounded-4 border-0 shadow-2xs bg-card-custom mb-3.5">
           <div class="d-flex flex-column flex-lg-row justify-content-between align-items-stretch align-items-lg-center gap-2.5">
-            <!-- 4 Metric Filter Pills (Vuốt ngang trên mobile với no-scrollbar) -->
-            <div class="mobile-scroll-x no-scrollbar pb-1">
+            <!-- 4 Metric Filter Pills -->
+            <div class="d-flex flex-wrap gap-1.5">
               <button
                 v-for="ft in leaderboardFilters"
                 :key="ft.type"
@@ -132,8 +132,22 @@
                 <button @click="loadLeaderboard" class="btn btn-teal text-white fs-8">Tìm</button>
               </div>
 
+              <!-- Period Filter (Tuần / Tháng / Toàn thời gian) -->
+              <div class="btn-group btn-group-sm rounded-pill overflow-hidden border">
+                <button
+                  v-for="pr in periodFilters"
+                  :key="pr.id"
+                  type="button"
+                  @click="changePeriod(pr.id)"
+                  class="btn px-2.5 py-1 fs-8 fw-bold ox-nowrap-btn"
+                  :class="selectedPeriod === pr.id ? 'btn-teal text-white' : 'btn-light text-dark-emphasis'"
+                >
+                  {{ pr.label }}
+                </button>
+              </div>
+
               <!-- Tier Dropdown -->
-              <select v-model="selectedTier" @change="loadLeaderboard" class="form-select form-select-sm fs-8 rounded-pill border-0 bg-body-tertiary flex-grow-1 flex-sm-grow-0" style="width: auto;">
+              <select v-model="selectedTier" @change="changePage(1)" class="form-select form-select-sm fs-8 rounded-pill border-0 bg-body-tertiary flex-grow-1 flex-sm-grow-0" style="width: auto;">
                 <option value="all">Tất cả cấp bậc</option>
                 <option value="grandmaster">💎 Đại Cao Thủ (≥5000 XP)</option>
                 <option value="diamond">💠 Kim Cương (3000-4999 XP)</option>
@@ -339,14 +353,14 @@
               <table class="table clean-leaderboard-table align-middle mb-0 fs-7">
                 <thead>
                   <tr>
-                    <th style="width: 50px;" class="text-center ps-2 ps-md-3">Hạng</th>
+                    <th class="col-stt text-center ps-2 ps-md-3">Hạng</th>
                     <th style="width: 60px;" class="text-center d-none d-md-table-cell">Biến động</th>
                     <th>Học viên</th>
                     <th class="text-center d-none d-md-table-cell">Cấp bậc</th>
                     <th class="text-center d-none d-lg-table-cell">Chuỗi ngày 🔥</th>
                     <th class="text-center d-none d-xl-table-cell">Từ nắm vững 📚</th>
                     <th class="text-center d-none d-lg-table-cell">Đấu trường ⚔️</th>
-                    <th class="text-center d-none d-md-table-cell">Cụm Server</th>
+                    <th class="text-center d-none d-xxl-table-cell">Cụm Server</th>
                     <th class="text-end pe-2 pe-md-3.5">Tổng XP 🌟</th>
                   </tr>
                 </thead>
@@ -421,8 +435,8 @@
                       </span>
                     </td>
 
-                    <!-- Cluster (Desktop only) -->
-                    <td class="text-center d-none d-md-table-cell">
+                    <!-- Cluster (Wide Desktop only) -->
+                    <td class="text-center d-none d-xxl-table-cell">
                       <span class="badge bg-secondary-subtle text-secondary rounded-pill fs-8">
                         {{ u.server_cluster || 'Global VN-01' }}
                       </span>
@@ -437,38 +451,15 @@
               </table>
             </div>
 
-            <!-- Pagination Bar -->
-            <div v-if="!viewAll && lastPage > 1" class="px-3.5 py-2.5 d-flex justify-content-between align-items-center border-top border-light-subtle">
-              <span class="fs-8 text-muted">
-                Trang <strong>{{ currentPage }}</strong> / <strong>{{ lastPage }}</strong> ({{ filteredCount }} học viên)
-              </span>
-
-              <div class="d-flex gap-1">
-                <button
-                  :disabled="currentPage <= 1"
-                  @click="changePage(currentPage - 1)"
-                  class="btn btn-sm btn-outline-secondary rounded-pill px-2.5 py-0.5 fs-8"
-                >
-                  ← Trước
-                </button>
-                <button
-                  v-for="p in lastPage"
-                  :key="p"
-                  @click="changePage(p)"
-                  class="btn btn-sm rounded-pill px-2.5 py-0.5 fs-8 fw-bold"
-                  :class="currentPage === p ? 'btn-teal text-white' : 'btn-outline-secondary'"
-                >
-                  {{ p }}
-                </button>
-                <button
-                  :disabled="currentPage >= lastPage"
-                  @click="changePage(currentPage + 1)"
-                  class="btn btn-sm btn-outline-secondary rounded-pill px-2.5 py-0.5 fs-8"
-                >
-                  Sau →
-                </button>
-              </div>
-            </div>
+            <!-- Pagination Bar (BasePagination) -->
+            <BasePagination
+              v-if="!viewAll && filteredCount > 0"
+              v-model:page="currentPage"
+              v-model:perPage="perPage"
+              :total="filteredCount"
+              :pageSizeOptions="[10, 20, 50]"
+              @change="onLeaderboardPageChange"
+            />
           </div>
         </div>
       </div>
@@ -594,18 +585,33 @@
             </button>
           </div>
         </div>
+
+        <!-- Rooms Pagination -->
+        <BasePagination
+          v-if="roomsPagination.total > 0"
+          class="mt-3 rounded-4 border shadow-2xs"
+          v-model:page="roomsPagination.page"
+          v-model:perPage="roomsPagination.per_page"
+          :total="roomsPagination.total"
+          :pageSizeOptions="[6, 12, 24]"
+          @change="onRoomsPageChange"
+        />
       </div>
     </div>
 
-    <!-- Password Modal -->
-    <div class="modal fade" id="passwordModal" tabindex="-1" aria-hidden="true">
-      <div class="modal-dialog modal-dialog-centered modal-sm">
-        <div class="modal-content rounded-4 border-0 shadow">
-          <div class="modal-header border-bottom py-2.5">
-            <h6 class="modal-title fw-bold text-teal"><i class="bi bi-lock-fill me-1"></i> Mật khẩu phòng thi</h6>
-            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+    <!-- Password Modal (Teleported to body to prevent backdrop stacking issues) -->
+    <Teleport to="body">
+      <div
+        v-if="showPasswordModal"
+        class="ox-arena-modal-backdrop d-flex align-items-center justify-content-center p-3"
+        @mousedown.self="showPasswordModal = false"
+      >
+        <div class="modal-content rounded-4 border shadow-lg bg-card-custom w-100" style="max-width: 380px;">
+          <div class="modal-header border-bottom py-2.5 px-3.5 d-flex justify-content-between align-items-center">
+            <h6 class="modal-title fw-bold text-teal mb-0"><i class="bi bi-lock-fill me-1"></i> Mật khẩu phòng thi</h6>
+            <button type="button" class="btn-close" @click="showPasswordModal = false" aria-label="Close"></button>
           </div>
-          <div class="modal-body p-3">
+          <div class="modal-body p-3.5">
             <div v-if="passwordError" class="alert alert-danger py-2 px-2.5 fs-8 rounded-3 mb-2">
               <i class="bi bi-exclamation-triangle-fill me-1"></i> {{ passwordError }}
             </div>
@@ -620,14 +626,12 @@
                 placeholder="Mật khẩu..."
                 autofocus
               />
-              <div v-if="targetRoom?.room_code === 'OX-VIP99'" class="form-text fs-8 text-teal mt-1">
-                <i class="bi bi-key-fill me-1"></i> Mật khẩu lớp cô Thu Trang: <strong>123456</strong>
-              </div>
             </div>
             <button
+              type="button"
               @click="confirmJoinWithPassword"
               :disabled="isVerifyingPassword"
-              class="btn btn-teal text-white w-100 rounded-pill fw-bold fs-7"
+              class="btn btn-teal text-white w-100 rounded-pill py-2 fw-bold fs-7"
             >
               <span v-if="isVerifyingPassword" class="spinner-border spinner-border-sm me-1" role="status"></span>
               <span>{{ isVerifyingPassword ? 'Đang kiểm tra...' : 'Xác nhận & Vào phòng' }}</span>
@@ -635,20 +639,24 @@
           </div>
         </div>
       </div>
-    </div>
+    </Teleport>
 
-    <!-- Create Room Modal -->
-    <div class="modal fade" id="createRoomModal" tabindex="-1" aria-hidden="true">
-      <div class="modal-dialog modal-dialog-centered modal-lg">
-        <div class="modal-content rounded-4 border-0 shadow-lg">
-          <div class="modal-header border-bottom py-3 px-4">
+    <!-- Create Room Modal (Teleported to body to prevent backdrop occlusion) -->
+    <Teleport to="body">
+      <div
+        v-if="showCreateModal"
+        class="ox-arena-modal-backdrop d-flex align-items-center justify-content-center p-2 p-md-3"
+        @mousedown.self="showCreateModal = false"
+      >
+        <div class="modal-content rounded-4 border shadow-2xl bg-card-custom w-100 overflow-hidden" style="max-width: 760px; max-height: 92vh; display: flex; flex-direction: column;">
+          <div class="modal-header border-bottom py-3 px-4 d-flex justify-content-between align-items-center shrink-0">
             <div>
               <h5 class="modal-title fw-black text-teal mb-0"><i class="bi bi-plus-circle-fill me-1.5"></i> Mở Phòng Thi Đua Quiz Mới</h5>
-              <div class="text-muted fs-8">Tùy chỉnh nguồn câu hỏi, thời gian, điểm thưởng và mật khẩu</div>
+              <div class="text-muted fs-8">Tùy chỉnh nguồn câu hỏi, bậc CEFR, thời gian, điểm thưởng và mật khẩu</div>
             </div>
-            <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            <button type="button" class="btn-close" @click="showCreateModal = false" aria-label="Close"></button>
           </div>
-          <div class="modal-body p-4">
+          <div class="modal-body p-4 overflow-y-auto">
             <!-- Room Title -->
             <div class="mb-3">
               <label class="form-label fs-7 fw-bold">Tên phòng thi:</label>
@@ -689,20 +697,25 @@
               </div>
 
               <div v-else class="col-12 col-md-6">
-                <label class="form-label fs-7 fw-bold">Cấp độ & Phân loại:</label>
-                <div class="p-2 rounded-3 bg-light border fs-8 text-muted d-flex align-items-center gap-2">
-                  <i class="bi bi-check2-circle text-teal"></i>
-                  <span>{{ newRoom.category === 'grammar' ? 'Bao gồm toàn bộ 12 thì & câu bị động' : 'Bao phủ từ vựng Oxford theo CEFR A1 - C1' }}</span>
-                </div>
+                <label class="form-label fs-7 fw-bold">Bậc từ vựng CEFR:</label>
+                <select v-model="newRoom.cefr_level" class="form-select rounded-3">
+                  <option value="">Tất cả bậc (A1 – C2)</option>
+                  <option value="A1">A1 – Cơ bản</option>
+                  <option value="A2">A2 – Sơ cấp</option>
+                  <option value="B1">B1 – Trung cấp</option>
+                  <option value="B2">B2 – Trung cao cấp</option>
+                  <option value="C1">C1 – Cao cấp</option>
+                  <option value="C2">C2 – Thành thạo</option>
+                </select>
               </div>
             </div>
 
             <!-- Questions count & Time per question -->
             <div class="row g-3 mb-3">
               <div class="col-12 col-md-6">
-                <label class="form-label fs-8 fw-bold text-muted">Số lượng câu hỏi:</label>
+                <label class="form-label fs-8 fw-bold text-muted">Số lượng câu hỏi (3 – 30):</label>
                 <div class="input-group">
-                  <input type="number" min="3" max="50" v-model.number="newRoom.questions_count" class="form-control" placeholder="10" />
+                  <input type="number" min="3" max="30" v-model.number="newRoom.questions_count" class="form-control" placeholder="10" />
                   <button class="btn btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown">Gợi ý</button>
                   <ul class="dropdown-menu dropdown-menu-end">
                     <li><a class="dropdown-item fs-8" href="#" @click.prevent="newRoom.questions_count = 5">5 câu (Nhanh)</a></li>
@@ -762,14 +775,14 @@
               </div>
             </div>
 
-            <button @click="submitCreateRoom" class="btn btn-teal text-white w-100 rounded-pill py-3 fw-bold fs-6 shadow-sm d-flex align-items-center justify-content-center gap-2">
+            <button type="button" @click="submitCreateRoom" class="btn btn-teal text-white w-100 rounded-pill py-3 fw-bold fs-6 shadow-sm d-flex align-items-center justify-content-center gap-2">
               <i class="bi bi-lightning-charge-fill"></i>
               <span>Khởi tạo phòng thi & Vào sảnh đấu</span>
             </button>
           </div>
         </div>
       </div>
-    </div>
+    </Teleport>
   </div>
 </template>
 
@@ -779,6 +792,7 @@ import { useRouter, useRoute } from 'vue-router'
 import axios from 'axios'
 import * as bootstrap from 'bootstrap'
 import { useToast } from '@/composables/useToast'
+import BasePagination from '@/components/BasePagination.vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -807,10 +821,22 @@ const totalLearners = ref(0)
 const totalSystemXp = ref(0)
 const filteredCount = ref(0)
 const currentPage = ref(1)
+const perPage = ref(20)
 const lastPage = ref(1)
 const viewAll = ref(false)
 const searchQuery = ref('')
 const selectedTier = ref('all')
+const selectedPeriod = ref('all')
+const openRoomsCount = ref(0)
+const showCreateModal = ref(false)
+const showPasswordModal = ref(false)
+const roomsPagination = ref({ page: 1, per_page: 12, total: 0 })
+
+const periodFilters = [
+  { id: 'all', label: 'Tất cả' },
+  { id: 'week', label: 'Tuần này' },
+  { id: 'month', label: 'Tháng này' }
+]
 
 const leaderboardFilters = [
   { type: 'all_xp', label: '🌟 Tổng XP', icon: 'bi-stars' },
@@ -830,6 +856,7 @@ const categories = [
 const newRoom = ref({
   title: '',
   category: 'vocab_3000',
+  cefr_level: '',
   selected_day: 1,
   selected_topic_id: null,
   questions_count: 10,
@@ -879,20 +906,28 @@ const FALLBACK_LEARNERS = [
   { rank: 10, trend: 1, user_id: 10, name: 'Hồ Tấn Tài', email: 'tantai@oxvocab.com', avatar_url: 'https://api.dicebear.com/7.x/bottts/svg?seed=HoTanTai', role: 'user', xp_points: 620, streak_days: 4, arena_score: 0, arena_matches: 0, mastered_words: 22, tier_name: 'Bạc', tier_badge: '🥈', tier_class: 'tier-silver', tier_key: 'silver', is_current_user: false, server_cluster: 'Global VN-01' },
 ]
 
-// Luôn đảm bảo top 3 bục vinh quang (Podium) có đủ 3 vị trí danh giá
+// Top 3 bục vinh quang (Podium) lấy trực tiếp từ dữ liệu thực MySQL
 const topThreePodium = computed(() => {
-  if (leaderboardData.value && leaderboardData.value.length >= 3) {
-    return leaderboardData.value.slice(0, 3)
-  }
-  const merged = [...(leaderboardData.value || [])]
-  for (const fb of FALLBACK_LEARNERS) {
-    if (merged.length >= 3) break
-    if (!merged.some(u => u.name === fb.name || u.email === fb.email)) {
-      merged.push({ ...fb, rank: merged.length + 1 })
-    }
-  }
-  return merged.slice(0, 3)
+  return (leaderboardData.value || []).slice(0, 3)
 })
+
+const changePeriod = (p) => {
+  selectedPeriod.value = p
+  currentPage.value = 1
+  loadLeaderboard()
+}
+
+const onLeaderboardPageChange = ({ page, per_page }) => {
+  currentPage.value = page
+  perPage.value = per_page
+  loadLeaderboard()
+}
+
+const onRoomsPageChange = ({ page, per_page }) => {
+  roomsPagination.value.page = page
+  roomsPagination.value.per_page = per_page
+  loadRooms()
+}
 
 const changeLeaderboardType = (type) => {
   currentLeaderboardType.value = type
@@ -905,32 +940,37 @@ const loadLeaderboard = async () => {
   try {
     const params = {
       type: currentLeaderboardType.value,
+      period: selectedPeriod.value,
       search: searchQuery.value,
       tier: selectedTier.value,
       all: viewAll.value ? 'true' : 'false',
       page: currentPage.value,
-      per_page: viewAll.value ? 'all' : '50'
+      per_page: viewAll.value ? 'all' : perPage.value
     }
     const res = await axios.get('/api/arena/leaderboard', { params })
     const payload = res.data.data
     const serverList = payload.leaderboard || []
     
-    // Nếu server trả về danh sách có dữ liệu -> nạp dữ liệu server
-    if (serverList.length > 0) {
+    if (typeof payload.open_rooms_count === 'number') {
+      openRoomsCount.value = payload.open_rooms_count
+    }
+
+    if (payload && Array.isArray(payload.leaderboard)) {
       leaderboardData.value = serverList
       myRankData.value = payload.my_rank || null
-      totalLearners.value = payload.total_learners || serverList.length
-      totalSystemXp.value = payload.total_system_xp || 40100
-      filteredCount.value = payload.filtered_count || serverList.length
+      totalLearners.value = payload.total_learners ?? serverList.length
+      totalSystemXp.value = payload.total_system_xp ?? 0
+      filteredCount.value = payload.filtered_count ?? serverList.length
       currentPage.value = payload.current_page || 1
       lastPage.value = payload.last_page || 1
     } else {
-      // Trường hợp database server chưa seed: nạp dữ liệu tiêu chuẩn để bục vinh quang luôn hiển thị
-      useFallbackLeaderboard()
+      leaderboardData.value = []
+      filteredCount.value = 0
     }
   } catch (err) {
-    console.warn('Backend chưa sẵn sàng route hoặc đang load: Sử dụng bộ dữ liệu danh giá chuẩn', err)
-    useFallbackLeaderboard()
+    console.warn('Không thể tải bảng xếp hạng:', err)
+    leaderboardData.value = []
+    filteredCount.value = 0
   } finally {
     isLoadingLeaderboard.value = false
   }
@@ -982,8 +1022,24 @@ const useFallbackLeaderboard = () => {
 const loadRooms = async () => {
   isLoadingRooms.value = true
   try {
-    const res = await axios.get('/api/arena/rooms')
+    const res = await axios.get('/api/arena/rooms', {
+      params: {
+        category: selectedCategory.value !== 'all' ? selectedCategory.value : undefined,
+        page: roomsPagination.value.page,
+        per_page: roomsPagination.value.per_page
+      }
+    })
     rooms.value = res.data.data || []
+    if (res.data.pagination) {
+      roomsPagination.value = {
+        page: res.data.pagination.page || 1,
+        per_page: res.data.pagination.per_page || roomsPagination.value.per_page,
+        total: res.data.pagination.total || rooms.value.length
+      }
+      openRoomsCount.value = roomsPagination.value.total
+    } else {
+      openRoomsCount.value = rooms.value.length
+    }
   } catch (err) {
     console.error('Failed to load arena rooms:', err)
   } finally {
@@ -1010,12 +1066,8 @@ const joinRoom = (room) => {
   passwordError.value = ''
   if (room.has_password) {
     targetRoom.value = room
-    roomPassword.value = room.room_code === 'OX-VIP99' ? '123456' : ''
-    const modalEl = document.getElementById('passwordModal')
-    if (modalEl) {
-      const modal = bootstrap.Modal.getOrCreateInstance(modalEl)
-      modal.show()
-    }
+    roomPassword.value = ''
+    showPasswordModal.value = true
   } else {
     router.push(`/arena/${room.room_code}`)
   }
@@ -1037,11 +1089,7 @@ const confirmJoinWithPassword = async () => {
       password: roomPassword.value.trim()
     })
 
-    const modalEl = document.getElementById('passwordModal')
-    if (modalEl) {
-      const modal = bootstrap.Modal.getInstance(modalEl)
-      if (modal) modal.hide()
-    }
+    showPasswordModal.value = false
 
     router.push({
       path: `/arena/${targetRoom.value.room_code}`,
@@ -1056,11 +1104,7 @@ const confirmJoinWithPassword = async () => {
 
 const openCreateModal = () => {
   newRoom.value.title = `Phòng thi đấu thử thách ${new Date().toLocaleDateString('vi-VN')}`
-  const modalEl = document.getElementById('createRoomModal')
-  if (modalEl) {
-    const modal = bootstrap.Modal.getOrCreateInstance(modalEl)
-    modal.show()
-  }
+  showCreateModal.value = true
 }
 
 const submitCreateRoom = async () => {
@@ -1071,11 +1115,7 @@ const submitCreateRoom = async () => {
 
   try {
     const res = await axios.post('/api/arena/rooms', newRoom.value)
-    const modalEl = document.getElementById('createRoomModal')
-    if (modalEl) {
-      const modal = bootstrap.Modal.getInstance(modalEl)
-      if (modal) modal.hide()
-    }
+    showCreateModal.value = false
     router.push(`/arena/${res.data.data.room_code}`)
   } catch (err) {
     console.error('Failed to create arena room:', err)
@@ -1107,6 +1147,14 @@ onMounted(() => {
 .podium-card {
   transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
   border: 1px solid transparent;
+}
+
+.ox-arena-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10050;
+  background: rgba(2, 18, 15, 0.62);
+  backdrop-filter: blur(4px);
 }
 
 .podium-card:hover {

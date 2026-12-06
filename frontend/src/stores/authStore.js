@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import axios from 'axios'
 
 import { DEFAULT_HEADER_NAV_IDS, sanitizeHeaderNavIds } from '@/constants/navCatalog'
+import { useAudioStore } from '@/stores/audioStore'
 
 export const useAuthStore = defineStore('auth', {
   state: () => ({
@@ -205,6 +206,9 @@ export const useAuthStore = defineStore('auth', {
             this.moreNavOrder = this.user.more_nav_order_json
             localStorage.setItem('oxford_more_nav_order', JSON.stringify(this.moreNavOrder))
           }
+          try {
+            useAudioStore().fetchAudioSettings()
+          } catch (_) {}
         } else {
           this.user = null
           this.stats = null

@@ -3,169 +3,194 @@
     <!-- Header -->
     <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
       <div>
-        <span class="badge bg-danger text-white rounded-pill px-3 py-1 fs-8">PHÂN QUYỀN & CHỨC VỤ</span>
-        <h2 class="fw-black text-teal mb-0">Quản Lý Học Viên & Danh Sách Quyền Hạn</h2>
-        <div class="text-muted fs-7">Cấp vai trò, gán danh sách chức năng chi tiết và giám sát tiến độ của từng tài khoản</div>
+        <span class="badge bg-danger text-white rounded-pill px-3 py-1 fs-8">QUẢN TRỊ TÀI KHOẢN &amp; TIẾN ĐỘ</span>
+        <h2 class="fw-black text-teal mb-0">Quản Lý Học Viên, Phân Quyền &amp; Khóa/Mở</h2>
+        <div class="text-muted fs-7">Giám sát biểu đồ XP theo ngày, lịch nhiệt 365 ngày, phân quyền RBAC và khóa/mở tài khoản trực tiếp trên MySQL</div>
       </div>
 
       <div class="d-flex gap-2 flex-wrap">
-        <router-link v-if="authStore.canManageRoles" to="/admin/roles" class="btn btn-outline-danger btn-sm rounded-pill px-3 py-2 shadow-sm fw-bold">
-          <i class="bi bi-shield-lock-fill me-1"></i> Quản lý Chức vụ & Đóng gói →
+        <router-link v-if="authStore.canManageRoles || authStore.isAdmin" to="/admin/roles" class="btn btn-outline-danger btn-sm rounded-pill px-3 py-2 shadow-sm fw-bold ox-nowrap-btn">
+          <i class="bi bi-shield-lock-fill me-1"></i> Ma trận Chức vụ →
         </router-link>
-        <button v-if="authStore.canManageUsers" @click="openCreateUserModal" class="btn btn-teal btn-sm rounded-pill px-3 py-2 shadow-sm fw-bold">
+        <button v-if="authStore.canManageUsers || authStore.isAdmin" @click="openCreateUserModal" class="btn btn-teal text-white btn-sm rounded-pill px-3.5 py-2 shadow-sm fw-bold ox-nowrap-btn">
           <i class="bi bi-person-plus-fill me-1"></i> Thêm tài khoản mới
         </button>
       </div>
     </div>
 
-    <!-- Available Roles & Permissions Summary Card -->
-    <div class="card p-3 p-md-4 rounded-4 shadow-sm border bg-card-custom mb-4">
-      <h6 class="fw-bold text-teal mb-2"><i class="bi bi-shield-check me-1 text-success"></i> Ma Trận Quyền Hạn Hệ Thống (RBAC)</h6>
-      <div class="row g-3 fs-8">
-        <div class="col-12 col-md-4">
-          <div class="p-3 rounded-3 bg-danger-subtle border border-danger-subtle h-100">
-            <span class="badge bg-danger text-white mb-1">Admin (Quản trị viên)</span>
-            <div class="fw-bold text-danger">Toàn quyền hệ thống</div>
-            <div class="text-muted">Quản trị toàn bộ từ điển, cụm từ, tài khoản, reset tiến độ và phân quyền.</div>
+    <!-- Search & Server-Side Filters -->
+    <div class="card p-3 rounded-4 shadow-sm border bg-card-custom mb-4">
+      <div class="row g-2 align-items-center">
+        <div class="col-12 col-md-5">
+          <div class="input-group">
+            <span class="input-group-text bg-body-tertiary border-end-0"><i class="bi bi-search text-teal"></i></span>
+            <input
+              v-model="searchUser"
+              @input="debouncedFetchUsers"
+              type="text"
+              placeholder="Tìm theo họ tên hoặc email..."
+              class="form-control border-start-0 py-2 fs-7"
+            />
           </div>
         </div>
-        <div class="col-12 col-md-4">
-          <div class="p-3 rounded-3 bg-warning-subtle border border-warning-subtle h-100">
-            <span class="badge bg-warning text-dark mb-1">Moderator (Điều hành viên / Giáo viên)</span>
-            <div class="fw-bold text-warning-emphasis">Quản lý nội dung học</div>
-            <div class="text-muted">Biên tập từ vựng, tạo câu ví dụ qua AI, quản lý cụm từ và xem báo cáo.</div>
-          </div>
+
+        <div class="col-6 col-md-3">
+          <select v-model="roleFilter" @change="onFilterChange" class="form-select py-2 fs-7 rounded-3">
+            <option value="all">Tất cả chức vụ</option>
+            <option value="admin">Admin (Quản trị)</option>
+            <option value="moderator">Moderator (Nội dung)</option>
+            <option value="editor">Editor (Biên tập)</option>
+            <option value="tutor">Tutor (Trợ giảng)</option>
+            <option value="user">Learner (Học viên)</option>
+          </select>
         </div>
-        <div class="col-12 col-md-4">
-          <div class="p-3 rounded-3 bg-secondary-subtle border border-secondary-subtle h-100">
-            <span class="badge bg-secondary text-white mb-1">User (Học viên)</span>
-            <div class="fw-bold text-secondary-emphasis">Học tập & Tích lũy tiến độ</div>
-            <div class="text-muted">Truy cập toàn bộ 3000 từ, luyện nói, làm trắc nghiệm, tích điểm XP và chuỗi ngày.</div>
-          </div>
+
+        <div class="col-6 col-md-2">
+          <select v-model="lockFilter" @change="onFilterChange" class="form-select py-2 fs-7 rounded-3">
+            <option value="all">Mọi trạng thái</option>
+            <option value="active">Đang hoạt động</option>
+            <option value="locked">Đã khóa</option>
+          </select>
+        </div>
+
+        <div class="col-12 col-md-2 text-md-end fs-8 text-muted">
+          Tổng số: <strong class="text-teal fs-7">{{ totalUsers }}</strong>
         </div>
       </div>
     </div>
 
     <!-- Users Table -->
     <div class="card rounded-4 border shadow-sm bg-card-custom overflow-hidden mb-4">
-      <div class="card-header bg-teal text-white py-2.5 py-md-3 px-3 px-md-4 d-flex flex-column flex-sm-row justify-content-between align-items-start align-items-sm-center gap-2">
-        <h6 class="mb-0 fw-bold">Danh Sách Học Viên & Trạng Thái Phân Quyền ({{ users.length }})</h6>
-        <div class="d-flex gap-2 w-100 w-sm-auto justify-content-end">
-          <input
-            v-model="searchUser"
-            type="text"
-            placeholder="Tìm tên, email..."
-            class="form-control form-control-sm rounded-pill px-3 fs-8 w-100 w-sm-auto"
-            style="min-width: 180px; max-width: 260px;"
-          />
-        </div>
-      </div>
-
       <div class="table-responsive">
         <table class="table table-hover align-middle mb-0">
           <thead class="table-light fs-8 text-uppercase">
             <tr>
-              <th style="width: 50px;">ID</th>
-              <th>Họ & Tên</th>
-              <th>Email</th>
-              <th>Chức vụ (Role)</th>
-              <th>Danh sách Quyền hạn (Permissions)</th>
+              <th class="col-stt">ID</th>
+              <th style="min-width: 210px;">Học viên &amp; Email</th>
+              <th>Chức vụ &amp; Trạng thái</th>
               <th class="text-center">XP</th>
               <th class="text-center">Chuỗi</th>
               <th>Từ đã thuộc</th>
-              <th class="text-center">Thao tác</th>
+              <th class="col-actions text-end pe-3">Thao tác</th>
             </tr>
           </thead>
           <tbody class="fs-7">
-            <tr v-for="u in paginatedUsers" :key="u.id">
-              <td class="text-muted fw-bold">{{ u.id }}</td>
+            <tr v-for="u in users" :key="u.id" :class="u.is_locked ? 'opacity-75' : ''">
+              <td class="col-stt text-muted fw-bold">{{ u.id }}</td>
               <td>
                 <div class="d-flex align-items-center gap-2">
-                  <div class="rounded-circle bg-teal text-white d-flex align-items-center justify-content-center fw-bold fs-8" style="width: 28px; height: 28px;">
+                  <div class="rounded-circle bg-teal text-white d-flex align-items-center justify-content-center fw-bold fs-8 shrink-0" style="width: 32px; height: 32px;">
                     {{ (u.name || 'U')[0].toUpperCase() }}
                   </div>
-                  <span class="fw-bold text-teal">{{ u.name }}</span>
+                  <div class="min-w-0">
+                    <div class="fw-bold text-teal">{{ u.name }}</div>
+                    <div class="text-muted fs-8 text-nowrap">{{ u.email }}</div>
+                  </div>
                 </div>
-              </td>
-              <td class="text-muted fs-8">{{ u.email }}</td>
-              <td>
-                <span class="badge px-2.5 py-1 rounded-pill" :class="
-                  u.role === 'admin' ? 'bg-danger text-white' :
-                  u.role === 'moderator' ? 'bg-warning text-dark' :
-                  u.role === 'editor' ? 'bg-primary text-white' :
-                  u.role === 'tutor' ? 'bg-info text-dark' : 'bg-secondary text-white'
-                ">
-                  {{
-                    u.role === 'admin' ? 'Admin' :
-                    u.role === 'moderator' ? 'Moderator' :
-                    u.role === 'editor' ? 'Editor' :
-                    u.role === 'tutor' ? 'Tutor' : 'Learner'
-                  }}
-                </span>
               </td>
               <td>
-                <div class="d-flex gap-1 flex-wrap" style="max-width: 250px;">
-                  <template v-if="u.role === 'admin'">
-                    <span class="badge bg-danger-subtle text-danger border border-danger-subtle" style="font-size: 10px;">Toàn quyền (All Permissions)</span>
-                  </template>
-                  <template v-else-if="u.permissions && u.permissions.length > 0">
-                    <span v-for="perm in u.permissions" :key="perm" class="badge bg-primary-subtle text-primary border border-primary-subtle" style="font-size: 10px;">
-                      {{ permName(perm) }}
-                    </span>
-                  </template>
-                  <template v-else>
-                    <span class="text-muted fs-8 fst-italic">Quyền học viên mặc định</span>
-                  </template>
+                <div class="d-flex align-items-center gap-1.5 flex-wrap">
+                  <span
+                    class="badge px-2.5 py-1 rounded-pill"
+                    :class="
+                      u.role === 'admin' ? 'bg-danger text-white' :
+                      u.role === 'moderator' ? 'bg-warning text-dark' :
+                      u.role === 'editor' ? 'bg-primary text-white' :
+                      u.role === 'tutor' ? 'bg-info text-dark' : 'bg-secondary text-white'
+                    "
+                  >
+                    {{ u.role === 'admin' ? 'Admin' : u.role === 'moderator' ? 'Moderator' : u.role === 'editor' ? 'Editor' : u.role === 'tutor' ? 'Tutor' : 'Learner' }}
+                  </span>
+                  <span v-if="u.is_locked" class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill px-2 py-0.5 fs-9">
+                    <i class="bi bi-lock-fill me-0.5"></i>Đã khóa
+                  </span>
+                  <span v-else class="badge bg-success-subtle text-success border border-success-subtle rounded-pill px-2 py-0.5 fs-9">
+                    Hoạt động
+                  </span>
                 </div>
               </td>
-              <td class="text-center fw-bold text-primary">{{ u.xp_points }}</td>
-              <td class="text-center text-warning fw-bold">{{ u.streak_days }} ngày</td>
+              <td class="text-center fw-black text-primary text-nowrap">{{ (u.xp_points || 0).toLocaleString() }} XP</td>
+              <td class="text-center text-warning fw-bold text-nowrap">🔥 {{ u.streak_days || 0 }}d</td>
               <td>
-                <div class="d-flex align-items-baseline gap-1">
-                  <span class="fw-black text-success fs-6">{{ u.total_mastered_words ?? (u.mastered_words + (u.curriculum_remembered || 0) + (u.mastered_phrases || 0)) }}</span>
-                  <span class="fs-8 text-muted fw-semibold">từ đã thuộc</span>
-                </div>
-                <div class="text-muted d-flex align-items-center gap-1 mt-0.5 flex-wrap" style="font-size: 11px;">
-                  <span class="badge bg-body-tertiary text-dark-emphasis border px-1.5 py-0.5">{{ u.mastered_words }} Oxford</span>
-                  <span class="badge bg-body-tertiary text-dark-emphasis border px-1.5 py-0.5">{{ u.curriculum_remembered || 0 }} Lộ trình</span>
-                  <span class="badge bg-body-tertiary text-dark-emphasis border px-1.5 py-0.5">{{ u.mastered_phrases || 0 }} Cụm từ</span>
+                <div class="d-flex align-items-baseline gap-1 text-nowrap">
+                  <span class="fw-black text-success fs-6">{{ u.total_mastered_words ?? u.mastered_words ?? 0 }}</span>
+                  <span class="fs-8 text-muted">từ</span>
                 </div>
               </td>
-              <td class="text-center">
-                <div class="btn-group btn-group-sm">
-                  <button v-if="authStore.canViewStudents || authStore.canViewStudentProgress || authStore.isAdmin" @click="openUserDetailModal(u)" class="btn btn-outline-teal" title="Xem chi tiết tiến độ học viên">
-                    <i class="bi bi-eye"></i>
+              <td class="col-actions text-end pe-3">
+                <div class="d-inline-flex align-items-center gap-1 flex-nowrap">
+                  <button
+                    @click="openUserDetailModal(u)"
+                    class="btn btn-sm btn-outline-teal rounded-pill px-2 py-0.5 fs-8 fw-semibold ox-nowrap-btn"
+                    title="Xem chi tiết tiến độ, biểu đồ XP & Heatmap"
+                  >
+                    <i class="bi bi-bar-chart-fill me-1"></i>Chi tiết
                   </button>
-                  <button v-if="authStore.canManageUsers" @click="openEditUserModal(u)" class="btn btn-outline-secondary" title="Sửa thông tin tài khoản">
-                    <i class="bi bi-pencil"></i>
+                  <button
+                    v-if="authStore.canManageUsers || authStore.isAdmin"
+                    @click="openEditUserModal(u)"
+                    class="btn btn-sm btn-outline-secondary rounded-pill px-2 py-0.5 fs-8 fw-semibold ox-nowrap-btn"
+                    title="Sửa tài khoản"
+                  >
+                    Sửa
                   </button>
-                  <button v-if="authStore.canManageRoles" @click="openRoleModal(u)" class="btn btn-outline-primary" title="Phân quyền chức vụ">
+                  <button
+                    v-if="authStore.canManageRoles || authStore.isAdmin"
+                    @click="openRoleModal(u)"
+                    class="btn btn-sm btn-outline-primary rounded-pill px-2 py-0.5 fs-8 ox-nowrap-btn"
+                    title="Phân quyền RBAC"
+                  >
                     <i class="bi bi-shield-lock"></i>
                   </button>
-                  <button v-if="authStore.hasPermission('reset_progress') || authStore.canManageUsers" @click="confirmResetProgress(u)" class="btn btn-outline-warning" title="Reset toàn bộ quá trình học">
+                  <button
+                    v-if="(authStore.canManageUsers || authStore.isAdmin) && u.email !== 'cuongphung1810@gmail.com'"
+                    @click="toggleLockAccount(u)"
+                    class="btn btn-sm rounded-pill px-2 py-0.5 fs-8 fw-semibold ox-nowrap-btn"
+                    :class="u.is_locked ? 'btn-success text-white' : 'btn-outline-warning'"
+                    :title="u.is_locked ? 'Mở khóa tài khoản' : 'Khóa tài khoản'"
+                  >
+                    {{ u.is_locked ? 'Mở khóa' : 'Khóa' }}
+                  </button>
+                  <button
+                    v-if="authStore.hasPermission('reset_progress') || authStore.canManageUsers || authStore.isAdmin"
+                    @click="confirmResetProgress(u)"
+                    class="btn btn-sm btn-outline-secondary rounded-pill px-2 py-0.5 fs-8 ox-nowrap-btn"
+                    title="Reset tiến độ"
+                  >
                     <i class="bi bi-arrow-counterclockwise"></i>
                   </button>
-                  <button v-if="authStore.canManageUsers" @click="confirmDeleteUser(u)" class="btn btn-outline-danger" title="Xóa tài khoản" :disabled="u.email === 'cuongphung1810@gmail.com'">
-                    <i class="bi bi-trash"></i>
+                  <button
+                    v-if="(authStore.canManageUsers || authStore.isAdmin) && u.email !== 'cuongphung1810@gmail.com'"
+                    @click="confirmDeleteUser(u)"
+                    class="btn btn-sm btn-outline-danger rounded-pill px-2 py-0.5 fs-8 fw-semibold ox-nowrap-btn"
+                    title="Xóa tài khoản"
+                  >
+                    <i class="bi bi-trash3"></i>
                   </button>
                 </div>
+              </td>
+            </tr>
+            <tr v-if="users.length === 0">
+              <td colspan="7" class="text-center py-5 text-muted">
+                {{ isLoading ? 'Đang tải danh sách học viên...' : 'Không tìm thấy học viên nào khớp bộ lọc.' }}
               </td>
             </tr>
           </tbody>
         </table>
       </div>
 
-      <!-- Smart 50-Item Pagination -->
-      <SmartPagination
-        v-model:currentPage="currentPage"
-        v-model:pageSize="pageSize"
-        :totalItems="filteredUsers.length"
-        :pageSizeOptions="[25, 50, 100, 200]"
+      <BasePagination
+        v-if="totalUsers > 0"
+        v-model:page="currentPage"
+        v-model:perPage="pageSize"
+        :total="totalUsers"
+        :pageSizeOptions="[10, 20, 50, 100]"
+        @change="onPageChange"
       />
     </div>
 
     <!-- MODAL: PHÂN QUYỀN & CHỨC VỤ -->
-    <div v-if="selectedUserForRole" class="modal fade show d-block" style="background: rgba(0,0,0,0.6);" tabindex="-1">
+    <div v-if="selectedUserForRole" class="modal fade show d-block" style="background: rgba(0,0,0,0.6); z-index: 1085;" tabindex="-1">
       <div class="modal-dialog modal-dialog-centered">
         <div class="modal-content rounded-4 border-0 shadow bg-card-custom">
           <div class="modal-header bg-teal text-white py-3">
@@ -178,15 +203,15 @@
             <div class="mb-3">
               <label class="form-label fs-7 fw-bold mb-1">Chọn Chức Vụ (Role):</label>
               <select v-model="roleForm.role" class="form-select rounded-3 fs-7">
-                <option value="admin">Quản trị viên Cấp cao (Super Admin) - Toàn quyền</option>
+                <option value="admin">Quản trị viên Cấp cao (Super Admin)</option>
                 <option value="moderator">Quản trị nội dung (Content Moderator)</option>
                 <option value="editor">Biên tập viên (Vocabulary Editor)</option>
-                <option value="tutor">Trợ giảng / Giáo viên (Tutor / Instructor)</option>
+                <option value="tutor">Trợ giảng / Giáo viên (Tutor)</option>
                 <option value="user">Học viên tiêu chuẩn (Standard Learner)</option>
               </select>
             </div>
 
-            <div v-if="roleForm.role !== 'admin'" class="mb-3">
+            <div v-if="roleForm.role !== 'admin'" class="mb-3" style="max-height: 280px; overflow-y: auto;">
               <label class="form-label fs-7 fw-bold mb-2">Danh Sách Quyền Hạn Chi Tiết:</label>
               <div class="d-flex flex-column gap-2">
                 <div v-for="p in availablePermissions" :key="p.key" class="form-check">
@@ -199,7 +224,7 @@
                   />
                   <label class="form-check-label fs-7" :for="'perm_' + p.key">
                     <strong>{{ p.name }}</strong>
-                    <span class="badge bg-secondary-subtle text-secondary ms-1 fs-8">{{ p.category }}</span>
+                    <span class="badge bg-secondary-subtle text-secondary-emphasis ms-1 fs-8">{{ p.category }}</span>
                   </label>
                 </div>
               </div>
@@ -210,10 +235,10 @@
             </div>
           </div>
           <div class="modal-footer border-top py-2.5">
-            <button @click="selectedUserForRole = null" type="button" class="btn btn-secondary btn-sm rounded-pill px-3">
+            <button @click="selectedUserForRole = null" type="button" class="btn btn-outline-secondary btn-sm rounded-pill px-3">
               Hủy
             </button>
-            <button @click="saveRoleAndPermissions" type="button" class="btn btn-teal btn-sm rounded-pill px-4 fw-bold">
+            <button @click="saveRoleAndPermissions" type="button" class="btn btn-teal text-white btn-sm rounded-pill px-4 fw-bold">
               Lưu Phân Quyền
             </button>
           </div>
@@ -246,11 +271,11 @@
           <div class="col-12 col-md-3">
             <label class="form-label fs-8 fw-bold">Chức vụ</label>
             <select v-model="userForm.role" class="form-select rounded-3 fs-7">
-              <option value="user">Học viên (Learner)</option>
-              <option value="tutor">Trợ giảng (Tutor)</option>
-              <option value="editor">Biên tập viên (Editor)</option>
+              <option value="user">Học viên</option>
+              <option value="tutor">Trợ giảng</option>
+              <option value="editor">Biên tập viên</option>
               <option value="moderator">Quản trị nội dung</option>
-              <option value="admin">Quản trị viên (Admin)</option>
+              <option value="admin">Admin</option>
             </select>
           </div>
           <div class="col-12 col-md-3">
@@ -275,62 +300,129 @@
       </form>
     </BaseModal>
 
-    <!-- MODAL: CHI TIẾT TIẾN ĐỘ HỌC VIÊN -->
+    <!-- MODAL: CHI TIẾT TIẾN ĐỘ, BIỂU ĐỒ XP 30 NGÀY, HEATMAP 365 & LỊCH SỬ XP -->
     <BaseModal
       v-model="showDetailModal"
-      :title="`Chi Tiết Tiến Độ: ${detailUser?.name || ''}`"
+      :title="`Hồ Sơ Chi Tiết Học Viên: ${detailUser?.name || ''}`"
       icon="bi bi-bar-chart-line-fill"
-      maxWidth="700px"
+      maxWidth="860px"
       hideFooter
     >
-      <div v-if="isLoadingDetail" class="text-center py-4">
+      <div v-if="isLoadingDetail" class="text-center py-5">
         <div class="spinner-border text-teal"></div>
+        <div class="fs-8 text-muted mt-2">Đang tải biểu đồ XP, Heatmap 365 ngày &amp; lịch sử học tập...</div>
       </div>
-      <div v-else-if="detailData">
-        <div class="row g-2 mb-3">
-          <div class="col-6 col-sm-3">
-            <div class="p-3 rounded-3 bg-body-tertiary border text-center">
-              <div class="fs-8 text-muted">XP tích lũy</div>
-              <div class="fs-4 fw-black text-teal">{{ detailData.user?.xp_points ?? 0 }}</div>
+
+      <div v-else-if="detailData" class="d-flex flex-column gap-3.5">
+        <!-- Summary Metrics -->
+        <div class="row g-2">
+          <div class="col-6 col-md-3">
+            <div class="p-2.5 rounded-3 bg-body-tertiary border text-center">
+              <div class="fs-9 text-muted text-uppercase fw-bold">Tổng XP</div>
+              <div class="fs-4 fw-black text-teal">{{ (detailData.user?.xp_points ?? 0).toLocaleString() }}</div>
             </div>
           </div>
-          <div class="col-6 col-sm-3">
-            <div class="p-3 rounded-3 bg-body-tertiary border text-center">
-              <div class="fs-8 text-muted">Chuỗi ngày</div>
-              <div class="fs-4 fw-black text-warning">{{ detailData.user?.streak_days ?? 0 }}</div>
+          <div class="col-6 col-md-3">
+            <div class="p-2.5 rounded-3 bg-body-tertiary border text-center">
+              <div class="fs-9 text-muted text-uppercase fw-bold">Chuỗi Streak</div>
+              <div class="fs-4 fw-black text-warning">🔥 {{ detailData.user?.streak_days ?? 0 }}d</div>
             </div>
           </div>
-          <div class="col-6 col-sm-3">
-            <div class="p-3 rounded-3 bg-body-tertiary border text-center">
-              <div class="fs-8 text-muted">Oxford đã thuộc</div>
-              <div class="fs-4 fw-black text-success">{{ detailData.stats?.mastered_words ?? 0 }}</div>
+          <div class="col-6 col-md-3">
+            <div class="p-2.5 rounded-3 bg-body-tertiary border text-center">
+              <div class="fs-9 text-muted text-uppercase fw-bold">Từ Đã Thuộc</div>
+              <div class="fs-4 fw-black text-success">{{ (detailData.stats?.mastered_words ?? 0) + (detailData.stats?.curriculum_remembered ?? 0) }}</div>
             </div>
           </div>
-          <div class="col-6 col-sm-3">
-            <div class="p-3 rounded-3 bg-body-tertiary border text-center">
-              <div class="fs-8 text-muted">Bài kiểm tra</div>
-              <div class="fs-4 fw-black text-primary">{{ detailData.stats?.total_quizzes ?? 0 }}</div>
+          <div class="col-6 col-md-3">
+            <div class="p-2.5 rounded-3 bg-body-tertiary border text-center">
+              <div class="fs-9 text-muted text-uppercase fw-bold">Ngày Học / Năm</div>
+              <div class="fs-4 fw-black text-primary">{{ detailData.stats?.active_days_365 ?? 0 }}</div>
             </div>
           </div>
         </div>
-        <div v-if="detailData.recent_quizzes?.length" class="border-top pt-3">
-          <div class="fw-bold fs-7 text-teal mb-2">Lịch sử bài thi gần nhất</div>
-          <div class="list-group list-group-flush">
-            <div v-for="q in detailData.recent_quizzes" :key="q.id" class="list-group-item bg-transparent px-0 py-2 d-flex justify-content-between align-items-center fs-8">
-              <div>
-                <div class="fw-bold text-dark-emphasis">{{ q.title || q.type }}</div>
-                <div class="text-muted">{{ new Date(q.created_at).toLocaleString('vi-VN') }}</div>
-              </div>
-              <span class="badge bg-success-subtle text-success rounded-pill px-2.5 py-1 fw-bold">
-                {{ q.score }}/{{ q.total_questions }} (+{{ q.xp_earned || 0 }} XP)
-              </span>
+
+        <!-- 30-Day XP Bar Chart -->
+        <div class="p-3 rounded-4 border bg-body-tertiary">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <span class="fs-8 fw-bold text-uppercase text-muted">Biểu đồ XP 30 ngày gần nhất</span>
+            <span class="badge bg-teal-subtle text-teal rounded-pill">+{{ detailData.stats?.xp_30d ?? 0 }} XP</span>
+          </div>
+          <div class="d-flex align-items-end gap-1 overflow-x-auto pb-1" style="height: 115px;">
+            <div
+              v-for="pt in detailData.daily_activities || []"
+              :key="pt.date"
+              class="d-flex flex-column align-items-center justify-content-end h-100 flex-fill"
+              style="min-width: 18px;"
+              :title="`${pt.date}: +${pt.xp_earned} XP • ${pt.words_learned} từ`"
+            >
+              <div
+                class="w-100 rounded-top-1"
+                :style="{
+                  height: `${Math.max(4, Math.round((pt.xp_earned / detailMaxXp) * 85))}px`,
+                  background: pt.xp_earned > 0 ? '#10b981' : 'rgba(148,163,184,0.25)'
+                }"
+              ></div>
+              <span style="font-size: 8px;" class="text-muted mt-1">{{ pt.label }}</span>
             </div>
+          </div>
+        </div>
+
+        <!-- 365-Day Activity Heatmap -->
+        <div v-if="detailData.heatmap_365?.length" class="p-3 rounded-4 border bg-body-tertiary">
+          <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2">
+            <span class="fs-8 fw-bold text-uppercase text-muted">Lịch nhiệt hoạt động 365 ngày</span>
+            <span v-if="hoveredCell" class="badge bg-teal text-white rounded-pill fs-9">
+              {{ hoveredCell.date }}: +{{ hoveredCell.xp_earned }} XP • {{ hoveredCell.words_learned }} từ
+            </span>
+          </div>
+          <div class="overflow-x-auto pb-1">
+            <div class="d-grid" style="grid-template-rows: repeat(7, 10px); grid-auto-flow: column; gap: 2.5px; width: max-content;">
+              <span
+                v-for="cell in detailData.heatmap_365"
+                :key="cell.date"
+                @mouseenter="hoveredCell = cell"
+                class="rounded-1"
+                :style="{ width: '10px', height: '10px', backgroundColor: heatmapColor(cell.level) }"
+                :title="`${cell.date}: +${cell.xp_earned} XP`"
+              ></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Recent XP Logs Table -->
+        <div>
+          <div class="fw-bold fs-7 text-teal mb-2">Nhật ký nhận XP gần nhất</div>
+          <div class="table-responsive rounded-3 border" style="max-height: 220px;">
+            <table class="table table-sm table-hover align-middle mb-0 fs-8">
+              <thead class="table-light">
+                <tr>
+                  <th class="col-stt">STT</th>
+                  <th>Thời gian</th>
+                  <th>Loại</th>
+                  <th>Mô tả</th>
+                  <th class="text-end pe-3">XP</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="(lg, idx) in detailData.xp_logs || []" :key="lg.id">
+                  <td class="col-stt text-muted">{{ idx + 1 }}</td>
+                  <td class="text-nowrap text-muted">{{ lg.created_at }}</td>
+                  <td><span class="badge bg-teal-subtle text-teal rounded-pill">{{ lg.action_type }}</span></td>
+                  <td class="text-dark-emphasis">{{ lg.description }}</td>
+                  <td class="text-end pe-3 fw-bold text-success text-nowrap">+{{ lg.xp_amount }} XP</td>
+                </tr>
+                <tr v-if="!detailData.xp_logs?.length">
+                  <td colspan="5" class="text-center py-3 text-muted">Chưa có log XP nào.</td>
+                </tr>
+              </tbody>
+            </table>
           </div>
         </div>
       </div>
     </BaseModal>
 
-    <!-- MODAL: XÁC NHẬN THAO TÁC (RESET / XÓA) -->
+    <!-- MODAL: XÁC NHẬN THAO TÁC -->
     <BaseModal
       v-model="confirmModal.show"
       :title="confirmModal.title"
@@ -354,21 +446,24 @@ import { ref, computed, onMounted } from 'vue'
 import axios from 'axios'
 import { useAuthStore } from '@/stores/authStore'
 import { useToast } from '@/composables/useToast'
-import SmartPagination from '@/components/SmartPagination.vue'
+import BasePagination from '@/components/BasePagination.vue'
 import BaseModal from '@/components/BaseModal.vue'
 
 const authStore = useAuthStore()
 const toast = useToast()
 
 const users = ref([])
+const totalUsers = ref(0)
+const isLoading = ref(false)
 const searchUser = ref('')
+const roleFilter = ref('all')
+const lockFilter = ref('all')
 const currentPage = ref(1)
-const pageSize = ref(50)
+const pageSize = ref(20)
+let searchTimer = null
+
 const selectedUserForRole = ref(null)
-const roleForm = ref({
-  role: 'user',
-  permissions: [],
-})
+const roleForm = ref({ role: 'user', permissions: [] })
 
 const showUserFormModal = ref(false)
 const editingUser = ref(null)
@@ -378,20 +473,21 @@ const userForm = ref({
   email: '',
   password: '',
   role: 'user',
-  words_per_day: 15,
+  words_per_day: 15
 })
 
 const showDetailModal = ref(false)
 const detailUser = ref(null)
 const detailData = ref(null)
 const isLoadingDetail = ref(false)
+const hoveredCell = ref(null)
 
 const confirmModal = ref({
   show: false,
   title: '',
   message: '',
   danger: true,
-  onConfirm: null,
+  onConfirm: null
 })
 
 const availablePermissions = ref([
@@ -404,34 +500,72 @@ const availablePermissions = ref([
   { key: 'view_students', name: 'Xem danh sách học viên', category: 'Học viên' },
   { key: 'view_student_progress', name: 'Xem chi tiết tiến độ học viên', category: 'Học viên' },
   { key: 'reset_progress', name: 'Quyền Reset tiến độ học viên', category: 'Học viên' },
-  { key: 'manage_users', name: 'Quản lý tài khoản (Tạo/Sửa/Xóa)', category: 'Hệ thống' },
+  { key: 'manage_users', name: 'Quản lý tài khoản (Tạo/Sửa/Xóa/Khóa)', category: 'Hệ thống' },
   { key: 'manage_roles', name: 'Phân quyền & đóng gói chức vụ', category: 'Hệ thống' },
-  { key: 'view_reports', name: 'Xem thống kê toàn hệ thống', category: 'Báo cáo' },
+  { key: 'view_reports', name: 'Xem thống kê toàn hệ thống', category: 'Báo cáo' }
 ])
 
-const filteredUsers = computed(() => {
-  if (!searchUser.value.trim()) return users.value
-  const q = searchUser.value.toLowerCase().trim()
-  return users.value.filter(u => u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q))
+const detailMaxXp = computed(() => {
+  const arr = detailData.value?.daily_activities || []
+  const m = Math.max(0, ...arr.map((d) => Number(d.xp_earned || 0)))
+  return m > 0 ? m : 50
 })
 
-const paginatedUsers = computed(() => {
-  const start = (currentPage.value - 1) * pageSize.value
-  return filteredUsers.value.slice(start, start + pageSize.value)
-})
-
-const permName = (key) => {
-  const found = availablePermissions.value.find(p => p.key === key)
-  return found ? found.name.split(' (')[0] : key
+function heatmapColor(level) {
+  switch (Number(level || 0)) {
+    case 4:
+      return '#047857'
+    case 3:
+      return '#10b981'
+    case 2:
+      return '#34d399'
+    case 1:
+      return '#a7f3d0'
+    default:
+      return 'rgba(148, 163, 184, 0.22)'
+  }
 }
 
-const fetchUsers = async () => {
+const fetchUsers = async (page = currentPage.value) => {
+  isLoading.value = true
   try {
-    const res = await axios.get('/api/admin/users')
-    users.value = res.data.data || []
+    const res = await axios.get('/api/admin/users', {
+      params: {
+        page,
+        per_page: pageSize.value,
+        search: searchUser.value.trim() || undefined,
+        role: roleFilter.value !== 'all' ? roleFilter.value : undefined,
+        lock_status: lockFilter.value !== 'all' ? lockFilter.value : undefined
+      }
+    })
+    users.value = res.data?.data || []
+    const pg = res.data?.pagination || {}
+    totalUsers.value = pg.total ?? users.value.length
+    currentPage.value = pg.page ?? page
   } catch (err) {
     console.error('Failed to load users:', err)
+  } finally {
+    isLoading.value = false
   }
+}
+
+const debouncedFetchUsers = () => {
+  clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => {
+    currentPage.value = 1
+    fetchUsers(1)
+  }, 300)
+}
+
+const onFilterChange = () => {
+  currentPage.value = 1
+  fetchUsers(1)
+}
+
+const onPageChange = ({ page, per_page }) => {
+  currentPage.value = page
+  pageSize.value = per_page
+  fetchUsers(page)
 }
 
 const fetchAvailablePermissions = async () => {
@@ -440,25 +574,34 @@ const fetchAvailablePermissions = async () => {
     if (res.data?.data?.permissions?.length) {
       availablePermissions.value = res.data.data.permissions
     }
-  } catch (e) {}
+  } catch (_) {}
+}
+
+const toggleLockAccount = async (user) => {
+  try {
+    const res = await axios.post(`/api/admin/users/${user.id}/toggle-lock`)
+    user.is_locked = Boolean(res.data?.data?.is_locked)
+    toast.success(res.data?.message || 'Đã cập nhật trạng thái khóa tài khoản.', 'Quản lý Tài khoản')
+  } catch (err) {
+    toast.error(err.response?.data?.message || 'Không thể thay đổi trạng thái khóa.', 'Lỗi hệ thống')
+  }
 }
 
 const openRoleModal = (user) => {
   selectedUserForRole.value = user
   roleForm.value = {
     role: user.role || 'user',
-    permissions: Array.isArray(user.permissions) ? [...user.permissions] : [],
+    permissions: Array.isArray(user.permissions) ? [...user.permissions] : []
   }
 }
 
 const saveRoleAndPermissions = async () => {
   if (!selectedUserForRole.value) return
   try {
-    const payload = {
+    const res = await axios.put(`/api/admin/users/${selectedUserForRole.value.id}/role-permissions`, {
       role: roleForm.value.role,
-      permissions: roleForm.value.permissions,
-    }
-    const res = await axios.put(`/api/admin/users/${selectedUserForRole.value.id}/role-permissions`, payload)
+      permissions: roleForm.value.permissions
+    })
     toast.success(res.data.message || 'Cập nhật phân quyền thành công!', 'Phân quyền')
     selectedUserForRole.value = null
     fetchUsers()
@@ -470,13 +613,14 @@ const saveRoleAndPermissions = async () => {
 const openUserDetailModal = async (user) => {
   detailUser.value = user
   detailData.value = null
+  hoveredCell.value = null
   showDetailModal.value = true
   isLoadingDetail.value = true
   try {
     const res = await axios.get(`/api/admin/users/${user.id}`)
-    detailData.value = res.data?.data || { user, stats: {}, recent_quizzes: [] }
-  } catch (err) {
-    detailData.value = { user, stats: { mastered_words: user.mastered_words || 0, total_quizzes: 0 }, recent_quizzes: [] }
+    detailData.value = res.data?.data || { user, stats: {}, daily_activities: [], xp_logs: [] }
+  } catch (_) {
+    detailData.value = { user, stats: {}, daily_activities: [], xp_logs: [] }
   } finally {
     isLoadingDetail.value = false
   }
@@ -484,13 +628,7 @@ const openUserDetailModal = async (user) => {
 
 const openCreateUserModal = () => {
   editingUser.value = null
-  userForm.value = {
-    name: '',
-    email: '',
-    password: '',
-    role: 'user',
-    words_per_day: 15,
-  }
+  userForm.value = { name: '', email: '', password: '', role: 'user', words_per_day: 15 }
   showUserFormModal.value = true
 }
 
@@ -501,7 +639,7 @@ const openEditUserModal = (user) => {
     email: user.email || '',
     password: '',
     role: user.role || 'user',
-    words_per_day: user.words_per_day || 15,
+    words_per_day: user.words_per_day || 15
   }
   showUserFormModal.value = true
 }
@@ -514,7 +652,7 @@ const submitUserForm = async () => {
         name: userForm.value.name,
         email: userForm.value.email,
         role: userForm.value.role,
-        words_per_day: userForm.value.words_per_day,
+        words_per_day: userForm.value.words_per_day
       }
       if (userForm.value.password) payload.password = userForm.value.password
       await axios.put(`/api/admin/users/${editingUser.value.id}`, payload)
@@ -537,7 +675,7 @@ const confirmResetProgress = (user) => {
     show: true,
     title: 'Xác nhận Reset Tiến Độ',
     danger: false,
-    message: `Bạn có chắc chắn muốn RESET toàn bộ quá trình học tập của học viên "${user.name}" không? Toàn bộ từ đã nhớ, chuỗi ngày và XP sẽ trở về ban đầu.`,
+    message: `Bạn có chắc chắn muốn RESET toàn bộ quá trình học tập của học viên "${user.name}" không?`,
     onConfirm: async () => {
       try {
         const res = await axios.post(`/api/admin/users/${user.id}/reset-progress`)
@@ -546,7 +684,7 @@ const confirmResetProgress = (user) => {
       } catch (err) {
         toast.error(err.response?.data?.message || err.message, 'Lỗi hệ thống')
       }
-    },
+    }
   }
 }
 
@@ -564,7 +702,7 @@ const confirmDeleteUser = (user) => {
       } catch (err) {
         toast.error(err.response?.data?.message || 'Không thể xóa tài khoản này.', 'Lỗi hệ thống')
       }
-    },
+    }
   }
 }
 
@@ -575,7 +713,7 @@ const executeConfirmAction = async () => {
 }
 
 onMounted(() => {
-  fetchUsers()
+  fetchUsers(1)
   fetchAvailablePermissions()
 })
 </script>

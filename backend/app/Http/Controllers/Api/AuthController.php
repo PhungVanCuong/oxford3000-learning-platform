@@ -34,6 +34,13 @@ class AuthController extends Controller
             ], 422);
         }
 
+        if ($user->is_locked) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Tài khoản của bạn đang bị tạm khóa. Vui lòng liên hệ Quản trị viên để được hỗ trợ.',
+            ], 403);
+        }
+
         // Create fresh token for this user
         /** @var User $user */
         $token = $user->createToken('auth_token')->plainTextToken;
@@ -297,6 +304,9 @@ class AuthController extends Controller
         \App\Models\UserLearningHistory::where('user_id', $user->id)->delete();
         \App\Models\UserListeningProgress::where('user_id', $user->id)->delete();
         \App\Models\UserWritingProgress::where('user_id', $user->id)->delete();
+        \App\Models\UserXpLog::where('user_id', $user->id)->delete();
+        \App\Models\UserDailyActivity::where('user_id', $user->id)->delete();
+        \App\Models\UserStudyLog::where('user_id', $user->id)->delete();
 
         // Đặt lại XP và streak
         $user->xp_points = 0;

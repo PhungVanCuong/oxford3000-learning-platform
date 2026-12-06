@@ -342,7 +342,7 @@ body {
 .ox-nav-menu {
   display: flex;
   align-items: center;
-  gap: 1.5rem; /* Khoảng cách rộng rãi, thông thoáng giống 'Tour', 'Hóa đơn', 'Blog' trong ảnh 1 */
+  gap: clamp(0.6rem, 1.05vw, 1.2rem);
   padding: 0;
   background: transparent;
   border: none;
@@ -351,9 +351,9 @@ body {
   flex-wrap: nowrap;
 }
 
-@media (min-width: 1440px) {
+@media (min-width: 1600px) {
   .ox-nav-menu {
-    gap: 1.85rem;
+    gap: 1.5rem;
   }
 }
 
@@ -367,9 +367,9 @@ body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.45rem;
-  padding: 0.45rem 0.25rem;
-  font-size: 0.915rem;
+  gap: 0.35rem;
+  padding: 0.45rem 0.2rem;
+  font-size: 0.86rem;
   font-weight: 600;
   color: #334155; /* Chữ trơn sẫm màu tự nhiên, tinh tế */
   text-decoration: none;
@@ -2047,3 +2047,187 @@ body,
   background: linear-gradient(90deg, rgba(255,255,255,0.05) 25%, rgba(255,255,255,0.12) 37%, rgba(255,255,255,0.05) 63%);
   background-size: 400% 100%;
 }
+
+/* ==========================================================================
+   OXVOCAB MASTER UPGRADE: TABLE COLUMN NO-WRAP & WCAG AA CONTRAST SYSTEM
+   ========================================================================== */
+
+/* 1. Strict # / STT column & Action column anti-wrapping across User + Admin */
+.col-stt,
+.table th.col-stt,
+.table td.col-stt {
+  white-space: nowrap !important;
+  min-width: 60px !important;
+  width: 64px;
+  text-align: center !important;
+  font-variant-numeric: tabular-nums;
+  word-break: keep-all !important;
+}
+
+.col-actions,
+.table th.col-actions,
+.table td.col-actions {
+  white-space: nowrap !important;
+  word-break: keep-all !important;
+  min-width: 120px;
+}
+
+.table thead th,
+.table .btn,
+.table .btn-link,
+.table .badge,
+.ox-nowrap-btn {
+  white-space: nowrap !important;
+  word-break: keep-all !important;
+  overflow-wrap: normal !important;
+  flex-shrink: 0;
+}
+
+/* Auto-guard narrow first column (# / STT) in all data tables */
+.table thead th:first-child,
+.table tbody td:first-child {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.table-responsive {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  width: 100%;
+}
+
+/* 2. WCAG AA (>= 4.5:1) Light Mode & Dark Mode Contrast Hardening */
+:root,
+[data-bs-theme="light"] {
+  --ox-contrast-muted: #4b5e5b;
+  --ox-table-head-bg: #f1f6f5;
+  --ox-table-head-text: #1f3330;
+}
+
+[data-bs-theme="light"] .text-muted {
+  color: #4b5e5b !important;
+}
+
+[data-bs-theme="light"] .table thead.bg-light th,
+[data-bs-theme="light"] .table thead.table-light th {
+  background-color: #f1f6f5 !important;
+  color: #1f3330 !important;
+  border-bottom-color: #d7e5e2 !important;
+}
+
+[data-bs-theme="dark"] {
+  --ox-contrast-muted: #a3bab6;
+  --ox-table-head-bg: #1a2927;
+  --ox-table-head-text: #e4f2ef;
+}
+
+[data-bs-theme="dark"] .text-muted,
+[data-bs-theme="dark"] .text-secondary {
+  color: #a3bab6 !important;
+}
+
+[data-bs-theme="dark"] .text-dark,
+[data-bs-theme="dark"] .text-dark-emphasis {
+  color: #eef7f5 !important;
+}
+
+/* Preserve dark text on bright warning/amber badges & buttons */
+[data-bs-theme="dark"] .bg-warning.text-dark,
+[data-bs-theme="dark"] .badge.bg-warning,
+[data-bs-theme="dark"] .btn-warning {
+  color: #111827 !important;
+}
+
+/* Dark mode tables, headers, white utility cards & hover states */
+[data-bs-theme="dark"] .table {
+  --bs-table-bg: transparent;
+  --bs-table-color: #e6f2f0;
+  --bs-table-border-color: #263936;
+  --bs-table-hover-bg: rgba(0, 176, 116, 0.09);
+  --bs-table-hover-color: #ffffff;
+  color: #e6f2f0;
+}
+
+[data-bs-theme="dark"] .table.bg-white,
+[data-bs-theme="dark"] .card.bg-white,
+[data-bs-theme="dark"] .bg-white.border,
+[data-bs-theme="dark"] .bg-white.rounded-4,
+[data-bs-theme="dark"] .bg-white.rounded-3 {
+  background-color: #162220 !important;
+  color: #e6f2f0 !important;
+  border-color: #283c39 !important;
+}
+
+[data-bs-theme="dark"] .bg-light,
+[data-bs-theme="dark"] .table-light,
+[data-bs-theme="dark"] .table thead.bg-light th,
+[data-bs-theme="dark"] .table thead.table-light th,
+[data-bs-theme="dark"] .table thead tr.bg-light th {
+  background-color: #1b2b29 !important;
+  color: #dff0ed !important;
+  border-color: #2b403c !important;
+}
+
+/* High-contrast Form Controls, Selects, Options & Dropdowns in Dark Mode */
+[data-bs-theme="dark"] .form-control,
+[data-bs-theme="dark"] .form-select {
+  background-color: #14201e;
+  color: #eef7f5;
+  border-color: #2c433f;
+}
+
+[data-bs-theme="dark"] .form-control::placeholder {
+  color: #88a29d;
+}
+
+[data-bs-theme="dark"] .form-control:focus,
+[data-bs-theme="dark"] .form-select:focus {
+  background-color: #172624;
+  color: #ffffff;
+  border-color: #10b981;
+  box-shadow: 0 0 0 0.2rem rgba(16, 185, 129, 0.22);
+}
+
+[data-bs-theme="dark"] .form-select option {
+  background-color: #152220;
+  color: #eef7f5;
+}
+
+[data-bs-theme="dark"] .dropdown-menu {
+  background-color: #172422;
+  border-color: #2b413d;
+  color: #e6f2f0;
+}
+
+[data-bs-theme="dark"] .dropdown-item {
+  color: #e6f2f0;
+}
+
+[data-bs-theme="dark"] .dropdown-item:hover,
+[data-bs-theme="dark"] .dropdown-item:focus {
+  background-color: #213532;
+  color: #6ee7b7;
+}
+
+/* Fix Bootstrap 5 missing .bg-opacity-20 & prevent duplicate native <select> caret with Tailwind v4 */
+.bg-white.bg-opacity-20 {
+  background-color: rgba(255, 255, 255, 0.2) !important;
+}
+
+select.form-select {
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  -moz-appearance: none !important;
+  background-repeat: no-repeat !important;
+}
+
+select.form-select::picker-icon {
+  display: none !important;
+  content: none !important;
+}
+
+select::-ms-expand {
+  display: none !important;
+}
+
+

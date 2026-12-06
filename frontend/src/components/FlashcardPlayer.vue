@@ -31,11 +31,13 @@
       </div>
     </div>
 
-    <!-- 2. THE 3D CARD SCENE (Hỗ trợ lật thẻ bằng cách click bất kỳ vị trí trống nào, Hover Glow cao cấp trên PC) -->
+    <!-- 2. THE 3D CARD SCENE (Hỗ trợ lật thẻ khi bấm gọn vào vùng trống; bôi đen chữ KHÔNG bị lật thẻ) -->
     <div
       class="card-scene perspective-1000 w-100 mb-3 flashcard-3d-box"
+      @pointerdown="handlePointerDown"
+      @pointerup="handlePointerUp"
       @click="handleCardClick"
-      title="Bấm vào thẻ để lật 3D (Phím Space)"
+      title="Bấm vào vùng trống để lật thẻ 3D (Phím Space) • Bôi đen chữ để Copy hoặc Tra nhanh OxVocab"
     >
       <div
         class="flashcard-3d-inner position-relative w-100 rounded-4 shadow-lg border-0 transform-style-preserve-3d"
@@ -52,7 +54,26 @@
               {{ currentCategoryLabel }}
             </span>
 
-            <div class="d-flex align-items-center gap-1.5 shrink-0 interactive-zone">
+            <div class="d-flex align-items-center gap-1.5 shrink-0 interactive-zone flex-wrap justify-content-end" @click.stop>
+              <button
+                type="button"
+                @click.stop="copyWord(currentWordText)"
+                class="btn btn-xs rounded-pill px-2.5 py-1 fs-9 fw-bold text-white border d-inline-flex align-items-center gap-1"
+                style="background: rgba(255,255,255,0.12); border-color: rgba(255,255,255,0.28) !important;"
+                title="Sao chép từ vựng"
+              >
+                <i class="bi bi-clipboard-check"></i>
+                <span class="d-none d-sm-inline">Copy</span>
+              </button>
+              <button
+                type="button"
+                @click.stop="openQuickLookup(currentWordText, $event)"
+                class="btn btn-xs rounded-pill px-2.5 py-1 fs-9 fw-bold text-dark bg-warning border-0 d-inline-flex align-items-center gap-1 shadow-2xs"
+                title="Mở Từ điển tra nhanh OxVocab"
+              >
+                <i class="bi bi-search-heart-fill"></i>
+                <span>Tra nhanh</span>
+              </button>
               <span v-if="currentWord?.cefr_level" class="badge px-2.5 py-1 rounded-pill fw-bold fs-9" style="background-color: rgba(94, 234, 212, 0.2); color: #5eead4; border: 1px solid rgba(94, 234, 212, 0.35);">
                 {{ currentWord.cefr_level }}
               </span>
@@ -66,15 +87,15 @@
             </div>
           </div>
 
-          <!-- Main Term & Phonetics Body (Scrollable if long) -->
+          <!-- Main Term & Phonetics Body (Scrollable if long, selectable text) -->
           <div class="card-face-body flex-grow-1 overflow-y-auto custom-card-scrollbar py-2 text-center position-relative z-1 d-flex flex-column justify-content-center">
-            <h1 class="display-5 display-md-4 fw-black text-white mb-2 tracking-tight" style="letter-spacing: -0.5px; word-break: break-word;">
+            <h1 class="display-5 display-md-4 fw-black text-white mb-2 tracking-tight card-selectable-text" style="letter-spacing: -0.5px; word-break: break-word;">
               {{ currentWordText }}
             </h1>
 
             <!-- Phonetics & Pronunciation Audio -->
             <div class="d-flex justify-content-center align-items-center gap-2 flex-wrap mb-2 interactive-zone">
-              <span v-if="currentWordPhonetic" class="fs-6 fst-italic" style="color: #a7f3d0;">
+              <span v-if="currentWordPhonetic" class="fs-6 fst-italic card-selectable-text" style="color: #a7f3d0;">
                 {{ currentWordPhonetic }}
               </span>
               <span v-if="currentWordPartOfSpeech" class="badge px-3 py-1 rounded-pill text-uppercase fs-8 fw-bold" style="background-color: rgba(94, 234, 212, 0.2); color: #5eead4; border: 1px solid rgba(94, 234, 212, 0.35);">
@@ -112,7 +133,7 @@
                   <i class="bi bi-volume-up-fill text-warning"></i> Nghe câu
                 </button>
               </div>
-              <p class="fs-6 fw-semibold mb-0 text-white" v-html="highlightWord(currentWordExampleEn, currentWordText)"></p>
+              <p class="fs-6 fw-semibold mb-0 text-white card-selectable-text" v-html="highlightWord(currentWordExampleEn, currentWordText)"></p>
             </div>
 
             <!-- Speech practice transcript feedback (if user spoke) -->
@@ -153,26 +174,46 @@
         <div
           class="card-face card-face-back position-absolute top-0 start-0 w-100 h-100 rounded-4 p-3.5 p-md-5 d-flex flex-column justify-content-between border-0 shadow-lg"
         >
-          <!-- Top Bar Mặt Sau: Có nhãn & Nút Lật Về Mặt Trước -->
+          <!-- Top Bar Mặt Sau: Có nhãn, Copy, Tra nhanh & Nút Lật Về Mặt Trước -->
           <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
             <span class="badge bg-success-subtle text-success fw-bold fs-8 px-3 py-1.5 rounded-pill border border-success-subtle shadow-2xs">
               MẶT SAU • NGHĨA & BẢN DỊCH
             </span>
-            <button
-              type="button"
-              @click.stop="toggleFlip"
-              class="interactive-zone btn btn-sm btn-outline-secondary rounded-pill px-3 py-1 fs-8 fw-bold d-inline-flex align-items-center gap-1.5 shadow-2xs transition-all hover-shadow"
-              title="Lật thẻ về mặt trước"
-            >
-              <i class="bi bi-arrow-return-left"></i>
-              <span>Lật về mặt trước</span>
-            </button>
+            <div class="d-inline-flex align-items-center gap-1.5 interactive-zone" @click.stop>
+              <button
+                type="button"
+                @click.stop="copyWord(currentWordMeaning)"
+                class="btn btn-sm btn-outline-secondary rounded-pill px-2.5 py-1 fs-9 fw-bold d-inline-flex align-items-center gap-1"
+                title="Sao chép nghĩa tiếng Việt"
+              >
+                <i class="bi bi-clipboard"></i>
+                <span class="d-none d-sm-inline">Copy</span>
+              </button>
+              <button
+                type="button"
+                @click.stop="openQuickLookup(currentWordText, $event)"
+                class="btn btn-sm btn-warning text-dark rounded-pill px-2.5 py-1 fs-9 fw-bold d-inline-flex align-items-center gap-1"
+                title="Mở Từ điển tra nhanh OxVocab"
+              >
+                <i class="bi bi-search-heart-fill"></i>
+                <span class="d-none d-sm-inline">Tra nhanh</span>
+              </button>
+              <button
+                type="button"
+                @click.stop="toggleFlip"
+                class="interactive-zone btn btn-sm btn-outline-secondary rounded-pill px-3 py-1 fs-8 fw-bold d-inline-flex align-items-center gap-1.5 shadow-2xs transition-all hover-shadow"
+                title="Lật thẻ về mặt trước"
+              >
+                <i class="bi bi-arrow-return-left"></i>
+                <span>Lật về mặt trước</span>
+              </button>
+            </div>
           </div>
 
           <!-- Meaning & Vietnamese Translation Section (Scrollable with Compact Input) -->
           <div class="card-face-body flex-grow-1 overflow-y-auto custom-card-scrollbar py-1 text-center d-flex flex-column justify-content-center">
             <div class="text-muted fs-9 mb-0.5 fw-bold text-uppercase letter-spacing-1">Dịch nghĩa tiếng Việt:</div>
-            <h2 class="fw-bold text-success mb-1" style="font-size: clamp(1.3rem, 3.2vw, 2rem); line-height: 1.25; word-break: break-word;">
+            <h2 class="fw-bold text-success mb-1 card-selectable-text" style="font-size: clamp(1.3rem, 3.2vw, 2rem); line-height: 1.25; word-break: break-word;">
               {{ currentWordMeaning }}
             </h2>
 
@@ -603,9 +644,63 @@ const toggleFlip = () => {
   }
 }
 
-// Handler ensuring clicking any non-interactive part of the card flips it smoothly
+let pointerDownPos = null
+let suppressNextCardFlip = false
+
+const handlePointerDown = (e) => {
+  pointerDownPos = { x: e.clientX ?? 0, y: e.clientY ?? 0 }
+  suppressNextCardFlip = false
+}
+
+const handlePointerUp = (e) => {
+  if (pointerDownPos) {
+    const dx = Math.abs((e.clientX ?? 0) - pointerDownPos.x)
+    const dy = Math.abs((e.clientY ?? 0) - pointerDownPos.y)
+    if (dx > 5 || dy > 5) {
+      suppressNextCardFlip = true
+    }
+  }
+  const sel = window.getSelection()?.toString()?.trim()
+  if (sel && sel.length > 0) {
+    suppressNextCardFlip = true
+  }
+}
+
+const copyWord = async (text) => {
+  const val = String(text || '').trim()
+  if (!val) return
+  try {
+    await navigator.clipboard.writeText(val)
+    toast.success(`Đã sao chép "${val}"`, 'Sao chép thành công')
+  } catch {
+    toast.info(val, 'Nội dung từ vựng')
+  }
+}
+
+const openQuickLookup = (text, event) => {
+  const val = String(text || '').trim()
+  if (!val) return
+  const rect = event?.currentTarget?.getBoundingClientRect?.()
+  window.dispatchEvent(new CustomEvent('open-quick-lookup', {
+    detail: {
+      word: val,
+      wordObj: currentWord.value,
+      rect: rect ? { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right } : null
+    }
+  }))
+}
+
+// Handler ensuring clicking any non-interactive empty part of the card flips it smoothly
+// while dragging/selecting text NEVER triggers a flip.
 const handleCardClick = (e) => {
-  // If clicked inside an input, button, textarea, link or interactive container, do NOT flip
+  if (suppressNextCardFlip) {
+    suppressNextCardFlip = false
+    return
+  }
+  const activeSelection = window.getSelection()?.toString()?.trim()
+  if (activeSelection && activeSelection.length > 0) {
+    return
+  }
   const interactiveEl = e.target.closest('input, button, textarea, select, a, .interactive-zone, .no-flip')
   if (interactiveEl) {
     return
@@ -961,6 +1056,18 @@ onUnmounted(() => {
 }
 
 /* CARD FACE BODY (SMART SCROLLABLE INNER CONTAINER) */
+.card-selectable-text,
+.card-face-back .card-selectable-text,
+.card-face-front .card-selectable-text,
+.card-face-body p,
+.card-face-body h1,
+.card-face-body h2,
+.card-face-body li {
+  user-select: text !important;
+  -webkit-user-select: text !important;
+  cursor: text;
+}
+
 .card-face-body {
   max-height: calc(100% - 70px);
   overflow-y: auto;
@@ -1016,7 +1123,19 @@ onUnmounted(() => {
   .card-face {
     min-height: 420px !important;
   }
-  .card-face-body {
+  .card-selectable-text,
+.card-face-back .card-selectable-text,
+.card-face-front .card-selectable-text,
+.card-face-body p,
+.card-face-body h1,
+.card-face-body h2,
+.card-face-body li {
+  user-select: text !important;
+  -webkit-user-select: text !important;
+  cursor: text;
+}
+
+.card-face-body {
     max-height: calc(100% - 64px);
   }
 }

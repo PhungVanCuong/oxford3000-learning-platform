@@ -1,215 +1,158 @@
 <template>
   <div class="admin-dashboard-view pb-5">
     <!-- 1. Welcome Banner Header -->
-    <div class="card p-4 rounded-4 border shadow-sm bg-card-custom mb-4" style="border-color: #E2E8F0;">
+    <div class="card p-4 rounded-4 border shadow-sm bg-card-custom mb-4">
       <div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-3">
         <div>
           <div class="d-flex align-items-center gap-2 mb-1.5 flex-wrap">
-            <span class="badge px-3 py-1 rounded-pill fw-bold fs-8" style="background-color: #E6F7F3; color: #087F75;">
-              ● HỆ THỐNG ĐANG VẬN HÀNH ỔN ĐỊNH
+            <span class="badge px-3 py-1 rounded-pill fw-bold fs-8 ox-live-pill">
+              ● HỆ THỐNG ĐỒNG BỘ MYSQL REAL-TIME
             </span>
-            <span class="badge bg-light text-muted border px-2.5 py-1 rounded-pill fs-8">
-              Laravel API 8000 • Vite Vue 3
+            <span class="badge bg-body-tertiary text-muted border px-2.5 py-1 rounded-pill fs-8">
+              Laravel API • Vue 3 • MySQL
             </span>
           </div>
-          <h2 class="fw-black text-dark mb-1">Tổng quan Bảng điều khiển Quản trị 📊</h2>
+          <h2 class="fw-black text-dark-emphasis mb-1">Tổng quan Bảng điều khiển Quản trị 📊</h2>
           <p class="text-muted fs-7 mb-0">
-            Xin chào <strong>{{ authStore.userName }}</strong>. Hôm nay là <strong>{{ currentDateStr }}</strong>. Báo cáo dữ liệu và thống kê tình hình học tập toàn hệ thống.
+            Xin chào <strong>{{ authStore.userName }}</strong>. Hôm nay là <strong>{{ currentDateStr }}</strong>. Toàn bộ chỉ số học tập, XP và Đấu trường đang đồng bộ trực tiếp từ MySQL.
           </p>
         </div>
 
         <div class="d-flex align-items-center gap-2 flex-wrap">
           <router-link
-            v-if="authStore.canManageCurriculum || authStore.isAdmin"
-            to="/admin/curriculum"
-            class="btn btn-outline-teal rounded-pill px-3.5 py-2 fw-bold shadow-xs fs-7 d-flex align-items-center gap-1.5"
+            v-if="authStore.isAdmin || authStore.canManageRoles || authStore.canManageUsers"
+            to="/admin/settings"
+            class="btn btn-outline-secondary rounded-pill px-3.5 py-2 fw-bold shadow-xs fs-7 d-flex align-items-center gap-1.5 ox-nowrap-btn"
           >
-            <i class="bi bi-signpost-split-fill"></i>
-            <span>QL Lộ Trình 25 Chủ Đề</span>
+            <i class="bi bi-sliders2 text-teal"></i>
+            <span>Cấu hình AI &amp; Âm thanh</span>
           </router-link>
           <router-link
             v-if="authStore.canManageArena || authStore.isAdmin"
             to="/admin/arena"
-            class="btn btn-outline-warning text-warning-emphasis rounded-pill px-3.5 py-2 fw-bold shadow-xs fs-7 d-flex align-items-center gap-1.5"
+            class="btn btn-outline-warning text-warning-emphasis rounded-pill px-3.5 py-2 fw-bold shadow-xs fs-7 d-flex align-items-center gap-1.5 ox-nowrap-btn"
           >
             <i class="bi bi-trophy-fill text-warning"></i>
-            <span>QL Đấu Trường Quiz</span>
+            <span>QL Đấu Trường ({{ stats.open_arena_rooms ?? 0 }} phòng mở)</span>
           </router-link>
           <router-link
             v-if="authStore.canManageUsers || authStore.isAdmin"
             to="/admin/users"
-            class="btn btn-teal text-white rounded-pill px-3.5 py-2 fw-bold shadow-sm d-flex align-items-center gap-1.5 fs-7"
+            class="btn btn-teal text-white rounded-pill px-3.5 py-2 fw-bold shadow-sm d-flex align-items-center gap-1.5 fs-7 ox-nowrap-btn"
           >
             <i class="bi bi-person-plus-fill"></i>
-            <span>Thêm Học Viên Mới</span>
+            <span>Quản lý Học Viên</span>
           </router-link>
         </div>
       </div>
     </div>
 
-    <!-- 2. Six Airy, Spacious Stat Cards (Filtered by user permissions) -->
-    <div class="row g-4 mb-4">
-      <!-- Card 1: Tổng học viên -->
-      <div v-if="authStore.canViewStudents || authStore.canManageUsers || authStore.isAdmin" class="col-12 col-sm-6 col-xl-4">
-        <div class="card p-4 rounded-4 shadow-sm border bg-card-custom h-100 hover-card" style="border-color: #E2E8F0;">
-          <div class="d-flex justify-content-between align-items-center mb-3">
-            <span class="text-muted fs-8 text-uppercase fw-bold letter-spacing-05">Tài khoản & Học viên</span>
-            <div class="rounded-3 p-2.5 d-flex align-items-center justify-content-center text-primary" style="background-color: #eff6ff; width: 44px; height: 44px;">
-              <i class="bi bi-people-fill fs-5"></i>
-            </div>
+    <!-- 2. Real-time KPI Stat Cards -->
+    <div class="row g-3 g-lg-4 mb-4">
+      <div class="col-6 col-xl-3">
+        <div class="card p-3.5 p-md-4 rounded-4 shadow-sm border bg-card-custom h-100 hover-card">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <span class="text-muted fs-8 text-uppercase fw-bold letter-spacing-05">Tổng Học Viên</span>
+            <span class="rounded-3 p-2 bg-primary-subtle text-primary"><i class="bi bi-people-fill fs-5"></i></span>
           </div>
-          <div class="d-flex align-items-baseline gap-2">
-            <div class="display-6 fw-black text-teal">{{ stats.total_users || 0 }}</div>
-            <span class="text-muted fs-7">thành viên</span>
-          </div>
-          <div class="text-muted fs-8 mt-2 d-flex align-items-center gap-1.5">
-            <i class="bi bi-shield-check text-success"></i>
-            <span>Đã cấp quyền qua hệ thống RBAC</span>
+          <div class="display-6 fw-black text-teal">{{ stats.total_users ?? 0 }}</div>
+          <div class="fs-8 text-muted mt-1">
+            <strong class="text-success">+{{ stats.new_users_7d ?? 0 }}</strong> mới trong 7 ngày qua
           </div>
         </div>
       </div>
 
-      <!-- Card 2: Lộ trình 25 Chủ đề IELTS -->
-      <div v-if="authStore.canManageCurriculum || authStore.isAdmin" class="col-12 col-sm-6 col-xl-4">
-        <router-link to="/admin/curriculum" class="text-decoration-none">
-          <div class="card p-4 rounded-4 shadow-sm border bg-card-custom h-100 hover-card" style="border-color: #E2E8F0;">
-            <div class="d-flex justify-content-between align-items-center mb-3">
-              <span class="text-muted fs-8 text-uppercase fw-bold letter-spacing-05">Lộ trình 25 Chủ đề</span>
-              <div class="rounded-3 p-2.5 d-flex align-items-center justify-content-center text-info" style="background-color: #ecfeff; width: 44px; height: 44px;">
-                <i class="bi bi-signpost-split-fill fs-5"></i>
-              </div>
-            </div>
-            <div class="d-flex align-items-baseline gap-2">
-              <div class="display-6 fw-black text-teal">{{ stats.total_curriculum_terms || 5000 }}</div>
-              <span class="text-muted fs-7">mục từ học thuật</span>
-            </div>
-            <div class="text-muted fs-8 mt-2 d-flex align-items-center gap-1.5">
-              <i class="bi bi-layers-fill text-info"></i>
-              <span>25 Chủ đề CSV • 250 Giai đoạn</span>
-            </div>
+      <div class="col-6 col-xl-3">
+        <div class="card p-3.5 p-md-4 rounded-4 shadow-sm border bg-card-custom h-100 hover-card">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <span class="text-muted fs-8 text-uppercase fw-bold letter-spacing-05">Hoạt Động Hôm Nay</span>
+            <span class="rounded-3 p-2 bg-danger-subtle text-danger"><i class="bi bi-fire fs-5"></i></span>
           </div>
-        </router-link>
-      </div>
-
-      <!-- Card 3: Kho 3000 từ vựng Oxford -->
-      <div v-if="authStore.canManageVocab || authStore.isAdmin" class="col-12 col-sm-6 col-xl-4">
-        <router-link to="/admin/vocabularies" class="text-decoration-none">
-          <div class="card p-4 rounded-4 shadow-sm border bg-card-custom h-100 hover-card" style="border-color: #E2E8F0;">
-            <div class="d-flex justify-content-between align-items-center mb-3">
-              <span class="text-muted fs-8 text-uppercase fw-bold letter-spacing-05">Kho Oxford 3000™</span>
-              <div class="rounded-3 p-2.5 d-flex align-items-center justify-content-center text-success" style="background-color: #E6F7F3; width: 44px; height: 44px;">
-                <i class="bi bi-journal-bookmark-fill fs-5"></i>
-              </div>
-            </div>
-            <div class="d-flex align-items-baseline gap-2">
-              <div class="display-6 fw-black text-teal">{{ stats.total_words || 3351 }}</div>
-              <span class="text-muted fs-7">từ vựng gốc</span>
-            </div>
-            <div class="text-muted fs-8 mt-2 d-flex align-items-center gap-1.5">
-              <i class="bi bi-stars text-warning"></i>
-              <span>Tích hợp AI Gemini sinh ví dụ</span>
-            </div>
-          </div>
-        </router-link>
-      </div>
-
-      <!-- Card 4: Cụm từ & Phrasal Verbs -->
-      <div v-if="authStore.canManagePhrases || authStore.isAdmin" class="col-12 col-sm-6 col-xl-4">
-        <router-link to="/admin/phrasal-verbs" class="text-decoration-none">
-          <div class="card p-4 rounded-4 shadow-sm border bg-card-custom h-100 hover-card" style="border-color: #E2E8F0;">
-            <div class="d-flex justify-content-between align-items-center mb-3">
-              <span class="text-muted fs-8 text-uppercase fw-bold letter-spacing-05">Cụm từ & Phrasal Verbs</span>
-              <div class="rounded-3 p-2.5 d-flex align-items-center justify-content-center text-warning" style="background-color: #fffbeb; width: 44px; height: 44px;">
-                <i class="bi bi-diagram-3-fill fs-5"></i>
-              </div>
-            </div>
-            <div class="d-flex align-items-baseline gap-2">
-              <div class="display-6 fw-black text-teal">{{ stats.total_phrasal_verbs || 945 }}</div>
-              <span class="text-muted fs-7">cụm từ & mẫu câu</span>
-            </div>
-            <div class="text-muted fs-8 mt-2 d-flex align-items-center gap-1.5">
-              <i class="bi bi-link-45deg text-warning"></i>
-              <span>95 Cụm Động Từ & 850 Cụm Từ Thông Dụng</span>
-            </div>
-          </div>
-        </router-link>
-      </div>
-
-      <!-- Card 5: Lượt kiểm tra & Bài thi -->
-      <div v-if="authStore.canViewReports || authStore.isAdmin" class="col-12 col-sm-6 col-xl-4">
-        <div class="card p-4 rounded-4 shadow-sm border bg-card-custom h-100 hover-card" style="border-color: #E2E8F0;">
-          <div class="d-flex justify-content-between align-items-center mb-3">
-            <span class="text-muted fs-8 text-uppercase fw-bold letter-spacing-05">Lượt làm bài kiểm tra</span>
-            <div class="rounded-3 p-2.5 d-flex align-items-center justify-content-center text-primary" style="background-color: #f5f3ff; width: 44px; height: 44px;">
-              <i class="bi bi-patch-check-fill fs-5"></i>
-            </div>
-          </div>
-          <div class="d-flex align-items-baseline gap-2">
-            <div class="display-6 fw-black text-primary">{{ stats.total_quizzes || 0 }}</div>
-            <span class="text-muted fs-7">lượt nộp bài</span>
-          </div>
-          <div class="text-muted fs-8 mt-2 d-flex align-items-center gap-1.5">
-            <i class="bi bi-check2-circle text-primary"></i>
-            <span>Tự động chấm điểm & cộng điểm XP</span>
+          <div class="display-6 fw-black text-danger">{{ stats.today_active_users ?? 0 }}</div>
+          <div class="fs-8 text-muted mt-1">
+            <strong>{{ stats.today_reviews ?? 0 }}</strong> lượt ôn thẻ &amp; bài tập hôm nay
           </div>
         </div>
       </div>
 
-      <!-- Card 6: Đấu trường Quiz & Phòng thi đua -->
-      <div v-if="authStore.canManageArena || authStore.isAdmin" class="col-12 col-sm-6 col-xl-4">
+      <div class="col-6 col-xl-3">
+        <div class="card p-3.5 p-md-4 rounded-4 shadow-sm border bg-card-custom h-100 hover-card">
+          <div class="d-flex justify-content-between align-items-center mb-2">
+            <span class="text-muted fs-8 text-uppercase fw-bold letter-spacing-05">Tổng XP Toàn Hệ Thống</span>
+            <span class="rounded-3 p-2 bg-warning-subtle text-warning"><i class="bi bi-stars fs-5"></i></span>
+          </div>
+          <div class="display-6 fw-black text-warning">{{ (stats.total_system_xp ?? 0).toLocaleString() }}</div>
+          <div class="fs-8 text-muted mt-1">
+            <strong>{{ stats.total_quizzes ?? 0 }}</strong> lượt bài trắc nghiệm hoàn thành
+          </div>
+        </div>
+      </div>
+
+      <div class="col-6 col-xl-3">
         <router-link to="/admin/arena" class="text-decoration-none">
-          <div class="card p-4 rounded-4 shadow-sm border bg-card-custom h-100 hover-card" style="border-color: #E2E8F0;">
-            <div class="d-flex justify-content-between align-items-center mb-3">
-              <span class="text-muted fs-8 text-uppercase fw-bold letter-spacing-05">Đấu trường Quiz Trực tuyến</span>
-              <div class="rounded-3 p-2.5 d-flex align-items-center justify-content-center text-warning" style="background-color: #fefce8; width: 44px; height: 44px;">
-                <i class="bi bi-trophy-fill fs-5 text-warning"></i>
-              </div>
+          <div class="card p-3.5 p-md-4 rounded-4 shadow-sm border bg-card-custom h-100 hover-card">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+              <span class="text-muted fs-8 text-uppercase fw-bold letter-spacing-05">Phòng Đấu Đang Mở</span>
+              <span class="rounded-3 p-2 bg-success-subtle text-success"><i class="bi bi-controller fs-5"></i></span>
             </div>
-            <div class="d-flex align-items-baseline gap-2">
-              <div class="display-6 fw-black text-warning">QL Phòng</div>
-              <span class="text-muted fs-7">thi đấu trực tiếp</span>
-            </div>
-            <div class="text-muted fs-8 mt-2 d-flex align-items-center gap-1.5">
-              <i class="bi bi-lightning-charge text-warning"></i>
-              <span>Quản lý phòng mở & kết thúc trận</span>
+            <div class="display-6 fw-black text-success">{{ stats.open_arena_rooms ?? 0 }}</div>
+            <div class="fs-8 text-muted mt-1">
+              Kho học liệu: <strong>{{ stats.total_words ?? 0 }}</strong> Oxford • <strong>{{ stats.total_curriculum_terms ?? 0 }}</strong> IELTS
             </div>
           </div>
         </router-link>
       </div>
+    </div>
 
-      <!-- Card 7: Hoạt động học tập hôm nay -->
-      <div class="col-12 col-sm-6 col-xl-4">
-        <div class="card p-4 rounded-4 shadow-sm border bg-card-custom h-100 hover-card" style="border-color: #E2E8F0;">
-          <div class="d-flex justify-content-between align-items-center mb-3">
-            <span class="text-muted fs-8 text-uppercase fw-bold letter-spacing-05">Hoạt động trong ngày</span>
-            <div class="rounded-3 p-2.5 d-flex align-items-center justify-content-center text-danger" style="background-color: #fef2f2; width: 44px; height: 44px;">
-              <i class="bi bi-fire fs-5"></i>
-            </div>
-          </div>
-          <div class="d-flex align-items-baseline gap-2">
-            <div class="display-6 fw-black text-danger">{{ stats.today_reviews || 0 }}</div>
-            <span class="text-muted fs-7">lượt ôn & ghi nhớ từ</span>
-          </div>
-          <div class="text-muted fs-8 mt-2 d-flex align-items-center gap-1.5">
-            <i class="bi bi-clock-history text-danger"></i>
-            <span>Được cập nhật theo thời gian thực</span>
-          </div>
+    <!-- 3. 7-Day System XP & Learner Activity Chart -->
+    <div class="card p-3.5 p-md-4 rounded-4 border shadow-sm bg-card-custom mb-4">
+      <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2 mb-3">
+        <div>
+          <h6 class="fw-black mb-0.5 text-dark-emphasis">
+            <i class="bi bi-graph-up-arrow text-teal me-1.5"></i>Biểu Đồ Tăng Trưởng &amp; Tích Lũy XP (7 Ngày Gần Nhất)
+          </h6>
+          <div class="fs-8 text-muted">Dữ liệu thực tổng hợp từ bảng <code>user_daily_activities</code> và <code>users</code></div>
+        </div>
+        <div class="d-flex gap-2 flex-wrap fs-8">
+          <span class="badge bg-teal-subtle text-teal rounded-pill px-3 py-1">Tổng 7 ngày: +{{ totalGrowthXp.toLocaleString() }} XP</span>
+        </div>
+      </div>
+
+      <div class="d-flex align-items-end gap-2 overflow-x-auto pt-3 pb-1 px-2 rounded-3 bg-body-tertiary border" style="height: 180px;">
+        <div
+          v-for="day in growthSeries"
+          :key="day.date"
+          class="d-flex flex-column align-items-center justify-content-end h-100 flex-fill"
+          style="min-width: 64px;"
+        >
+          <div class="fs-9 fw-bold text-teal mb-1">+{{ day.xp_earned }} XP</div>
+          <div
+            class="w-100 rounded-top-3 transition-all"
+            :style="{
+              maxWidth: '42px',
+              height: `${Math.max(8, Math.round((day.xp_earned / maxGrowthXp) * 105))}px`,
+              background: day.xp_earned > 0 ? 'linear-gradient(180deg, #10b981 0%, #047857 100%)' : 'rgba(148, 163, 184, 0.28)'
+            }"
+            :title="`${day.date}: +${day.xp_earned} XP • ${day.active_users} học viên hoạt động • +${day.new_users} đăng ký mới`"
+          ></div>
+          <div class="fw-bold fs-8 text-dark-emphasis mt-1.5">{{ day.label }}</div>
+          <div class="fs-9 text-muted">{{ day.active_users }} HV • +{{ day.new_users }} mới</div>
         </div>
       </div>
     </div>
 
-    <!-- 3. Main Data Section: 2 Columns -->
+    <!-- 4. Main Data Section: 2 Columns -->
     <div class="row g-4">
       <!-- Left Column: Top Học Viên & Báo cáo Lộ Trình 25 Chủ Đề -->
       <div class="col-12 col-lg-8">
         <!-- Bảng Top Học Viên -->
-        <div class="card rounded-4 border shadow-sm bg-card-custom overflow-hidden mb-4" style="border-color: #E2E8F0;">
-          <div class="card-header bg-white py-2.5 py-md-3.5 px-3 px-md-4 d-flex flex-wrap justify-content-between align-items-center gap-2 border-bottom">
-            <h6 class="mb-0 fw-bold text-dark d-flex align-items-center gap-2">
+        <div class="card rounded-4 border shadow-sm bg-card-custom overflow-hidden mb-4">
+          <div class="card-header bg-card-custom py-3 px-3.5 px-md-4 d-flex flex-wrap justify-content-between align-items-center gap-2 border-bottom">
+            <h6 class="mb-0 fw-bold text-dark-emphasis d-flex align-items-center gap-2">
               <i class="bi bi-trophy-fill text-warning"></i>
               <span>Bảng Vinh Danh Top Học Viên Tích Cực</span>
             </h6>
-            <router-link to="/admin/users" class="btn btn-sm btn-outline-teal rounded-pill px-3 py-1.5 fs-8 fw-semibold">
+            <router-link to="/admin/users" class="btn btn-sm btn-outline-teal rounded-pill px-3 py-1.5 fs-8 fw-semibold ox-nowrap-btn">
               Quản lý học viên →
             </router-link>
           </div>
@@ -218,7 +161,7 @@
             <table class="table table-hover align-middle mb-0">
               <thead class="table-light fs-8 text-uppercase">
                 <tr>
-                  <th class="ps-4" style="width: 50px;">#</th>
+                  <th class="col-stt ps-3">#</th>
                   <th>Học viên</th>
                   <th>Email</th>
                   <th class="text-center">Chuỗi học</th>
@@ -228,19 +171,19 @@
               </thead>
               <tbody class="fs-7">
                 <tr v-for="(learner, idx) in stats.top_learners || []" :key="learner.id">
-                  <td class="fw-bold text-muted ps-4">{{ idx + 1 }}</td>
+                  <td class="col-stt fw-bold text-muted ps-3">{{ idx + 1 }}</td>
                   <td>
                     <div class="d-flex align-items-center gap-2.5">
                       <div class="rounded-circle text-white d-flex align-items-center justify-content-center fw-bold fs-8 flex-shrink-0" style="width: 32px; height: 32px; background-color: #00b074;">
                         {{ (learner.name || 'H')[0].toUpperCase() }}
                       </div>
-                      <span class="fw-bold text-dark">{{ learner.name }}</span>
+                      <span class="fw-bold text-dark-emphasis">{{ learner.name }}</span>
                     </div>
                   </td>
                   <td class="text-muted fs-8">{{ learner.email }}</td>
-                  <td class="text-center text-warning fw-bold">🔥 {{ learner.streak_days }} ngày</td>
-                  <td class="text-center text-success fw-bold">{{ learner.mastered_count }} từ</td>
-                  <td class="text-end fw-black text-primary pe-4">{{ learner.xp_points }} XP</td>
+                  <td class="text-center text-warning fw-bold text-nowrap">🔥 {{ learner.streak_days }} ngày</td>
+                  <td class="text-center text-success fw-bold text-nowrap">{{ learner.mastered_count }} từ</td>
+                  <td class="text-end fw-black text-teal pe-4 text-nowrap">{{ learner.xp_points }} XP</td>
                 </tr>
                 <tr v-if="!stats.top_learners || stats.top_learners.length === 0">
                   <td colspan="6" class="text-center py-4 text-muted">Chưa có dữ liệu học viên.</td>
@@ -251,36 +194,34 @@
         </div>
 
         <!-- Báo cáo 25 Chủ Đề Lộ Trình IELTS -->
-        <div class="card rounded-4 border shadow-sm bg-card-custom overflow-hidden" style="border-color: #E2E8F0;">
-          <div class="card-header bg-white py-3.5 px-4 d-flex justify-content-between align-items-center border-bottom">
-            <h6 class="mb-0 fw-bold text-dark d-flex align-items-center gap-2">
+        <div class="card rounded-4 border shadow-sm bg-card-custom overflow-hidden">
+          <div class="card-header bg-card-custom py-3 px-4 d-flex justify-content-between align-items-center border-bottom">
+            <h6 class="mb-0 fw-bold text-dark-emphasis d-flex align-items-center gap-2">
               <i class="bi bi-bar-chart-line-fill text-teal"></i>
-              <span>Tổng Quan 25 Chủ Đề Lộ Trình IELTS (5.000 Mục Từ)</span>
+              <span>Tổng Quan 25 Chủ Đề Lộ Trình IELTS ({{ stats.total_curriculum_terms ?? 5000 }} Mục Từ)</span>
             </h6>
-            <router-link to="/admin/curriculum" class="btn btn-sm btn-outline-teal rounded-pill px-3 py-1.5 fs-8 fw-semibold">
-              Xem tất cả 25 chủ đề →
+            <router-link to="/admin/curriculum" class="btn btn-sm btn-outline-teal rounded-pill px-3 py-1.5 fs-8 fw-semibold ox-nowrap-btn">
+              Xem tất cả →
             </router-link>
           </div>
 
-          <div class="p-4">
-            <div class="row g-3">
-              <div 
-                v-for="item in (stats.curriculum_overview || []).slice(0, 6)" 
-                :key="item.id" 
+          <div class="p-3.5 p-md-4">
+            <div class="row g-2.5">
+              <div
+                v-for="item in (stats.curriculum_overview || []).slice(0, 6)"
+                :key="item.id"
                 class="col-12 col-md-6"
               >
-                <div class="p-3 rounded-3 border bg-light-subtle d-flex justify-content-between align-items-center">
-                  <div class="text-truncate me-2">
-                    <div class="fw-bold fs-8 text-dark text-truncate mb-0.5">
+                <div class="p-3 rounded-3 border bg-body-tertiary d-flex justify-content-between align-items-center gap-2">
+                  <div class="text-truncate">
+                    <div class="fw-bold fs-8 text-dark-emphasis text-truncate mb-0.5">
                       Chủ đề {{ String(item.order_num).padStart(2, '0') }}: {{ item.title }}
                     </div>
-                    <div class="text-muted fs-8">{{ item.title_vi }}</div>
+                    <div class="text-muted fs-8">{{ item.title_vi }} • Đã thuộc {{ item.total_remembered || 0 }} lượt</div>
                   </div>
-                  <div class="text-end flex-shrink-0">
-                    <span class="badge bg-teal text-white rounded-pill px-2.5 py-1 fs-8 fw-bold">
-                      200 từ
-                    </span>
-                  </div>
+                  <span class="badge bg-teal text-white rounded-pill px-2.5 py-1 fs-8 fw-bold shrink-0">
+                    {{ item.total_terms || 200 }} từ
+                  </span>
                 </div>
               </div>
             </div>
@@ -288,84 +229,75 @@
         </div>
       </div>
 
-      <!-- Right Column: Thao Tác Quản Trị & Thông Tin Hệ Thống -->
+      <!-- Right Column: Quick Management Modules -->
       <div class="col-12 col-lg-4">
-        <!-- Thao Tác Quản Trị Nhanh -->
-        <div class="card p-4 rounded-4 border shadow-sm bg-card-custom mb-4" style="border-color: #E2E8F0;">
-          <h6 class="fw-bold text-dark mb-3 d-flex align-items-center gap-2">
+        <div class="card p-4 rounded-4 border shadow-sm bg-card-custom mb-4">
+          <h6 class="fw-bold text-dark-emphasis mb-3 d-flex align-items-center gap-2">
             <i class="bi bi-lightning-charge-fill text-warning"></i>
-            <span>Thao Tác Quản Trị Trọng Tâm</span>
+            <span>Điều Hành Nhanh Hệ Thống</span>
           </h6>
 
-          <div class="d-flex flex-column gap-3">
-            <router-link to="/admin/curriculum" class="card p-3 rounded-3 border text-decoration-none hover-card text-dark d-flex align-items-center justify-content-between" style="border-left: 4px solid #00b074 !important;">
+          <div class="d-flex flex-column gap-2.5">
+            <router-link to="/admin/users" class="card p-3 rounded-3 border text-decoration-none hover-card bg-body-tertiary d-flex flex-row align-items-center justify-content-between" style="border-left: 4px solid #3b82f6 !important;">
               <div>
-                <div class="fw-bold fs-7 text-teal">Quản Lý Lộ Trình (25 Chủ Đề)</div>
-                <div class="fs-8 text-muted mt-0.5">5.000 từ vựng CSV, 10 giai đoạn & câu trắc nghiệm</div>
+                <div class="fw-bold fs-7 text-primary">Quản Lý Học Viên &amp; Khóa/Mở</div>
+                <div class="fs-8 text-muted mt-0.5">Xem biểu đồ XP, Heatmap 365 ngày &amp; phân quyền</div>
               </div>
               <i class="bi bi-chevron-right text-muted"></i>
             </router-link>
 
-            <router-link to="/admin/users" class="card p-3 rounded-3 border text-decoration-none hover-card text-dark d-flex align-items-center justify-content-between" style="border-left: 4px solid #3b82f6 !important;">
+            <router-link to="/admin/vocabularies" class="card p-3 rounded-3 border text-decoration-none hover-card bg-body-tertiary d-flex flex-row align-items-center justify-content-between" style="border-left: 4px solid #10b981 !important;">
               <div>
-                <div class="fw-bold fs-7 text-primary">Phân Quyền Chức Vụ (RBAC)</div>
-                <div class="fs-8 text-muted mt-0.5">Quản lý Admin / Moderator / User và ma trận quyền</div>
+                <div class="fw-bold fs-7 text-success">Kho 3000 Từ &amp; Gemini AI</div>
+                <div class="fs-8 text-muted mt-0.5">Thêm/Sửa/Xóa đồng bộ trực tiếp sang Thẻ 3D</div>
               </div>
               <i class="bi bi-chevron-right text-muted"></i>
             </router-link>
 
-            <router-link to="/admin/vocabularies" class="card p-3 rounded-3 border text-decoration-none hover-card text-dark d-flex align-items-center justify-content-between" style="border-left: 4px solid #10b981 !important;">
+            <router-link to="/admin/arena" class="card p-3 rounded-3 border text-decoration-none hover-card bg-body-tertiary d-flex flex-row align-items-center justify-content-between" style="border-left: 4px solid #f59e0b !important;">
               <div>
-                <div class="fw-bold fs-7 text-success">Kho 3000 Từ & Trợ Lý Gemini AI</div>
-                <div class="fs-8 text-muted mt-0.5">Tự động tạo câu ví dụ song ngữ chuẩn học thuật</div>
+                <div class="fw-bold fs-7 text-warning-emphasis">Đấu Trường &amp; Ngân Hàng Đề</div>
+                <div class="fs-8 text-muted mt-0.5">Giám sát phòng mở, đóng phòng kẹt &amp; soạn câu hỏi</div>
               </div>
               <i class="bi bi-chevron-right text-muted"></i>
             </router-link>
 
-            <router-link to="/admin/phrasal-verbs" class="card p-3 rounded-3 border text-decoration-none hover-card text-dark d-flex align-items-center justify-content-between" style="border-left: 4px solid #f59e0b !important;">
+            <router-link to="/admin/settings" class="card p-3 rounded-3 border text-decoration-none hover-card bg-body-tertiary d-flex flex-row align-items-center justify-content-between" style="border-left: 4px solid #00b074 !important;">
               <div>
-                <div class="fw-bold fs-7 text-warning-emphasis">Quản Lý Cụm Từ & Phrasal Verbs</div>
-                <div class="fs-8 text-muted mt-0.5">Đồng bộ tự động tiến độ các từ thành phần</div>
+                <div class="fw-bold fs-7 text-teal">Cấu Hình Hệ Thống (AI &amp; Audio)</div>
+                <div class="fs-8 text-muted mt-0.5">Tùy chỉnh Gia sư AI &amp; giọng đọc mặc định</div>
               </div>
               <i class="bi bi-chevron-right text-muted"></i>
             </router-link>
 
-            <router-link to="/" class="btn btn-outline-secondary rounded-pill py-2.5 px-3 text-start d-flex align-items-center justify-content-between mt-2 fs-7">
-              <span class="d-flex align-items-center gap-2">
-                <i class="bi bi-box-arrow-up-right text-teal"></i>
-                <span>Xem giao diện phía Học Viên</span>
-              </span>
+            <router-link to="/" class="btn btn-outline-teal rounded-pill py-2 px-3 d-flex align-items-center justify-content-between mt-1 fs-7 fw-bold">
+              <span><i class="bi bi-box-arrow-up-right me-1.5"></i>Vào Cổng Học Viên</span>
               <i class="bi bi-arrow-right"></i>
             </router-link>
           </div>
         </div>
 
-        <!-- Thông tin Máy Chủ & Dịch Vụ -->
-        <div class="card p-4 rounded-4 border shadow-sm bg-card-custom" style="border-color: #E2E8F0;">
-          <h6 class="fw-bold text-dark mb-3 fs-7 d-flex align-items-center gap-2">
+        <div class="card p-4 rounded-4 border shadow-sm bg-card-custom">
+          <h6 class="fw-bold text-dark-emphasis mb-3 fs-7 d-flex align-items-center gap-2">
             <i class="bi bi-hdd-network text-teal"></i>
-            <span>Thông Tin Dịch Vụ & Môi Trường</span>
+            <span>Thông Tin Hạ Tầng</span>
           </h6>
-          <ul class="list-unstyled mb-0 fs-8 d-flex flex-column gap-2.5 text-muted">
+          <ul class="list-unstyled mb-0 fs-8 d-flex flex-column gap-2 text-muted">
             <li class="d-flex justify-content-between border-bottom pb-2">
-              <span>Backend Framework:</span>
-              <span class="fw-bold text-dark">Laravel 11 REST API</span>
+              <span>Backend API:</span>
+              <span class="fw-bold text-dark-emphasis">Laravel REST + Sanctum</span>
             </li>
             <li class="d-flex justify-content-between border-bottom pb-2">
-              <span>Frontend Stack:</span>
-              <span class="fw-bold text-dark">Vue 3 + Vite + Pinia</span>
+              <span>Frontend SPA:</span>
+              <span class="fw-bold text-dark-emphasis">Vue 3 + Pinia + Vite</span>
             </li>
             <li class="d-flex justify-content-between border-bottom pb-2">
-              <span>Cơ sở dữ liệu:</span>
-              <span class="fw-bold text-dark">MySQL Database</span>
-            </li>
-            <li class="d-flex justify-content-between border-bottom pb-2">
-              <span>Bảo mật & Token:</span>
-              <span class="fw-bold text-dark">Laravel Sanctum Bearer</span>
+              <span>Database:</span>
+              <span class="fw-bold text-teal">MySQL (Single Source of Truth)</span>
             </li>
             <li class="d-flex justify-content-between">
-              <span>Bộ từ vựng IELTS:</span>
-              <span class="fw-bold text-success">5.000 Mục từ (25 File CSV)</span>
+              <span>Ngữ pháp &amp; Cụm từ:</span>
+              <span class="fw-bold text-success">{{ stats.total_grammars ?? 15 }} bài • {{ stats.total_phrasal_verbs ?? 945 }} cụm</span>
             </li>
           </ul>
         </div>
@@ -382,14 +314,19 @@ import { useAuthStore } from '@/stores/authStore'
 const authStore = useAuthStore()
 const stats = ref({})
 
+const growthSeries = computed(() => (Array.isArray(stats.value?.daily_growth) ? stats.value.daily_growth : []))
+const maxGrowthXp = computed(() => {
+  const maxVal = Math.max(0, ...growthSeries.value.map((d) => Number(d.xp_earned || 0)))
+  return maxVal > 0 ? maxVal : 100
+})
+const totalGrowthXp = computed(() =>
+  growthSeries.value.reduce((sum, d) => sum + Number(d.xp_earned || 0), 0)
+)
+
 const currentDateStr = computed(() => {
   const d = new Date()
   const days = ['Chủ Nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy']
-  const dayName = days[d.getDay()]
-  const day = String(d.getDate()).padStart(2, '0')
-  const month = String(d.getMonth() + 1).padStart(2, '0')
-  const year = d.getFullYear()
-  return `${dayName}, ${day}/${month}/${year}`
+  return `${days[d.getDay()]}, ${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`
 })
 
 const fetchStats = async () => {
@@ -409,17 +346,27 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.ox-live-pill {
+  background: rgba(16, 185, 129, 0.14);
+  color: #047857;
+  border: 1px solid rgba(16, 185, 129, 0.3);
+}
+
+:global([data-bs-theme="dark"]) .ox-live-pill {
+  background: rgba(16, 185, 129, 0.2);
+  color: #6ee7b7;
+}
+
 .letter-spacing-05 {
   letter-spacing: 0.5px;
 }
-.shadow-xs {
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
-}
+
 .hover-card {
   transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
 }
+
 .hover-card:hover {
   transform: translateY(-2px);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.09);
 }
 </style>

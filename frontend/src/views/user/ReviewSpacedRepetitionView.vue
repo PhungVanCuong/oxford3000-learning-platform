@@ -29,8 +29,7 @@
           <!-- Button + Tạo thẻ mới -->
           <button
             @click="openAddCardModal"
-            class="btn btn-outline-secondary rounded-pill px-3.5 py-2 fw-semibold fs-8 d-inline-flex align-items-center gap-1 shadow-2xs"
-            :class="authStore.themeMode === 'dark' ? 'border-secondary text-white' : 'border-light-subtle bg-white text-dark'"
+            class="btn btn-outline-teal rounded-pill px-3.5 py-2 fw-bold fs-8 d-inline-flex align-items-center gap-1 shadow-2xs ox-nowrap-btn"
           >
             <i class="bi bi-plus-lg"></i>
             <span>Tạo thẻ mới</span>
@@ -39,8 +38,7 @@
           <!-- Button Về lộ trình -->
           <router-link
             to="/curriculum"
-            class="btn btn-outline-secondary rounded-pill px-3.5 py-2 fw-semibold fs-8 d-inline-flex align-items-center gap-1 shadow-2xs text-decoration-none"
-            :class="authStore.themeMode === 'dark' ? 'border-secondary text-white' : 'border-light-subtle bg-white text-dark'"
+            class="btn btn-outline-secondary rounded-pill px-3.5 py-2 fw-semibold fs-8 d-inline-flex align-items-center gap-1 shadow-2xs text-decoration-none ox-nowrap-btn"
           >
             <span>Về lộ trình</span>
           </router-link>
@@ -249,11 +247,11 @@
                     <th style="width: 36px;">
                       <input type="checkbox" class="form-check-input" @change="toggleSelectAll" />
                     </th>
-                    <th style="min-width: 160px; max-width: 220px;">Từ / Câu</th>
-                    <th style="min-width: 240px; max-width: 380px;">Nghĩa tiếng Việt & Ví dụ</th>
-                    <th style="min-width: 110px;">Thư mục</th>
-                    <th style="min-width: 100px;">Trạng thái</th>
-                    <th class="text-end" style="width: 90px;">Thao tác</th>
+                    <th style="min-width: 120px; max-width: 180px;">Từ / Câu</th>
+                    <th style="min-width: 160px; max-width: 280px;">Nghĩa tiếng Việt & Ví dụ</th>
+                    <th style="min-width: 90px;">Thư mục</th>
+                    <th style="min-width: 85px;">Trạng thái</th>
+                    <th class="col-actions text-end pe-2">Thao tác</th>
                   </tr>
                 </thead>
                 <tbody class="fs-7">
@@ -319,13 +317,13 @@
                     </td>
 
                     <!-- Actions -->
-                    <td class="text-end">
-                      <div class="d-inline-flex gap-2 fs-8">
-                        <button @click="openEditCardModal(c)" class="btn btn-link p-0 text-secondary text-decoration-none hover-text-teal fw-semibold">
-                          Sửa
+                    <td class="col-actions text-end">
+                      <div class="d-inline-flex align-items-center gap-1.5 flex-nowrap fs-8">
+                        <button @click="openEditCardModal(c)" class="btn btn-sm btn-outline-secondary rounded-pill px-2.5 py-0.5 ox-nowrap-btn fw-semibold">
+                          <i class="bi bi-pencil-square me-1"></i>Sửa
                         </button>
-                        <button @click="reviewStore.removeCard(c.id)" class="btn btn-link p-0 text-danger text-decoration-none fw-semibold">
-                          Bỏ
+                        <button @click="reviewStore.removeCard(c.id)" class="btn btn-sm btn-outline-danger rounded-pill px-2.5 py-0.5 ox-nowrap-btn fw-semibold">
+                          <i class="bi bi-trash3 me-1"></i>Bỏ
                         </button>
                       </div>
                     </td>

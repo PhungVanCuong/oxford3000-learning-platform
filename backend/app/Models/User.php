@@ -25,6 +25,7 @@ class User extends Authenticatable
         'streak_days',
         'last_study_date',
         'words_per_day',
+        'is_locked',
         'theme_mode',
         'header_nav_json',
         'more_nav_order_json',
@@ -84,6 +85,7 @@ class User extends Authenticatable
             'words_per_day' => 'integer',
             'xp_points' => 'integer',
             'streak_days' => 'integer',
+            'is_locked' => 'boolean',
             'permissions_json' => 'array',
             'header_nav_json' => 'array',
             'more_nav_order_json' => 'array',
@@ -137,5 +139,30 @@ class User extends Authenticatable
     public function quizRoomParticipants(): HasMany
     {
         return $this->hasMany(QuizRoomParticipant::class, 'user_id');
+    }
+
+    public function arenaRoomParticipants(): HasMany
+    {
+        return $this->hasMany(ArenaRoomParticipant::class, 'user_id');
+    }
+
+    public function audioSetting(): \Illuminate\Database\Eloquent\Relations\HasOne
+    {
+        return $this->hasOne(UserAudioSetting::class, 'user_id');
+    }
+
+    public function xpLogs(): HasMany
+    {
+        return $this->hasMany(UserXpLog::class, 'user_id')->orderByDesc('created_at');
+    }
+
+    public function dailyActivities(): HasMany
+    {
+        return $this->hasMany(UserDailyActivity::class, 'user_id')->orderByDesc('activity_date');
+    }
+
+    public function getXpAttribute(): int
+    {
+        return (int) ($this->xp_points ?? 0);
     }
 }

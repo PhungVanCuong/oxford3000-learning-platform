@@ -7,6 +7,7 @@ use App\Models\CurriculumTopic;
 use App\Models\CurriculumTerm;
 use App\Models\CurriculumUserProgress;
 use App\Models\CurriculumStageProgress;
+use App\Services\ActivityTrackerService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -472,6 +473,15 @@ class CurriculumRoadmapController extends Controller
             : 0;
 
         $accuracy = $totalQuestions > 0 ? round(($finalScore / $totalQuestions) * 100, 1) : 0;
+        $stageXp = (int) ($finalScore * 10);
+        ActivityTrackerService::record($user, 'stage_complete', $stageXp, [
+            'quizzes_completed' => 1,
+            'words_learned' => (int) $finalScore,
+            'study_minutes' => 3,
+            'reference_id' => "curr_{$topicId}_{$stageNum}",
+            'description' => ($topic->title ?? 'Lộ trình 25 Chủ đề') . " • Chặng {$stageNum} ({$accuracy}%)",
+        ]);
+
         \App\Models\UserLearningHistory::recordActivity(
             $user->id,
             'curriculum',
@@ -484,7 +494,7 @@ class CurriculumRoadmapController extends Controller
                 'total_items' => (int) $totalQuestions,
                 'accuracy_percent' => min(100, $accuracy),
                 'progress_percent' => 100,
-                'xp_earned' => (int) ($finalScore * 10),
+                'xp_earned' => $stageXp,
                 'status' => ($accuracy >= 80) ? 'completed' : 'needs_review',
                 'difficulty' => $stageNum <= 3 ? 'Dễ' : ($stageNum <= 7 ? 'Trung bình' : 'Khó'),
             ],
@@ -580,24 +590,30 @@ class CurriculumRoadmapController extends Controller
             ? min(100, round(($rememberedCount / $topic->total_terms) * 100))
             : 0;
 
-        $accuracy = $totalQuestions > 0 ? round(($finalScore / $totalQuestions) * 100, 1) : 0;
+        $termXp = $validated['status'] === 'remembered' ? 5 : 0;
+        ActivityTrackerService::record($user, 'flashcard', $termXp, [
+            'words_learned' => $validated['status'] === 'remembered' ? 1 : 0,
+            'reference_id' => 'term_' . $term->id,
+            'description' => ($topic->title ?? 'Lộ trình') . " • {$term->term}",
+        ]);
+
         \App\Models\UserLearningHistory::recordActivity(
             $user->id,
             'curriculum',
-            ($topic->title ?? 'Chủ đề Lộ trình') . " • Giai đoạn {$stageNum}",
+            ($topic->title ?? 'Chủ đề Lộ trình') . " • Giai đoạn {$term->stage_num}",
             [
-                'reference_id' => "curr_{$topicId}_{$stageNum}",
+                'reference_id' => "curr_{$topic->id}_{$term->stage_num}",
                 'category' => 'Lộ trình 25 Chủ đề',
-                'route_path' => "/curriculum/{$topicId}/stage/{$stageNum}",
-                'score' => (int) $finalScore,
-                'total_items' => (int) $totalQuestions,
-                'accuracy_percent' => min(100, $accuracy),
-                'progress_percent' => 100,
-                'xp_earned' => (int) ($finalScore * 10),
-                'status' => ($accuracy >= 80) ? 'completed' : 'needs_review',
-                'difficulty' => $stageNum <= 3 ? 'Dễ' : ($stageNum <= 7 ? 'Trung bình' : 'Khó'),
+                'route_path' => "/curriculum/{$topic->id}/stage/{$term->stage_num}",
+                'score' => (int) $stageRememberedCount,
+                'total_items' => (int) max(1, $stageCount),
+                'accuracy_percent' => $stageCount > 0 ? min(100, round(($stageRememberedCount / $stageCount) * 100, 1)) : 0,
+                'progress_percent' => min(100, (int) $progressPercent),
+                'xp_earned' => $termXp,
+                'status' => $stageProgress->is_completed ? 'completed' : 'in_progress',
+                'difficulty' => $term->stage_num <= 3 ? 'Dễ' : ($term->stage_num <= 7 ? 'Trung bình' : 'Khó'),
             ],
-            "curr_{$topicId}_{$stageNum}"
+            "curr_{$topic->id}_{$term->stage_num}"
         );
 
         return response()->json([

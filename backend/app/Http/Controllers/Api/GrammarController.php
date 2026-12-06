@@ -8,6 +8,7 @@ use App\Models\Grammar;
 use App\Models\User;
 use App\Models\UserGrammarProgress;
 use App\Models\UserStudyLog;
+use App\Services\ActivityTrackerService;
 use App\Services\GeminiApiService;
 
 class GrammarController extends Controller
@@ -155,12 +156,12 @@ class GrammarController extends Controller
 
         if ($user && !empty($result['is_passed'])) {
             $awardedXp = 15;
-            $user->increment('xp_points', $awardedXp);
-            if ($user->streak_days == 0) {
-                $user->streak_days = 1;
-            }
-            $user->last_study_date = now()->toDateString();
-            $user->save();
+            ActivityTrackerService::record($user, 'grammar', $awardedXp, [
+                'quizzes_completed' => 1,
+                'study_minutes' => 1,
+                'reference_id' => 'grammar_trans_' . $grammar->id,
+                'description' => "Dịch câu ngữ pháp: {$grammar->title}",
+            ]);
 
             // Progress record
             $prog = UserGrammarProgress::firstOrCreate(
@@ -172,15 +173,6 @@ class GrammarController extends Controller
                 $prog->is_completed = true;
             }
             $prog->save();
-
-            // Study log for today
-            $studyLog = UserStudyLog::firstOrCreate(
-                ['user_id' => $user->id, 'study_date' => now()->toDateString()],
-                ['minutes_spent' => 0, 'words_learned' => 0, 'xp_earned' => 0, 'exercises_done' => 0]
-            );
-            $studyLog->increment('xp_earned', $awardedXp);
-            $studyLog->increment('exercises_done', 1);
-            $studyLog->increment('minutes_spent', 1);
 
             \App\Models\UserLearningHistory::recordActivity(
                 $user->id,
@@ -254,20 +246,12 @@ class GrammarController extends Controller
             $prog->save();
 
             $earnedXp = ($score >= 80) ? 30 : 10;
-            $user->increment('xp_points', $earnedXp);
-            if ($user->streak_days == 0) {
-                $user->streak_days = 1;
-            }
-            $user->last_study_date = now()->toDateString();
-            $user->save();
-
-            $studyLog = UserStudyLog::firstOrCreate(
-                ['user_id' => $user->id, 'study_date' => now()->toDateString()],
-                ['minutes_spent' => 0, 'words_learned' => 0, 'xp_earned' => 0, 'exercises_done' => 0]
-            );
-            $studyLog->increment('xp_earned', $earnedXp);
-            $studyLog->increment('exercises_done', 1);
-            $studyLog->increment('minutes_spent', 3);
+            ActivityTrackerService::record($user, 'grammar', $earnedXp, [
+                'quizzes_completed' => 1,
+                'study_minutes' => 3,
+                'reference_id' => 'grammar_quiz_' . $grammar->id,
+                'description' => "Hoàn thành Quiz ngữ pháp: {$grammar->title} ({$score}%)",
+            ]);
 
             \App\Models\UserLearningHistory::recordActivity(
                 $user->id,

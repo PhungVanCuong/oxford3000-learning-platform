@@ -34,14 +34,14 @@
         <table class="table table-hover align-middle mb-0">
           <thead class="table-light fs-8 text-uppercase">
             <tr>
-              <th style="width: 50px;">ID</th>
+              <th class="col-stt">ID</th>
               <th>Cụm từ (Phrase)</th>
               <th>Loại</th>
               <th>Nghĩa tiếng Việt</th>
               <th>Từ đơn cấu thành (Component Words)</th>
               <th>Ví dụ</th>
               <th class="text-center">Cấp độ</th>
-              <th class="text-center">Thao tác</th>
+              <th class="col-actions text-center">Thao tác</th>
             </tr>
           </thead>
           <tbody class="fs-7">

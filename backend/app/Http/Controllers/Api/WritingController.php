@@ -10,6 +10,7 @@ use App\Models\AppSetting;
 use App\Models\UserWritingProgress;
 use App\Models\UserStudyLog;
 use App\Models\UserLearningHistory;
+use App\Services\ActivityTrackerService;
 use Carbon\Carbon;
 
 class WritingController extends Controller
@@ -313,22 +314,13 @@ class WritingController extends Controller
                 ]
             );
 
-            $today = Carbon::now()->toDateString();
-            if ($xpAwarded > 0) {
-                $user->xp_points = ($user->xp_points ?? 0) + $xpAwarded;
-                $user->last_study_date = $today;
-                if (($user->streak_days ?? 0) === 0) {
-                    $user->streak_days = 1;
-                }
-                $user->save();
-            }
+            ActivityTrackerService::record($user, 'writing', $xpAwarded, [
+                'quizzes_completed' => $deltaNew > 0 ? 1 : 0,
+                'study_minutes' => 1,
+                'reference_id' => $validated['lesson_id'],
+                'description' => 'Luyện viết: ' . ($validated['lesson_title'] ?? $validated['lesson_id']),
+            ]);
             $totalXp = (int) $user->xp_points;
-
-            $log = UserStudyLog::firstOrNew(['user_id' => $user->id, 'study_date' => $today]);
-            $log->xp_earned = ($log->xp_earned ?? 0) + $xpAwarded;
-            $log->exercises_done = ($log->exercises_done ?? 0) + 1;
-            $log->minutes_spent = ($log->minutes_spent ?? 0) + 1;
-            $log->save();
 
             // Record in unified Learning History
             UserLearningHistory::recordActivity(

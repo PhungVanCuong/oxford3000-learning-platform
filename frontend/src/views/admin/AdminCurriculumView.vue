@@ -204,12 +204,12 @@
           <table class="table table-hover align-middle mb-0">
             <thead class="bg-light">
               <tr class="fs-8 text-uppercase text-muted fw-bold">
-                <th style="width: 60px;" class="ps-4">STT</th>
+                <th class="col-stt ps-3">STT</th>
                 <th style="width: 100px;">Giai đoạn</th>
                 <th style="width: 220px;">Thuật ngữ (Term)</th>
                 <th>Định nghĩa Tiếng Việt</th>
                 <th style="width: 180px;">Mẫu câu (Pattern)</th>
-                <th style="width: 110px;" class="text-end pe-4">Thao tác</th>
+                <th class="col-actions text-end pe-4">Thao tác</th>
               </tr>
             </thead>
             <tbody class="fs-7">

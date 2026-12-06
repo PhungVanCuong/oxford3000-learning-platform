@@ -315,17 +315,40 @@ class GeminiApiService
     }
 
     /**
-     * Trợ lý Chatbot AI toàn năng tra cứu và giải thích tiếng Anh (Gemini 2.5 / 1.5 Flash)
+     * Trợ lý Chatbot AI Gia sư Tiếng Anh đa lượt theo ngữ cảnh trang học (Gemini 2.5 Flash)
      */
-    public function chatAssistant(string $message, array $history = []): array
+    public function chatAssistant(string $message, array $history = [], array $pageContext = [], array $aiConfig = []): array
     {
-        $systemInstruction = "Bạn là Trợ lý Gia sư Tiếng Anh bản ngữ thông minh, tận tâm và nhiệt tình của nền tảng học OxVocab.\n"
-            . "Nhiệm vụ của bạn:\n"
-            . "1. Giải đáp mọi thắc mắc học tiếng Anh của học viên: tra cứu chi tiết từ vựng/cụm từ/idioms, so sánh sự khác nhau giữa các từ đồng nghĩa (synonyms), xin ví dụ thực tế theo ngữ cảnh, phân tích và sửa lỗi sai ngữ pháp/chính tả trong câu của học viên, giải thích các thì và cấu trúc ngữ pháp.\n"
-            . "2. Phong cách phản hồi:\n"
-            . "   - Ngắn gọn, súc tích, có cấu trúc rõ ràng, sử dụng Markdown chuẩn (in đậm từ vựng khóa, danh sách bullet points).\n"
-            . "   - Khi giải thích từ vựng hoặc cụm từ: luôn cung cấp (nếu có thể) phiên âm IPA chuẩn, nghĩa tiếng Việt, câu ví dụ song ngữ Anh - Việt, và gợi ý từ liên quan (Collocations/Idioms/Synonyms).\n"
-            . "   - Luôn giữ thái độ thân thiện, khích lệ và truyền cảm hứng cho người học.";
+        $contextLines = [];
+        if (!empty($pageContext['page_title'])) {
+            $contextLines[] = "- Màn hình hiện tại: {$pageContext['page_title']}";
+        }
+        if (!empty($pageContext['topic'])) {
+            $contextLines[] = "- Chủ đề / Bài đang học: {$pageContext['topic']}";
+        }
+        if (!empty($pageContext['cefr_level'])) {
+            $contextLines[] = "- Cấp độ CEFR mục tiêu: {$pageContext['cefr_level']}";
+        }
+        if (!empty($pageContext['selected_word'])) {
+            $contextLines[] = "- Từ đang chọn: {$pageContext['selected_word']}";
+        }
+        $contextBlock = !empty($contextLines)
+            ? "\nNgữ cảnh học tập hiện tại của học viên:\n" . implode("\n", $contextLines) . "\n"
+            : '';
+
+        $extraPrompt = !empty($aiConfig['system_prompt_extra'])
+            ? "\nCấu hình bổ sung từ hệ thống OxVocab:\n" . trim((string) $aiConfig['system_prompt_extra']) . "\n"
+            : '';
+
+        $systemInstruction = "Bạn là OxVocab AI Tutor — Gia sư Tiếng Anh chuyên nghiệp, thân thiện và chuẩn sư phạm trên nền tảng OxVocab.\n"
+            . $contextBlock
+            . $extraPrompt
+            . "Nhiệm vụ cốt lõi:\n"
+            . "1. Giải thích ngữ pháp & từ vựng dễ hiểu, bám sát ngữ cảnh bài học hiện tại nếu có.\n"
+            . "2. Luôn kèm ít nhất 2 câu ví dụ song ngữ Anh–Việt thực tế, phiên âm IPA chuẩn khi giải thích từ mới.\n"
+            . "3. Sửa lỗi ngữ pháp/chính tả nhẹ nhàng và nêu rõ lý do + cách diễn đạt tự nhiên hơn như người bản xứ.\n"
+            . "4. Gợi ý mẹo nhớ từ (Mnemonics / Collocations / Word Family) và có thể tạo 1 câu mini-quiz trắc nghiệm ngắn ở cuối khi phù hợp.\n"
+            . "5. Trình bày bằng Markdown rõ ràng (in đậm từ khóa, bảng so sánh khi phân biệt từ/thì, bullet points gọn gàng).";
 
         // Build contents payload from history + new message
         $contents = [];
@@ -336,7 +359,7 @@ class GeminiApiService
                 $contents[] = [
                     'role' => $role,
                     'parts' => [
-                        ['text' => (string)$text]
+                        ['text' => (string) $text]
                     ]
                 ];
             }
@@ -350,9 +373,9 @@ class GeminiApiService
             ]
         ];
 
-        // Ensure we don't send excessive history (last 10 turns max)
-        if (count($contents) > 11) {
-            $contents = array_slice($contents, -11);
+        // Ensure we don't send excessive history (last 12 turns max)
+        if (count($contents) > 13) {
+            $contents = array_slice($contents, -13);
         }
 
         if (!empty($this->apiKey)) {
@@ -367,8 +390,8 @@ class GeminiApiService
                         ],
                         'contents' => $contents,
                         'generationConfig' => [
-                            'temperature' => 0.6,
-                            'maxOutputTokens' => 1200,
+                            'temperature' => (float) ($aiConfig['temperature'] ?? 0.6),
+                            'maxOutputTokens' => (int) ($aiConfig['max_tokens'] ?? 1200),
                         ]
                     ];
 
@@ -396,50 +419,58 @@ class GeminiApiService
         // Contextual intelligent fallback if API key is not configured or network issue occurs
         return [
             'success' => true,
-            'reply' => $this->generateFallbackResponse($message),
-            'model' => 'offline-fallback',
+            'reply' => $this->generateFallbackResponse($message, $pageContext),
+            'model' => 'oxvocab-tutor-fallback',
             'source' => 'local_fallback'
         ];
     }
 
     /**
-     * Sinh câu trả lời dự phòng thông minh khi offline hoặc chưa gắn key
+     * Sinh câu trả lời dự phòng thông minh theo ngữ cảnh khi offline hoặc chưa gắn key
      */
-    protected function generateFallbackResponse(string $message): string
+    protected function generateFallbackResponse(string $message, array $pageContext = []): string
     {
         $lower = mb_strtolower(trim($message), 'UTF-8');
+        $topicNote = !empty($pageContext['topic'])
+            ? "\n> **Ngữ cảnh hiện tại:** Bài học **{$pageContext['topic']}**\n\n"
+            : "\n";
 
         if (str_contains($lower, 'make') && str_contains($lower, 'do')) {
-            return "### 💡 Phân biệt **Make** và **Do**:\n\n"
-                . "- **Do** dùng cho hành động, công việc, nghĩa vụ hàng ngày (không tạo ra sản phẩm mới):\n"
-                . "  - *do homework* (làm bài tập), *do the dishes* (rửa bát), *do business* (kinh doanh).\n"
-                . "- **Make** dùng khi tạo ra, sản xuất, hoặc gây ra một kết quả cụ thể:\n"
-                . "  - *make a cake* (làm bánh), *make a mistake* (phạm lỗi), *make a decision* (ra quyết định).\n\n"
-                . "> **Mẹo nhớ:** *You **do** work, but you **make** money!*";
+            return "### Phân biệt nhanh **Make** và **Do**\n" . $topicNote
+                . "| Động từ | Quy tắc cốt lõi | Ví dụ song ngữ |\n"
+                . "|---|---|---|\n"
+                . "| **Do** | Hành động, công việc, nhiệm vụ hàng ngày | *I always **do** my homework carefully.* (Tôi luôn làm bài tập cẩn thận.) |\n"
+                . "| **Make** | Tạo ra, chế biến hoặc gây ra kết quả mới | *She **made** a smart decision yesterday.* (Hôm qua cô ấy đã đưa ra quyết định sáng suốt.) |\n\n"
+                . "**Mẹo nhớ nhanh:** *You **do** housework, but you **make** money!*";
         }
 
         if (str_contains($lower, 'chữa') || str_contains($lower, 'sửa') || str_contains($lower, 'sai') || str_contains($lower, 'check')) {
-            return "### ✍️ Phân tích và chữa câu của bạn:\n\n"
-                . "Để câu tiếng Anh chuẩn xác và tự nhiên như người bản xứ:\n"
-                . "1. **Kiểm tra Thì (Tense):** Xác định mốc thời gian rõ ràng để chia đúng động từ.\n"
-                . "2. **Sự hòa hợp Chủ - Vị:** Chú ý danh từ số ít / số nhiều đi kèm trợ động từ tương ứng.\n"
-                . "3. **Collocation tự nhiên:** Hãy gõ nguyên văn câu bạn cần chữa để mình phân tích từng từ chi tiết nhé!";
+            return "### Hướng dẫn kiểm tra & nâng cấp câu tiếng Anh\n" . $topicNote
+                . "1. **Thì động từ (Tense):** Kiểm tra dấu hiệu thời gian (*yesterday*, *every day*, *since/for*) để chia đúng động từ.\n"
+                . "2. **Chủ ngữ – Động từ (S-V Agreement):** Chủ ngữ số ít đi với động từ chia (`is`, `has`, `V-s/es`).\n"
+                . "3. **Ví dụ sửa mẫu:** *\"She go to school\"* → **\"She goes to school every morning.\"** (Cô ấy đi học mỗi sáng.)\n\n"
+                . "**Thử thách mini:** Hãy gửi nguyên câu tiếng Anh của bạn để mình sửa trực tiếp nhé!";
+        }
+
+        if (str_contains($lower, 'quiz') || str_contains($lower, 'trắc nghiệm') || str_contains($lower, 'bài tập')) {
+            return "### Mini-Quiz 1 câu luyện phản xạ\n" . $topicNote
+                . "**Câu hỏi:** Chọn đáp án đúng hoàn thành câu: *\"Despite ___ tired, she continued studying vocabulary.\"* \n"
+                . "- **A.** be\n"
+                . "- **B.** being\n"
+                . "- **C.** to be\n\n"
+                . "> **Gợi ý:** Sau giới từ `Despite` dùng danh từ hoặc `V-ing` → **Đáp án B (being)**.";
         }
 
         if (str_contains($lower, 'present perfect') || str_contains($lower, 'hiện tại hoàn thành')) {
-            return "### 🎯 3 câu ví dụ thì Hiện tại hoàn thành (*S + have/has + V3/ed*):\n\n"
-                . "1. **\"I have studied English for 5 years.\"**\n"
-                . "   - *Tôi đã học tiếng Anh được 5 năm (hành động bắt đầu trong quá khứ và vẫn tiếp diễn ở hiện tại).*\n"
-                . "2. **\"She has already finished her project.\"**\n"
-                . "   - *Cô ấy vừa mới hoàn thành dự án của mình (nhấn mạnh kết quả vừa xảy ra).*\n"
-                . "3. **\"Have you ever traveled to London?\"**\n"
-                . "   - *Bạn đã từng đi du lịch London chưa? (hỏi về trải nghiệm sống tính đến nay).*";
+            return "### Thì Hiện tại Hoàn thành (*S + have/has + V3/ed*)\n" . $topicNote
+                . "- **\"I have studied English for five years.\"** *(Tôi đã học tiếng Anh được 5 năm.)*\n"
+                . "- **\"She has already mastered 500 Oxford words.\"** *(Cô ấy đã thuộc 500 từ Oxford rồi.)*\n\n"
+                . "**Mẹo nhớ:** Gặp *since, for, already, yet, ever* → ưu tiên Hiện tại hoàn thành.";
         }
 
-        return "### 🤖 Trợ lý Tiếng Anh OxVocab AI\n\n"
-            . "Chào bạn! Mình đã tiếp nhận câu hỏi: **\"{$message}\"**.\n\n"
-            . "✨ **Gợi ý học tập:**\n"
-            . "- Để ghi nhớ từ vựng hoặc cấu trúc này, hãy đưa ngay vào **Bộ thẻ Flashcard** hoặc **Sổ tay từ vựng** để ôn tập Spaced Repetition.\n"
-            . "- Bạn có thể hỏi thêm: *\"Cho 3 câu ví dụ về...\"*, *\"Phân biệt ... và ...\"*, hoặc *\"Giải thích ngữ pháp...\"* để mình giải đáp chi tiết nhất nhé!";
+        return "### OxVocab AI Tutor\n" . $topicNote
+            . "Mình đã ghi nhận câu hỏi: **\"{$message}\"**.\n\n"
+            . "- **Cách học hiệu quả:** Hãy đặt ít nhất 1 câu ví dụ cá nhân và lưu từ khóa vào **Sổ tay từ vựng**.\n"
+            . "- **Gợi ý câu hỏi nhanh:** Thử hỏi *\"Phân biệt make và do\"*, *\"Cho mini-quiz ngữ pháp\"*, hoặc *\"Sửa giúp mình câu: ...\"* để mình hỗ trợ ngay!";
     }
 }

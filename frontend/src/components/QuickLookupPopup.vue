@@ -1,369 +1,695 @@
 <template>
-  <div v-if="visible" class="quick-lookup-container anim-spring-scale-up" :style="popupStyle" @mousedown.stop>
-    <div class="card border-0 shadow-2xl rounded-4 p-3 quick-lookup-card text-dark-emphasis">
-      <!-- Header -->
-      <div class="d-flex justify-content-between align-items-center pb-2 border-bottom mb-2 gap-2">
-        <div class="d-flex align-items-center gap-1.5 min-w-0">
-          <div class="rounded-circle bg-teal text-white d-flex align-items-center justify-content-center flex-shrink-0 shadow-xs" style="width: 26px; height: 26px;">
-            <i class="bi bi-translate fs-8"></i>
-          </div>
-          <span class="fs-8 fw-bold text-teal text-uppercase letter-spacing-1 text-truncate">Từ điển tra nhanh OxVocab</span>
-          <span v-if="cefrLevel" class="badge bg-warning text-dark fs-9 rounded-pill px-1.5 py-0.5 fw-bold">
-            {{ cefrLevel }}
-          </span>
-        </div>
-        <button @click="closePopup" type="button" class="btn-close fs-9" aria-label="Close"></button>
+  <Teleport to="body">
+    <!-- 1. FLOATING SELECTION ACTION BAR: [Tra nhanh OxVocab] + [Copy] -->
+    <Transition name="ox-pop">
+      <div
+        v-if="selectionBar.visible"
+        ref="selectionBarRef"
+        class="ox-selection-bar interactive-zone no-flip d-inline-flex align-items-center gap-1.5 p-1.5 rounded-pill shadow-lg"
+        :style="{ top: `${selectionBar.y}px`, left: `${selectionBar.x}px` }"
+        @mousedown.stop.prevent
+        @mouseup.stop
+        @click.stop
+      >
+        <button
+          type="button"
+          @click.stop="openDictionaryModal(selectionBar.text)"
+          class="btn btn-sm ox-btn-lookup rounded-pill px-3 py-1 fw-bold d-inline-flex align-items-center gap-1.5 fs-8 ox-nowrap-btn"
+        >
+          <i class="bi bi-journal-bookmark-fill text-warning"></i>
+          <span>Tra nhanh OxVocab</span>
+        </button>
+
+        <button
+          type="button"
+          @click.stop="copySelectedText(selectionBar.text)"
+          class="btn btn-sm ox-btn-copy rounded-pill px-2.5 py-1 fw-bold d-inline-flex align-items-center gap-1 fs-8 ox-nowrap-btn"
+          title="Sao chép văn bản đã chọn"
+        >
+          <i class="bi bi-copy"></i>
+          <span>Copy</span>
+        </button>
       </div>
+    </Transition>
 
-      <!-- Word Title & Phonetic & Audio Buttons -->
-      <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
-        <div class="min-w-0 flex-grow-1">
-          <div class="d-flex align-items-center gap-1.5 flex-wrap">
-            <h5 class="fw-black text-teal mb-0 fs-6 text-truncate">{{ selectedWord }}</h5>
-            <span v-if="pos" class="badge bg-secondary-subtle text-secondary-emphasis fs-9 rounded-pill text-uppercase">
-              {{ pos }}
-            </span>
-          </div>
-          <div v-if="phonetic" class="text-muted fs-8 font-monospace mt-0.5">
-            {{ phonetic }}
-          </div>
-        </div>
-
-        <!-- Audio controls (US / UK with Ripple Wave) -->
-        <div class="d-flex align-items-center gap-1 flex-shrink-0">
-          <button
-            @click="speakAudio('en-US')"
-            class="btn btn-sm btn-outline-teal rounded-pill px-2 py-0.5 fs-9 fw-bold d-flex align-items-center gap-1 shadow-2xs"
-            :class="{ 'speaker-ripple-active': speech.isSpeaking.value }"
-            title="Phát âm chuẩn US"
-          >
-            <i class="bi bi-volume-up-fill"></i> US
-          </button>
-          <button
-            @click="speakAudio('en-GB')"
-            class="btn btn-sm btn-outline-secondary rounded-pill px-2 py-0.5 fs-9 fw-bold d-flex align-items-center gap-1 shadow-2xs"
-            title="Phát âm chuẩn UK"
-          >
-            <i class="bi bi-volume-up-fill"></i> UK
-          </button>
-        </div>
-      </div>
-
-      <!-- Meaning / Definition Box -->
-      <div class="meaning-box p-2.5 rounded-3 bg-body-tertiary mb-2.5 fs-7 ox-text-break">
-        <div v-if="loading" class="text-center py-2 text-muted fs-8">
-          <div class="spinner-border spinner-border-sm text-teal me-1.5" role="status"></div>
-          <span>Đang tra cứu cơ sở dữ liệu Oxford 3000 & Gemini AI...</span>
-        </div>
-        <div v-else>
-          <!-- Nghĩa tiếng Việt rõ ràng -->
-          <div class="fw-bold text-teal mb-1 fs-7 leading-snug">
-            {{ meaning || 'Đang cập nhật định nghĩa tiếng Việt...' }}
+    <!-- 2. OXVOCAB QUICK DICTIONARY MODAL / DRAWER -->
+    <Transition name="ox-fade">
+      <div
+        v-if="modalOpen"
+        class="ox-quick-dict-backdrop interactive-zone no-flip d-flex align-items-end align-items-md-center justify-content-center"
+        @mousedown.self="closeModal"
+        @click.stop
+      >
+        <div
+          class="ox-quick-dict-dialog w-100 rounded-top-4 rounded-md-4 shadow-2xl overflow-hidden d-flex flex-column"
+          @click.stop
+        >
+          <!-- Header -->
+          <div class="ox-dict-header px-3.5 px-md-4 py-3 d-flex align-items-center justify-content-between text-white">
+            <div class="d-flex align-items-center gap-2">
+              <span class="ox-dict-logo rounded-3 d-inline-flex align-items-center justify-content-center">
+                <i class="bi bi-book-half text-warning fs-6"></i>
+              </span>
+              <div>
+                <div class="fw-black fs-6 lh-sm">Từ điển tra nhanh OxVocab</div>
+                <div class="fs-9 text-white-50">Tra cứu phiên âm US, nghĩa Việt &amp; lưu Sổ từ cá nhân</div>
+              </div>
+            </div>
+            <button
+              type="button"
+              @click="closeModal"
+              class="btn btn-sm text-white-50 hover-text-white rounded-circle p-1.5 border-0"
+              aria-label="Đóng từ điển tra nhanh"
+            >
+              <i class="bi bi-x-lg fs-6 text-white"></i>
+            </button>
           </div>
 
-          <!-- Câu ví dụ ngữ cảnh cụ thể (Contextual Examples) -->
-          <div v-if="exampleEn" class="mt-2 pt-1.5 border-top border-light-subtle">
-            <div class="d-flex align-items-center justify-content-between mb-1">
-              <span class="fs-9 fw-bold text-muted text-uppercase">Ví dụ & Ngữ cảnh sử dụng:</span>
-              <button @click="speech.speak(exampleEn)" class="btn btn-xs btn-link p-0 text-teal text-decoration-none" title="Nghe câu ví dụ">
-                <i class="bi bi-volume-up fs-8"></i>
+          <!-- Search Input Bar inside Modal -->
+          <form @submit.prevent="performLookup(searchQuery)" class="p-3 border-bottom bg-body-tertiary d-flex gap-2">
+            <div class="position-relative flex-grow-1">
+              <i class="bi bi-search position-absolute top-50 start-0 translate-middle-y ms-3 text-muted"></i>
+              <input
+                ref="searchInputRef"
+                v-model="searchQuery"
+                type="text"
+                class="form-control rounded-pill ps-5 pe-3 py-2 fs-7"
+                placeholder="Nhập từ hoặc cụm từ tiếng Anh cần tra..."
+                autocomplete="off"
+              />
+            </div>
+            <button type="submit" class="btn btn-teal text-white rounded-pill px-3.5 fw-bold fs-8 ox-nowrap-btn">
+              Tra cứu
+            </button>
+          </form>
+
+          <!-- Body -->
+          <div class="ox-dict-body p-3.5 p-md-4 overflow-y-auto">
+            <!-- Loading State -->
+            <div v-if="isLoading" class="py-5 text-center">
+              <div class="spinner-border text-teal mb-2" role="status"></div>
+              <div class="fs-8 text-muted fw-semibold">Đang tra cứu dữ liệu từ điển OxVocab...</div>
+            </div>
+
+            <!-- Result Found -->
+            <div v-else-if="entry" class="d-flex flex-column gap-3">
+              <!-- Headword & Actions -->
+              <div class="d-flex flex-wrap align-items-start justify-content-between gap-2 pb-2.5 border-bottom">
+                <div>
+                  <div class="d-flex align-items-center gap-2 flex-wrap mb-1">
+                    <h3 class="h3 fw-black text-dark-emphasis mb-0">{{ entry.word }}</h3>
+                    <span v-if="entry.cefr_level" class="badge bg-teal text-white rounded-pill px-2.5 py-1 fs-9 fw-bold">
+                      {{ entry.cefr_level }}
+                    </span>
+                    <span v-if="entry.part_of_speech" class="badge bg-secondary-subtle text-secondary-emphasis rounded-pill px-2.5 py-1 fs-9 fw-semibold text-uppercase">
+                      {{ entry.part_of_speech }}
+                    </span>
+                  </div>
+
+                  <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <span v-if="entry.phonetic_us" class="font-monospace fs-7 text-teal fw-semibold">
+                      {{ entry.phonetic_us }}
+                    </span>
+                    <button
+                      type="button"
+                      @click="audioStore.speak(entry.word, null, 'en')"
+                      class="btn btn-sm btn-outline-teal rounded-pill px-2.5 py-0.5 fs-8 fw-bold d-inline-flex align-items-center gap-1 ox-nowrap-btn"
+                    >
+                      <i class="bi bi-volume-up-fill"></i>
+                      <span>Nghe phát âm</span>
+                    </button>
+                    <button
+                      type="button"
+                      @click="copySelectedText(entry.word)"
+                      class="btn btn-sm btn-outline-secondary rounded-pill px-2.5 py-0.5 fs-8 fw-semibold d-inline-flex align-items-center gap-1 ox-nowrap-btn"
+                    >
+                      <i class="bi bi-copy"></i>
+                      <span>Copy</span>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Save to Personal Notebook -->
+                <button
+                  type="button"
+                  @click="saveToNotebook(entry)"
+                  :disabled="isSavingNotebook"
+                  class="btn btn-sm rounded-pill px-3 py-1.5 fw-bold d-inline-flex align-items-center gap-1.5 ox-nowrap-btn shadow-2xs"
+                  :class="isSavedInNotebook ? 'btn-success text-white' : 'btn-warning text-dark'"
+                >
+                  <i class="bi" :class="isSavedInNotebook ? 'bi-bookmark-check-fill' : 'bi-bookmark-plus-fill'"></i>
+                  <span>{{ isSavedInNotebook ? 'Đã lưu Sổ từ' : 'Lưu vào Sổ từ' }}</span>
+                </button>
+              </div>
+
+              <!-- Vietnamese Meaning -->
+              <div class="p-3 rounded-3 ox-meaning-box">
+                <div class="fs-9 fw-bold text-uppercase text-teal mb-1 letter-spacing-1">Nghĩa tiếng Việt</div>
+                <div class="fs-5 fw-bold text-dark-emphasis">{{ entry.meaning_vi || 'Đang cập nhật nghĩa tiếng Việt' }}</div>
+                <div v-if="entry.definition_en" class="fs-8 text-muted mt-1">{{ entry.definition_en }}</div>
+              </div>
+
+              <!-- Bilingual Example -->
+              <div v-if="entry.example_en" class="p-3 rounded-3 border bg-body-tertiary">
+                <div class="d-flex align-items-center justify-content-between mb-1.5">
+                  <span class="fs-9 fw-bold text-uppercase text-muted">Câu ví dụ ngữ cảnh</span>
+                  <button
+                    type="button"
+                    @click="audioStore.speak(entry.example_en, null, 'en')"
+                    class="btn btn-sm btn-link p-0 text-teal text-decoration-none fw-bold fs-8 ox-nowrap-btn"
+                  >
+                    <i class="bi bi-volume-up-fill me-1"></i>Nghe câu
+                  </button>
+                </div>
+                <p class="fs-7 fw-semibold text-dark-emphasis mb-1">"{{ entry.example_en }}"</p>
+                <p v-if="entry.example_vi" class="fs-8 text-muted fst-italic mb-0">→ {{ entry.example_vi }}</p>
+              </div>
+
+              <!-- Related Matches -->
+              <div v-if="relatedList.length > 0">
+                <div class="fs-9 fw-bold text-uppercase text-muted mb-1.5">Từ liên quan trong kho OxVocab</div>
+                <div class="d-flex flex-wrap gap-1.5">
+                  <button
+                    v-for="rel in relatedList"
+                    :key="rel.id || rel.word"
+                    type="button"
+                    @click="selectRelated(rel)"
+                    class="btn btn-sm btn-outline-secondary rounded-pill px-2.5 py-1 fs-8 fw-semibold"
+                  >
+                    {{ rel.word }} <span v-if="rel.meaning_vi" class="text-muted">• {{ rel.meaning_vi }}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Empty / Not Found Fallback -->
+            <div v-else class="py-4 text-center">
+              <i class="bi bi-journal-x fs-2 text-muted d-block mb-2"></i>
+              <div class="fw-bold text-dark-emphasis mb-1">Chưa tìm thấy "{{ searchQuery }}" trong từ điển nội bộ</div>
+              <p class="fs-8 text-muted mb-3">Bạn có thể nhờ Gia sư AI OxVocab phân tích chi tiết nghĩa, IPA và đặt câu ví dụ song ngữ.</p>
+              <button
+                type="button"
+                @click="explainWithAi"
+                :disabled="isAiLoading || !searchQuery.trim()"
+                class="btn btn-teal text-white rounded-pill px-4 py-2 fw-bold fs-8 ox-nowrap-btn"
+              >
+                <span v-if="isAiLoading" class="spinner-border spinner-border-sm me-1.5"></span>
+                <i v-else class="bi bi-stars text-warning me-1.5"></i>
+                <span>Phân tích ngay bằng AI OxVocab</span>
               </button>
             </div>
-            <div class="text-dark-emphasis fs-8 fst-italic leading-relaxed">
-              "{{ exampleEn }}"
-            </div>
-            <div v-if="exampleVi" class="text-secondary fs-9 mt-0.5">
-              → {{ exampleVi }}
-            </div>
+          </div>
+
+          <!-- Footer Link -->
+          <div class="px-3.5 px-md-4 py-2.5 border-top bg-body-tertiary d-flex align-items-center justify-content-between fs-8">
+            <span class="text-muted">Mẹo: Bôi đen bất kỳ từ tiếng Anh nào trên Thẻ 3D để tra nhanh</span>
+            <router-link
+              :to="`/dictionary?q=${encodeURIComponent(searchQuery || '')}`"
+              @click="closeModal"
+              class="fw-bold text-teal text-decoration-none ox-nowrap-btn"
+            >
+              Mở Từ điển đầy đủ <i class="bi bi-box-arrow-up-right ms-1"></i>
+            </router-link>
           </div>
         </div>
       </div>
-
-      <!-- Actions: Save to Notebook + Ask AI + Details -->
-      <div class="d-flex align-items-center justify-content-between gap-1.5 pt-1.5 border-top border-light-subtle flex-wrap">
-        <div class="d-flex align-items-center gap-1.5">
-          <!-- Button Lưu vào sổ tay -->
-          <button
-            @click="saveToNotebook"
-            class="btn btn-sm rounded-pill px-2.5 py-1 fs-9 fw-bold d-flex align-items-center gap-1 transition-all shadow-2xs"
-            :class="isSaved ? 'btn-success text-white' : 'btn-teal text-white'"
-            :title="isSaved ? 'Đã có trong sổ tay' : 'Lưu vào sổ tay cá nhân'"
-          >
-            <i :class="isSaved ? 'bi bi-bookmark-check-fill' : 'bi bi-bookmark-plus-fill'"></i>
-            <span>{{ isSaved ? 'Đã lưu sổ tay' : '+ Sổ tay' }}</span>
-          </button>
-
-          <!-- Button Hỏi Gemini AI -->
-          <button
-            @click="askGeminiAi"
-            class="btn btn-sm btn-outline-warning rounded-pill px-2.5 py-1 fs-9 fw-bold d-flex align-items-center gap-1 shadow-2xs"
-            title="Nhờ Gemini AI phân tích sâu ngữ pháp & ngữ cảnh"
-          >
-            <i class="bi bi-stars text-warning"></i>
-            <span>Hỏi AI</span>
-          </button>
-        </div>
-
-        <router-link
-          :to="'/dictionary?q=' + encodeURIComponent(selectedWord)"
-          @click="closePopup"
-          class="btn btn-sm btn-link text-decoration-none p-0 fs-9 text-teal fw-bold d-flex align-items-center gap-0.5"
-        >
-          <span>Chi tiết</span>
-          <i class="bi bi-chevron-right fs-9"></i>
-        </router-link>
-      </div>
-    </div>
-  </div>
+    </Transition>
+  </Teleport>
 </template>
 
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref, reactive, computed, onMounted, onBeforeUnmount } from 'vue'
 import axios from 'axios'
-import { useSpeech } from '@/composables/useSpeech'
+import { useAudioStore } from '@/stores/audioStore'
+import { useAuthStore } from '@/stores/authStore'
+import { useToast } from '@/composables/useToast'
 
-const STORAGE_KEY = 'oxford_user_notebook'
-const speech = useSpeech()
+const NOTEBOOK_STORAGE_KEY = 'oxford_user_notebook'
 
-const visible = ref(false)
-const popupStyle = ref({})
-const selectedWord = ref('')
-const phonetic = ref('')
-const pos = ref('')
-const meaning = ref('')
-const exampleEn = ref('')
-const exampleVi = ref('')
-const cefrLevel = ref('')
-const loading = ref(false)
-const isSaved = ref(false)
+const audioStore = useAudioStore()
+const authStore = useAuthStore()
+const toast = useToast()
 
-const closePopup = () => {
-  visible.value = false
+const selectionBarRef = ref(null)
+const searchInputRef = ref(null)
+
+const selectionBar = reactive({
+  visible: false,
+  text: '',
+  x: 0,
+  y: 0
+})
+
+const modalOpen = ref(false)
+const searchQuery = ref('')
+const isLoading = ref(false)
+const isAiLoading = ref(false)
+const isSavingNotebook = ref(false)
+const entry = ref(null)
+const relatedList = ref([])
+const savedWordsTick = ref(0)
+
+function normalizeQuery(raw) {
+  return String(raw || '')
+    .replace(/[\r\n\t]+/g, ' ')
+    .replace(/^[^a-zA-Z0-9']+|[^a-zA-Z0-9']+$/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
 }
 
-const speakAudio = (lang = 'en-US') => {
-  if (!selectedWord.value) return
-  speech.speak(selectedWord.value, 0.88, lang)
+function isLikelyLookupPhrase(text) {
+  if (!text || text.length < 2 || text.length > 64) return false
+  const words = text.split(/\s+/)
+  if (words.length > 6) return false
+  return /[a-zA-Z]{2,}/.test(text)
 }
 
-const checkIsSaved = (word) => {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    if (!raw) return false
-    const list = JSON.parse(raw)
-    return list.some(item => (item.word || '').toLowerCase() === word.toLowerCase())
-  } catch (e) {
-    return false
-  }
+function clampBarCoords(rawX, rawY) {
+  const vw = window.innerWidth || 390
+  const vh = window.innerHeight || 844
+  const estWidth = 248
+  const estHeight = 46
+  const x = Math.min(Math.max(12, rawX - estWidth / 2), Math.max(12, vw - estWidth - 12))
+  const y = rawY - estHeight - 10 < 12 ? Math.min(vh - estHeight - 12, rawY + 28) : rawY - estHeight - 10
+  return { x, y }
 }
 
-const saveToNotebook = () => {
-  if (!selectedWord.value) return
-  try {
-    let list = []
-    const raw = localStorage.getItem(STORAGE_KEY)
-    if (raw) list = JSON.parse(raw)
-
-    const exists = list.some(item => (item.word || '').toLowerCase() === selectedWord.value.toLowerCase())
-    if (!exists) {
-      list.unshift({
-        id: Date.now(),
-        word: selectedWord.value,
-        phonetic: phonetic.value || '',
-        pos: pos.value || 'từ mới',
-        meaning: meaning.value || selectedWord.value,
-        example: exampleEn.value || '',
-        example_vi: exampleVi.value || '',
-        mastered: false,
-        created_at: Date.now()
-      })
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(list))
-    }
-    isSaved.value = true
-  } catch (e) {
-    console.error('Lỗi khi lưu vào sổ tay:', e)
-  }
-}
-
-const askGeminiAi = () => {
-  closePopup()
-  window.dispatchEvent(new CustomEvent('open-ai-chat', {
-    detail: {
-      prompt: `Giải thích chi tiết từ vựng "${selectedWord.value}", cách dùng trong câu và 3 ví dụ thực tế.`
-    }
-  }))
-}
-
-const lookupWord = async (word) => {
-  loading.value = true
-  meaning.value = ''
-  phonetic.value = ''
-  pos.value = ''
-  exampleEn.value = ''
-  exampleVi.value = ''
-  cefrLevel.value = ''
-  isSaved.value = checkIsSaved(word)
-
-  let foundInOxfordDb = false
-
-  // 1. Tra cứu trực tiếp từ Database Oxford 3000 của hệ thống backend
-  try {
-    const dbRes = await axios.get(`/api/dictionary/search?q=${encodeURIComponent(word)}`)
-    if (dbRes.data && dbRes.data.status === 'success' && dbRes.data.data.items && dbRes.data.data.items.length > 0) {
-      // Tìm từ khớp chính xác nhất
-      const exact = dbRes.data.data.items.find(i => i.word.toLowerCase() === word.toLowerCase()) || dbRes.data.data.items[0]
-      if (exact) {
-        foundInOxfordDb = true
-        meaning.value = exact.meaning_vi || ''
-        phonetic.value = exact.phonetic_us || ''
-        pos.value = exact.part_of_speech || ''
-        exampleEn.value = exact.example_en || ''
-        exampleVi.value = exact.example_vi || ''
-        cefrLevel.value = exact.cefr_level || ''
-      }
-    }
-  } catch (err) {
-    console.warn('Lỗi tra cứu Oxford DB, chuyển sang fallback:', err)
+function handleTextSelection(e) {
+  if (modalOpen.value) return
+  if (selectionBarRef.value && e?.target && selectionBarRef.value.contains(e.target)) return
+  // Ignore selections inside form inputs/textareas
+  const tag = e?.target?.tagName?.toLowerCase()
+  if (tag === 'input' || tag === 'textarea' || e?.target?.isContentEditable) {
+    selectionBar.visible = false
+    return
   }
 
-  // 2. Nếu không có trong DB Oxford, gọi fallback Free Dictionary API
-  if (!foundInOxfordDb) {
+  setTimeout(() => {
+    const sel = window.getSelection?.()
+    const raw = sel ? sel.toString() : ''
+    const cleaned = normalizeQuery(raw)
+
+    if (!sel || sel.isCollapsed || !isLikelyLookupPhrase(cleaned)) {
+      selectionBar.visible = false
+      return
+    }
+
     try {
-      const res = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(word)}`)
-      if (res.ok) {
-        const data = await res.json()
-        if (Array.isArray(data) && data.length > 0) {
-          const item = data[0]
-          phonetic.value = item.phonetic || (item.phonetics && item.phonetics[0]?.text) || ''
-          if (item.meanings && item.meanings.length > 0) {
-            const m = item.meanings[0]
-            pos.value = m.partOfSpeech || ''
-            if (m.definitions && m.definitions.length > 0) {
-              meaning.value = m.definitions[0].definition || ''
-              exampleEn.value = m.definitions[0].example || ''
-            }
-          }
-        }
+      const range = sel.getRangeAt(0)
+      const rect = range.getBoundingClientRect()
+      if (!rect || (rect.width === 0 && rect.height === 0)) {
+        selectionBar.visible = false
+        return
       }
-    } catch (e) {}
-
-    // 3. Nếu vẫn chưa có nghĩa tiếng Việt hoặc muốn hỗ trợ tiếng Việt phong phú, gọi Gemini AI Explain
-    if (!meaning.value || !isVietnamese(meaning.value)) {
-      try {
-        const aiRes = await axios.post('/api/ai/explain', { text: word })
-        if (aiRes.data && aiRes.data.status === 'success' && aiRes.data.data) {
-          const aiData = aiRes.data.data
-          if (aiData.meaning) meaning.value = aiData.meaning
-          if (aiData.phonetic && !phonetic.value) phonetic.value = aiData.phonetic
-          if (aiData.part_of_speech && !pos.value) pos.value = aiData.part_of_speech
-          if (aiData.example && !exampleEn.value) exampleEn.value = aiData.example
-          if (aiData.example_vi && !exampleVi.value) exampleVi.value = aiData.example_vi
-        }
-      } catch (err) {}
+      const coords = clampBarCoords(rect.left + rect.width / 2, rect.top)
+      selectionBar.text = cleaned
+      selectionBar.x = coords.x
+      selectionBar.y = coords.y
+      selectionBar.visible = true
+    } catch (_) {
+      selectionBar.visible = false
     }
-  }
-
-  if (!meaning.value) {
-    meaning.value = `Định nghĩa từ "${word}" đang được cập nhật.`
-  }
-  loading.value = false
+  }, 20)
 }
 
-const isVietnamese = (text) => {
-  return /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđĐ]/i.test(text)
+function handleDocumentMouseDown(e) {
+  if (!selectionBar.visible) return
+  if (selectionBarRef.value && selectionBarRef.value.contains(e.target)) return
+  selectionBar.visible = false
 }
 
-const handleTextSelection = (event) => {
-  if (event.target.closest('input, textarea, .quick-lookup-container, .btn, .modal, .offcanvas')) {
-    return
+async function copySelectedText(text) {
+  const value = String(text || '').trim()
+  if (!value) return
+  try {
+    await navigator.clipboard.writeText(value)
+    toast.success(`Đã sao chép "${value}"`, 'Đã sao chép')
+  } catch (_) {
+    const ta = document.createElement('textarea')
+    ta.value = value
+    ta.style.position = 'fixed'
+    ta.style.opacity = '0'
+    document.body.appendChild(ta)
+    ta.select()
+    document.execCommand('copy')
+    document.body.removeChild(ta)
+    toast.success(`Đã sao chép "${value}"`, 'Đã sao chép')
   }
-
-  const sel = window.getSelection()
-  if (!sel || sel.isCollapsed) {
-    return
-  }
-
-  const text = sel.toString().trim()
-  if (!text || text.length > 35 || text.split(/\s+/).length > 3) {
-    return
-  }
-
-  const cleanText = text.replace(/^[^\w]+|[^\w]+$/g, '')
-  if (!cleanText || cleanText.length < 2) return
-
-  selectedWord.value = cleanText
-
-  const range = sel.getRangeAt(0)
-  const rect = range.getBoundingClientRect()
-
-  let top = rect.bottom + window.scrollY + 10
-  let left = rect.left + window.scrollX
-
-  const screenWidth = window.innerWidth
-  const popupWidth = 340
-  if (left + popupWidth > screenWidth - 16) {
-    left = screenWidth - popupWidth - 16
-  }
-  if (left < 16) left = 16
-
-  if (rect.bottom + 250 > window.innerHeight) {
-    top = Math.max(8, rect.top + window.scrollY - 250)
-  }
-
-  popupStyle.value = {
-    position: 'absolute',
-    top: `${top}px`,
-    left: `${left}px`,
-    zIndex: 9999
-  }
-
-  visible.value = true
-  lookupWord(cleanText)
+  selectionBar.visible = false
 }
 
-const handleDocumentClick = (e) => {
-  if (!e.target.closest('.quick-lookup-container')) {
-    visible.value = false
+function normalizeEntry(item, fallbackWord = '') {
+  if (!item) return null
+  return {
+    id: item.id || null,
+    word: item.word || item.term || item.phrase || fallbackWord,
+    phonetic_us: item.phonetic_us || item.phonetic || item.ipa || '',
+    part_of_speech: item.part_of_speech || item.pos || item.type || '',
+    cefr_level: item.cefr_level || item.level || '',
+    meaning_vi: item.meaning_vi || item.definition || item.meaning || '',
+    definition_en: item.definition_en || '',
+    example_en: item.example_en || item.example || (Array.isArray(item.examples) ? item.examples[0] : ''),
+    example_vi: item.example_vi || ''
   }
 }
 
-const handleKeyDown = (e) => {
-  if (e.key === 'Escape') {
-    visible.value = false
+async function enrichFromFreeDictionary(targetEntry) {
+  if (!targetEntry?.word) return targetEntry
+  if (targetEntry.phonetic_us) return targetEntry
+  const singleWord = targetEntry.word.trim()
+  if (singleWord.includes(' ')) return targetEntry
+
+  try {
+    const res = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(singleWord)}`)
+    if (!res.ok) return targetEntry
+    const json = await res.json()
+    const first = Array.isArray(json) ? json[0] : null
+    if (!first) return targetEntry
+
+    if (!targetEntry.phonetic_us) {
+      targetEntry.phonetic_us = first.phonetic || first.phonetics?.find((p) => p.text)?.text || ''
+    }
+    const firstMeaning = first.meanings?.[0]
+    if (!targetEntry.part_of_speech && firstMeaning?.partOfSpeech) {
+      targetEntry.part_of_speech = firstMeaning.partOfSpeech
+    }
+    const firstDef = firstMeaning?.definitions?.[0]
+    if (!targetEntry.definition_en && firstDef?.definition) {
+      targetEntry.definition_en = firstDef.definition
+    }
+    if (!targetEntry.example_en && firstDef?.example) {
+      targetEntry.example_en = firstDef.example
+    }
+  } catch (_) {
+    // Silent optional enrichment
+  }
+  return targetEntry
+}
+
+async function performLookup(rawQuery, presetWordObj = null) {
+  const q = normalizeQuery(rawQuery)
+  if (!q) return
+  searchQuery.value = q
+  isLoading.value = true
+  entry.value = null
+  relatedList.value = []
+
+  try {
+    if (presetWordObj && normalizeQuery(presetWordObj.word || presetWordObj.term || presetWordObj.phrase).toLowerCase() === q.toLowerCase()) {
+      entry.value = await enrichFromFreeDictionary(normalizeEntry(presetWordObj, q))
+    }
+
+    const res = await axios.get('/api/dictionary/lookup', { params: { q } })
+    const payload = res.data?.data || res.data || {}
+    const exact = payload.exact || payload.word || (Array.isArray(payload.results) ? payload.results[0] : null)
+    const suggestions = Array.isArray(payload.suggestions)
+      ? payload.suggestions
+      : Array.isArray(payload.results)
+        ? payload.results.slice(1, 7)
+        : []
+
+    if (exact) {
+      entry.value = await enrichFromFreeDictionary(normalizeEntry(exact, q))
+    }
+    relatedList.value = suggestions
+      .map((s) => normalizeEntry(s))
+      .filter((s) => s && s.word && s.word.toLowerCase() !== (entry.value?.word || '').toLowerCase())
+      .slice(0, 6)
+
+    // Fallback search in /api/dictionary/search if /api/dictionary/lookup returned no exact hit
+    if (!entry.value) {
+      const vRes = await axios.get('/api/dictionary/search', { params: { q, per_page: 12 } })
+      const vItems = vRes.data?.data?.items || []
+      if (Array.isArray(vItems) && vItems.length > 0) {
+        const best = vItems.find((i) => String(i.word || '').toLowerCase() === q.toLowerCase()) || vItems[0]
+        entry.value = await enrichFromFreeDictionary(normalizeEntry(best, q))
+        relatedList.value = vItems
+          .filter((i) => i !== best)
+          .map((i) => normalizeEntry(i))
+          .slice(0, 5)
+      }
+    }
+
+    // If still not in local DB, try Free Dictionary API for English definition + IPA
+    if (!entry.value) {
+      const probe = await enrichFromFreeDictionary({
+        id: null,
+        word: q,
+        phonetic_us: '',
+        part_of_speech: '',
+        cefr_level: '',
+        meaning_vi: '',
+        definition_en: '',
+        example_en: '',
+        example_vi: ''
+      })
+      if (probe.definition_en || probe.phonetic_us) {
+        probe.meaning_vi = probe.meaning_vi || 'Từ mở rộng ngoài Oxford 3000 — bấm AI bên dưới hoặc xem định nghĩa Anh ngữ'
+        entry.value = probe
+      }
+    }
+  } catch (_) {
+    // Keep preset entry if available
+  } finally {
+    isLoading.value = false
+  }
+}
+
+async function explainWithAi() {
+  const q = normalizeQuery(searchQuery.value)
+  if (!q) return
+  isAiLoading.value = true
+  try {
+    const res = await axios.post('/api/ai/explain', { word: q })
+    const data = res.data?.data || {}
+    entry.value = {
+      id: null,
+      word: data.word || q,
+      phonetic_us: data.phonetic_us || data.ipa || '',
+      part_of_speech: data.part_of_speech || '',
+      cefr_level: data.cefr_level || 'AI',
+      meaning_vi: data.meaning_vi || data.explanation || 'Đã phân tích bởi Gia sư AI OxVocab',
+      definition_en: data.definition_en || '',
+      example_en: data.example_en || '',
+      example_vi: data.example_vi || ''
+    }
+  } catch (_) {
+    toast.error('Không thể kết nối AI lúc này, vui lòng thử lại.', 'Tra cứu AI')
+  } finally {
+    isAiLoading.value = false
+  }
+}
+
+function selectRelated(rel) {
+  if (!rel?.word) return
+  performLookup(rel.word, rel)
+}
+
+function openDictionaryModal(queryText, presetWordObj = null) {
+  const cleaned = normalizeQuery(queryText || presetWordObj?.word || presetWordObj?.term || '')
+  selectionBar.visible = false
+  modalOpen.value = true
+  if (cleaned) {
+    performLookup(cleaned, presetWordObj)
+  }
+}
+
+function closeModal() {
+  modalOpen.value = false
+}
+
+function readLocalNotebook() {
+  try {
+    const raw = localStorage.getItem(NOTEBOOK_STORAGE_KEY)
+    const parsed = raw ? JSON.parse(raw) : []
+    return Array.isArray(parsed) ? parsed : []
+  } catch (_) {
+    return []
+  }
+}
+
+const isSavedInNotebook = computed(() => {
+  void savedWordsTick.value
+  if (!entry.value?.word) return false
+  const target = entry.value.word.toLowerCase()
+  return readLocalNotebook().some((item) => String(item.word || '').toLowerCase() === target)
+})
+
+async function saveToNotebook(item) {
+  if (!item?.word) return
+  isSavingNotebook.value = true
+  try {
+    const list = readLocalNotebook()
+    const target = item.word.toLowerCase()
+    const existsIdx = list.findIndex((w) => String(w.word || '').toLowerCase() === target)
+
+    const record = {
+      id: item.id || `custom_${Date.now()}`,
+      word: item.word,
+      phonetic: item.phonetic_us || '',
+      phonetic_us: item.phonetic_us || '',
+      pos: item.part_of_speech || 'từ vựng',
+      part_of_speech: item.part_of_speech || 'vocab',
+      cefr_level: item.cefr_level || 'B1',
+      meaning: item.meaning_vi || item.definition_en || '',
+      meaning_vi: item.meaning_vi || item.definition_en || '',
+      example: item.example_en || '',
+      example_en: item.example_en || '',
+      example_vi: item.example_vi || '',
+      mastered: false,
+      created_at: Date.now(),
+      saved_at: new Date().toISOString()
+    }
+
+    if (existsIdx >= 0) {
+      list[existsIdx] = { ...list[existsIdx], ...record }
+    } else {
+      list.unshift(record)
+    }
+
+    localStorage.setItem(NOTEBOOK_STORAGE_KEY, JSON.stringify(list))
+    savedWordsTick.value++
+
+    if (authStore.isAuthenticated) {
+      await axios.post('/api/user/notebook/sync', { words: list }).catch(() => {})
+    }
+
+    window.dispatchEvent(new CustomEvent('notebook-updated'))
+    window.dispatchEvent(new CustomEvent('oxvocab:notebook-updated'))
+    toast.success(`Đã lưu "${item.word}" vào Sổ từ cá nhân!`, 'Sổ từ OxVocab')
+  } finally {
+    isSavingNotebook.value = false
+  }
+}
+
+function handleExternalQuickLookup(event) {
+  const detail = event?.detail || {}
+  openDictionaryModal(detail.query || detail.word || '', detail.wordObj || null)
+}
+
+function handleEscapeKey(e) {
+  if (e.key === 'Escape' && modalOpen.value) {
+    closeModal()
   }
 }
 
 onMounted(() => {
   document.addEventListener('mouseup', handleTextSelection)
-  document.addEventListener('mousedown', handleDocumentClick)
-  document.addEventListener('keydown', handleKeyDown)
+  document.addEventListener('touchend', handleTextSelection, { passive: true })
+  document.addEventListener('mousedown', handleDocumentMouseDown)
+  window.addEventListener('oxvocab:quick-lookup', handleExternalQuickLookup)
+  window.addEventListener('open-quick-lookup', handleExternalQuickLookup)
+  window.addEventListener('keydown', handleEscapeKey)
 })
 
-onUnmounted(() => {
+onBeforeUnmount(() => {
   document.removeEventListener('mouseup', handleTextSelection)
-  document.removeEventListener('mousedown', handleDocumentClick)
-  document.removeEventListener('keydown', handleKeyDown)
+  document.removeEventListener('touchend', handleTextSelection)
+  document.removeEventListener('mousedown', handleDocumentMouseDown)
+  window.removeEventListener('oxvocab:quick-lookup', handleExternalQuickLookup)
+  window.removeEventListener('open-quick-lookup', handleExternalQuickLookup)
+  window.removeEventListener('keydown', handleEscapeKey)
 })
 </script>
 
 <style scoped>
-.quick-lookup-container {
-  width: 340px;
-  max-width: 92vw;
+.ox-selection-bar {
+  position: fixed;
+  z-index: 10020;
+  background: linear-gradient(135deg, #022c22 0%, #064e3b 100%);
+  border: 1px solid rgba(251, 191, 36, 0.55);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
 }
 
-.quick-lookup-card {
-  background: var(--ox-dropdown-bg, rgba(255, 255, 255, 0.98));
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid var(--ox-border, rgba(0, 176, 116, 0.25)) !important;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.18), 0 0 0 1px rgba(0, 176, 116, 0.15) !important;
+.ox-btn-lookup {
+  background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+  color: #ffffff;
+  border: none;
 }
 
-:global([data-bs-theme="dark"]) .quick-lookup-card {
-  background: rgba(28, 40, 38, 0.98) !important;
-  border-color: rgba(0, 176, 116, 0.4) !important;
-  color: #f1f5f9 !important;
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(0, 176, 116, 0.25) !important;
+.ox-btn-lookup:hover {
+  background: linear-gradient(135deg, #34d399 0%, #059669 100%);
+  color: #ffffff;
+}
+
+.ox-btn-copy {
+  background: rgba(255, 255, 255, 0.14);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+.ox-btn-copy:hover {
+  background: rgba(255, 255, 255, 0.24);
+  color: #fde68a;
+}
+
+.ox-quick-dict-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 10030;
+  background: rgba(2, 18, 15, 0.62);
+  backdrop-filter: blur(4px);
+  padding: 0;
+}
+
+@media (min-width: 768px) {
+  .ox-quick-dict-backdrop {
+    padding: 1.25rem;
+  }
+}
+
+.ox-quick-dict-dialog {
+  max-width: 560px;
+  max-height: 86vh;
+  background: var(--ox-surface-1, #ffffff);
+  border: 1px solid var(--ox-border, #dceae7);
+}
+
+:global([data-bs-theme="dark"]) .ox-quick-dict-dialog {
+  background: #14211f;
+  border-color: #2a403c;
+  color: #eef7f5;
+}
+
+.ox-dict-header {
+  background: linear-gradient(135deg, #022c22 0%, #065f46 65%, #047857 100%);
+}
+
+.ox-dict-logo {
+  width: 38px;
+  height: 38px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(251, 191, 36, 0.45);
+}
+
+.ox-meaning-box {
+  background: rgba(16, 185, 129, 0.09);
+  border: 1px solid rgba(16, 185, 129, 0.26);
+}
+
+:global([data-bs-theme="dark"]) .ox-meaning-box {
+  background: rgba(16, 185, 129, 0.14);
+  border-color: rgba(52, 211, 153, 0.3);
+}
+
+.ox-pop-enter-active,
+.ox-pop-leave-active {
+  transition: opacity 0.16s ease, transform 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.ox-pop-enter-from,
+.ox-pop-leave-to {
+  opacity: 0;
+  transform: translateY(6px) scale(0.95);
+}
+
+.ox-fade-enter-active,
+.ox-fade-leave-active {
+  transition: opacity 0.2s ease;
+}
+
+.ox-fade-enter-from,
+.ox-fade-leave-to {
+  opacity: 0;
 }
 </style>

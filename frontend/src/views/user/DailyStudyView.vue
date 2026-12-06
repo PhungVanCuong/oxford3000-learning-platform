@@ -83,7 +83,7 @@
           <table class="table table-hover align-middle mb-0">
             <thead class="table-light fs-8 text-uppercase">
               <tr>
-                <th style="width: 40px;">#</th>
+                <th class="col-stt">#</th>
                 <th>Từ vựng</th>
                 <th>Phiên âm</th>
                 <th>Từ loại</th>

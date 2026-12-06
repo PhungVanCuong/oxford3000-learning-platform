@@ -449,7 +449,7 @@
           <div class="col-6">
             <router-link to="/curriculum" class="card p-2.5 rounded-3 border-0 shadow-2xs text-decoration-none h-100 transition-all text-white" style="background: linear-gradient(135deg, #064e40 0%, #087F75 100%);">
               <div class="d-flex justify-content-between align-items-start mb-1.5">
-                <div class="rounded-2 p-1.5 bg-white bg-opacity-20 d-flex align-items-center justify-content-center" style="width: 30px; height: 30px;">
+                <div class="rounded-2 p-1.5 d-flex align-items-center justify-content-center" style="width: 30px; height: 30px; background: rgba(255, 255, 255, 0.2);">
                   <i class="bi bi-signpost-split-fill fs-6 text-warning"></i>
                 </div>
                 <span class="badge bg-warning text-dark fs-9 rounded-pill py-0.5 px-1.5">25 Chủ đề</span>
@@ -463,7 +463,7 @@
           <div class="col-6">
             <router-link to="/daily" class="card p-2.5 rounded-3 border-0 shadow-2xs text-decoration-none h-100 transition-all text-white" style="background: linear-gradient(135deg, #0d9488 0%, #0f766e 100%);">
               <div class="d-flex justify-content-between align-items-start mb-1.5">
-                <div class="rounded-2 p-1.5 bg-white bg-opacity-20 d-flex align-items-center justify-content-center" style="width: 30px; height: 30px;">
+                <div class="rounded-2 p-1.5 d-flex align-items-center justify-content-center" style="width: 30px; height: 30px; background: rgba(255, 255, 255, 0.2);">
                   <i class="bi bi-calendar-check-fill fs-6 text-white"></i>
                 </div>
                 <span class="badge bg-white text-dark fs-9 rounded-pill py-0.5 px-1.5">Oxford 3000</span>
@@ -477,7 +477,7 @@
           <div class="col-6">
             <router-link to="/grammar" class="card p-2.5 rounded-3 border-0 shadow-2xs text-decoration-none h-100 transition-all text-white" style="background: linear-gradient(135deg, #4f46e5 0%, #4338ca 100%);">
               <div class="d-flex justify-content-between align-items-start mb-1.5">
-                <div class="rounded-2 p-1.5 bg-white bg-opacity-20 d-flex align-items-center justify-content-center" style="width: 30px; height: 30px;">
+                <div class="rounded-2 p-1.5 d-flex align-items-center justify-content-center" style="width: 30px; height: 30px; background: rgba(255, 255, 255, 0.2);">
                   <i class="bi bi-journal-bookmark-fill fs-6 text-white"></i>
                 </div>
                 <span class="badge bg-white text-dark fs-9 rounded-pill py-0.5 px-1.5">12 Thì</span>
@@ -491,7 +491,7 @@
           <div class="col-6">
             <router-link to="/arena" class="card p-2.5 rounded-3 border-0 shadow-2xs text-decoration-none h-100 transition-all text-white" style="background: linear-gradient(135deg, #b45309 0%, #d97706 100%);">
               <div class="d-flex justify-content-between align-items-start mb-1.5">
-                <div class="rounded-2 p-1.5 bg-white bg-opacity-20 d-flex align-items-center justify-content-center" style="width: 30px; height: 30px;">
+                <div class="rounded-2 p-1.5 d-flex align-items-center justify-content-center" style="width: 30px; height: 30px; background: rgba(255, 255, 255, 0.2);">
                   <i class="bi bi-trophy-fill fs-6 text-warning"></i>
                 </div>
                 <span class="badge bg-danger text-white fs-9 rounded-pill py-0.5 px-1.5">Live</span>

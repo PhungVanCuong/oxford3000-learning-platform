@@ -1,5 +1,9 @@
 <template>
   <router-view />
+  <!-- Global In-page Quick Lookup Tooltip & Selection Action Pill -->
+  <QuickLookupPopup />
+  <!-- Global 24/7 Draggable AI English Tutor Assistant Widget -->
+  <AiAssistantModal />
   <!-- Hệ thống Toast Toàn Cục (Global Toast Notification System) -->
   <ToastContainer />
 </template>
@@ -11,6 +15,8 @@ import axios from 'axios'
 import { useAuthStore } from '@/stores/authStore'
 import { useToast } from '@/composables/useToast'
 import ToastContainer from '@/components/toast/ToastContainer.vue'
+import QuickLookupPopup from '@/components/QuickLookupPopup.vue'
+import AiAssistantModal from '@/components/AiAssistantModal.vue'
 
 const router = useRouter()
 const authStore = useAuthStore()

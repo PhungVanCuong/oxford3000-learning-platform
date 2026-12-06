@@ -364,42 +364,67 @@
       </div>
     </div>
 
-    <!-- CÀI ĐẶT GIỌNG ĐỌC & PHÁT ÂM (VOICE SETTINGS) -->
+    <!-- STUDIO ÂM THANH & GIỌNG ĐỌC ĐỒNG BỘ MYSQL (VOICE & AUDIO SETTINGS) -->
     <div class="card p-3.5 p-md-4 rounded-4 shadow-sm border bg-card-custom mb-4">
       <div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-2 mb-3">
         <div>
           <div class="d-flex align-items-center gap-2 mb-1">
-            <span class="badge bg-teal-dark text-white rounded-pill px-2.5 py-1 fs-8">VOICE</span>
-            <h5 class="fw-bold mb-0 text-teal">CÀI ĐẶT GIỌNG ĐỌC & PHÁT ÂM (VOICE SETTINGS)</h5>
+            <span class="badge bg-teal-dark text-white rounded-pill px-2.5 py-1 fs-8">VOICE STUDIO</span>
+            <h5 class="fw-bold mb-0 text-teal">CÀI ĐẶT ÂM THANH &amp; GIỌNG ĐỌC SONG NGỮ</h5>
           </div>
           <div class="text-muted fs-7">
-            Tùy chỉnh giọng đọc tiếng Anh (Nam 👨 / Nữ 👩, Accent US/UK/AU) và tốc độ phát âm chuẩn cho toàn bộ hệ thống (Flashcard, Từ điển, Ngữ pháp, Cụm từ).
+            Tùy chỉnh giọng <strong>Tiếng Anh (US/UK/AU)</strong>, giọng <strong>Tiếng Việt</strong>, tốc độ, cao độ &amp; âm lượng — đồng bộ tức thì sang Flashcard 3D, Từ điển và AI Chatbot.
           </div>
         </div>
-
-        <button
-          @click="testCurrentVoice"
-          class="btn btn-teal text-white rounded-pill px-3.5 py-2 fw-bold fs-7 d-flex align-items-center gap-1.5 shadow-sm"
-        >
-          <i class="bi bi-volume-up-fill fs-6"></i>
-          <span>🔊 Nghe thử giọng này</span>
-        </button>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+          <button
+            type="button"
+            @click="testEnglishVoice"
+            class="btn btn-sm btn-outline-teal rounded-pill px-3 py-1.5 fw-bold fs-8 ox-nowrap-btn"
+          >
+            <i class="bi bi-volume-up-fill me-1"></i>Thử Anh
+          </button>
+          <button
+            type="button"
+            @click="testVietnameseVoice"
+            class="btn btn-sm btn-outline-secondary rounded-pill px-3 py-1.5 fw-bold fs-8 ox-nowrap-btn"
+          >
+            <i class="bi bi-volume-up-fill me-1"></i>Thử Việt
+          </button>
+          <button
+            type="button"
+            @click="testBilingualVoice"
+            class="btn btn-sm btn-warning text-dark rounded-pill px-3 py-1.5 fw-bold fs-8 ox-nowrap-btn"
+          >
+            <i class="bi bi-soundwave me-1"></i>Thử Song ngữ
+          </button>
+          <button
+            type="button"
+            @click="saveAudioSettingsToDb"
+            :disabled="audioStore.isSaving"
+            class="btn btn-sm btn-teal text-white rounded-pill px-3.5 py-1.5 fw-bold fs-8 shadow-sm ox-nowrap-btn"
+          >
+            <span v-if="audioStore.isSaving" class="spinner-border spinner-border-sm me-1"></span>
+            <i v-else class="bi bi-cloud-check-fill me-1"></i>
+            Lưu âm thanh
+          </button>
+        </div>
       </div>
 
       <div class="row g-3">
-        <!-- Voice Selector -->
-        <div class="col-12 col-md-8">
-          <label class="form-label fs-7 fw-bold mb-1">Chọn giọng đọc tiếng Anh:</label>
+        <!-- English Voice Selector -->
+        <div class="col-12 col-md-6">
+          <label class="form-label fs-7 fw-bold mb-1">Giọng đọc Tiếng Anh (US / UK / AU):</label>
           <div class="input-group">
-            <span class="input-group-text bg-body-tertiary border-end-0"><i class="bi bi-mic-fill text-teal"></i></span>
+            <span class="input-group-text bg-body-tertiary border-end-0"><i class="bi bi-globe2 text-teal"></i></span>
             <select
-              v-model="selectedVoiceURI"
-              @change="onVoiceChanged"
+              v-model="audioStore.enVoice"
+              @change="audioStore.persistToLocalStorage()"
               class="form-select border-start-0 py-2 fs-7"
             >
-              <option value="">-- Mặc định: Google US English (US - Nữ) --</option>
+              <option value="">-- Tự động chọn giọng Anh chuẩn nhất --</option>
               <option
-                v-for="v in speech.availableVoices.value"
+                v-for="v in audioStore.enVoices"
                 :key="v.voiceURI"
                 :value="v.voiceURI"
               >
@@ -407,41 +432,284 @@
               </option>
             </select>
           </div>
-          <div class="form-text fs-8 text-muted mt-1">
-            Hệ thống tự động phát hiện tất cả các giọng đọc tiếng Anh cài đặt trên trình duyệt và thiết bị của bạn.
+        </div>
+
+        <!-- Vietnamese Voice Selector -->
+        <div class="col-12 col-md-6">
+          <label class="form-label fs-7 fw-bold mb-1">Giọng đọc Tiếng Việt (AI Chatbot &amp; Định nghĩa):</label>
+          <div class="input-group">
+            <span class="input-group-text bg-body-tertiary border-end-0"><i class="bi bi-mic-fill text-teal"></i></span>
+            <select
+              v-model="audioStore.viVoice"
+              @change="audioStore.persistToLocalStorage()"
+              class="form-select border-start-0 py-2 fs-7"
+            >
+              <option value="">-- Tự động giọng Việt hệ thống / OxVocab Cloud --</option>
+              <option
+                v-for="v in audioStore.viVoices"
+                :key="v.voiceURI"
+                :value="v.voiceURI"
+              >
+                {{ v.label }}
+              </option>
+            </select>
           </div>
         </div>
 
-        <!-- Speech Speed -->
+        <!-- Rate Slider (0.5x - 1.75x) -->
         <div class="col-12 col-md-4">
-          <label class="form-label fs-7 fw-bold mb-1">Tốc độ phát âm:</label>
-          <div class="btn-group w-100" role="group">
-            <button
-              type="button"
-              @click="onSpeedChanged(0.75)"
-              class="btn btn-sm rounded-start-pill py-2 fs-8 fw-bold"
-              :class="currentSpeed === 0.75 ? 'btn-teal text-white' : 'btn-outline-secondary'"
-            >
-              0.75x (Chậm)
-            </button>
-            <button
-              type="button"
-              @click="onSpeedChanged(1.0)"
-              class="btn btn-sm py-2 fs-8 fw-bold"
-              :class="currentSpeed === 1.0 ? 'btn-teal text-white' : 'btn-outline-secondary'"
-            >
-              1.0x (Chuẩn)
-            </button>
-            <button
-              type="button"
-              @click="onSpeedChanged(1.25)"
-              class="btn btn-sm rounded-end-pill py-2 fs-8 fw-bold"
-              :class="currentSpeed === 1.25 ? 'btn-teal text-white' : 'btn-outline-secondary'"
-            >
-              1.25x (Nhanh)
-            </button>
+          <div class="d-flex justify-content-between align-items-center mb-1">
+            <label class="form-label fs-7 fw-bold mb-0">Tốc độ đọc</label>
+            <span class="badge bg-teal-subtle text-teal fw-bold">{{ Number(audioStore.speechRate).toFixed(2) }}x</span>
+          </div>
+          <input
+            type="range"
+            min="0.5"
+            max="1.75"
+            step="0.05"
+            v-model.number="audioStore.speechRate"
+            @input="audioStore.persistToLocalStorage()"
+            class="form-range"
+          />
+          <div class="d-flex justify-content-between fs-9 text-muted">
+            <span>0.5x Chậm</span><span>1.0x Chuẩn</span><span>1.75x Nhanh</span>
           </div>
         </div>
+
+        <!-- Pitch Slider (0.5 - 1.5) -->
+        <div class="col-12 col-md-4">
+          <div class="d-flex justify-content-between align-items-center mb-1">
+            <label class="form-label fs-7 fw-bold mb-0">Cao độ giọng (Pitch)</label>
+            <span class="badge bg-teal-subtle text-teal fw-bold">{{ Number(audioStore.speechPitch).toFixed(2) }}</span>
+          </div>
+          <input
+            type="range"
+            min="0.5"
+            max="1.5"
+            step="0.05"
+            v-model.number="audioStore.speechPitch"
+            @input="audioStore.persistToLocalStorage()"
+            class="form-range"
+          />
+          <div class="d-flex justify-content-between fs-9 text-muted">
+            <span>0.5 Trầm</span><span>1.0 Tự nhiên</span><span>1.5 Cao</span>
+          </div>
+        </div>
+
+        <!-- Volume Slider (0 - 100%) -->
+        <div class="col-12 col-md-4">
+          <div class="d-flex justify-content-between align-items-center mb-1">
+            <label class="form-label fs-7 fw-bold mb-0">Âm lượng phát âm</label>
+            <span class="badge bg-teal-subtle text-teal fw-bold">{{ Math.round(Number(audioStore.speechVolume) * 100) }}%</span>
+          </div>
+          <input
+            type="range"
+            min="0"
+            max="1"
+            step="0.05"
+            v-model.number="audioStore.speechVolume"
+            @input="audioStore.persistToLocalStorage()"
+            class="form-range"
+          />
+          <div class="d-flex gap-3 mt-1">
+            <div class="form-check form-switch mb-0">
+              <input id="swAutoPlay" v-model="audioStore.autoPlay" class="form-check-input" type="checkbox" @change="audioStore.persistToLocalStorage()" />
+              <label for="swAutoPlay" class="form-check-label fs-8 fw-semibold">Tự phát âm thẻ</label>
+            </div>
+            <div class="form-check form-switch mb-0">
+              <input id="swSfx" v-model="audioStore.soundEffects" class="form-check-input" type="checkbox" @change="audioStore.persistToLocalStorage()" />
+              <label for="swSfx" class="form-check-label fs-8 fw-semibold">Âm hiệu ứng</label>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- DASHBOARD TIẾN ĐỘ & HOẠT ĐỘNG THEO NGÀY (DAILY XP, LEVEL, HEATMAP 365 NGÀY, LOGS) -->
+    <div class="card p-3.5 p-md-4 rounded-4 shadow-sm border bg-card-custom mb-4">
+      <div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-2 mb-3">
+        <div>
+          <div class="d-flex align-items-center gap-2 mb-1">
+            <span class="badge bg-teal-dark text-white rounded-pill px-2.5 py-1 fs-8">ACTIVITY</span>
+            <h5 class="fw-bold mb-0 text-teal">TIẾN ĐỘ &amp; HOẠT ĐỘNG THEO NGÀY</h5>
+          </div>
+          <div class="text-muted fs-7">
+            Theo dõi cấp độ Rank, biểu đồ tích lũy XP, lịch nhiệt 365 ngày thực tế và lịch sử điểm thưởng.
+          </div>
+        </div>
+
+        <div class="btn-group btn-group-sm rounded-pill overflow-hidden border">
+          <button
+            v-for="r in ['7d', '30d', 'monthly']"
+            :key="r"
+            type="button"
+            @click="changeDashboardRange(r)"
+            class="btn px-3 py-1.5 fs-8 fw-bold ox-nowrap-btn"
+            :class="dashboardRange === r ? 'btn-teal text-white' : 'btn-light text-dark-emphasis'"
+          >
+            {{ r === '7d' ? '7 ngày' : r === '30d' ? '30 ngày' : 'Theo tháng' }}
+          </button>
+        </div>
+      </div>
+
+      <!-- Level / Rank Banner + Daily Stats -->
+      <div class="row g-3 mb-4">
+        <div class="col-12 col-md-6">
+          <div class="p-3 rounded-4 border bg-body-tertiary h-100">
+            <div class="d-flex justify-content-between align-items-center mb-1.5">
+              <span class="fw-black text-teal fs-6">
+                Level {{ dailySummary?.level ?? 1 }} • {{ dailySummary?.rank_title ?? 'Tân Binh Oxford' }}
+              </span>
+              <span class="badge bg-warning text-dark rounded-pill px-2.5 py-1 fw-bold fs-8">
+                {{ dailySummary?.total_xp ?? (authStore.user?.xp_points ?? 0) }} XP
+              </span>
+            </div>
+            <div class="progress mb-1.5" style="height: 10px; border-radius: 999px;">
+              <div
+                class="progress-bar bg-teal rounded-pill"
+                :style="{ width: `${dailySummary?.level_progress_percent ?? 0}%` }"
+              ></div>
+            </div>
+            <div class="d-flex justify-content-between fs-8 text-muted">
+              <span>Tiến độ lên Level {{ (dailySummary?.level ?? 1) + 1 }}</span>
+              <span>{{ dailySummary?.xp_into_level ?? 0 }} / {{ dailySummary?.xp_needed_for_next ?? 250 }} XP</span>
+            </div>
+          </div>
+        </div>
+        <div class="col-4 col-md-2">
+          <div class="p-3 rounded-4 border bg-body-tertiary text-center h-100">
+            <div class="fs-9 text-muted fw-bold text-uppercase">XP Hôm nay</div>
+            <div class="fs-4 fw-black text-teal mt-1">+{{ dailySummary?.today_xp ?? 0 }}</div>
+          </div>
+        </div>
+        <div class="col-4 col-md-2">
+          <div class="p-3 rounded-4 border bg-body-tertiary text-center h-100">
+            <div class="fs-9 text-muted fw-bold text-uppercase">Từ Hôm nay</div>
+            <div class="fs-4 fw-black text-primary mt-1">{{ dailySummary?.today_words ?? 0 }}</div>
+          </div>
+        </div>
+        <div class="col-4 col-md-2">
+          <div class="p-3 rounded-4 border bg-body-tertiary text-center h-100">
+            <div class="fs-9 text-muted fw-bold text-uppercase">Streak</div>
+            <div class="fs-4 fw-black text-warning mt-1">{{ dailySummary?.streak_days ?? (authStore.user?.streak_days ?? 0) }}d</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Daily XP & Words Bar Chart -->
+      <div class="mb-4 p-3 rounded-4 border bg-body-tertiary">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+          <span class="fs-8 fw-bold text-uppercase text-muted">Biểu đồ XP theo {{ dashboardRange === '7d' ? '7 ngày gần nhất' : dashboardRange === '30d' ? '30 ngày gần nhất' : 'các tháng trong năm' }}</span>
+          <span class="fs-8 text-teal fw-semibold">Tổng kỳ: +{{ rangeTotalXp }} XP</span>
+        </div>
+        <div class="ox-xp-chart-bars d-flex align-items-end gap-1.5 overflow-x-auto pb-1" style="height: 150px;">
+          <div
+            v-for="pt in dashboardSeries"
+            :key="pt.date"
+            class="d-flex flex-column align-items-center justify-content-end h-100 flex-fill"
+            style="min-width: 24px;"
+            :title="`${pt.label}: +${pt.xp_earned} XP • ${pt.words_learned} từ`"
+          >
+            <span class="fs-9 fw-bold text-teal mb-1" v-if="pt.xp_earned > 0">{{ pt.xp_earned }}</span>
+            <div
+              class="w-100 rounded-top-2 transition-all"
+              :style="{
+                height: `${Math.max(4, Math.round((pt.xp_earned / maxChartXp) * 100))}%`,
+                maxWidth: '28px',
+                background: pt.xp_earned > 0 ? 'linear-gradient(180deg, #10b981, #065f46)' : 'rgba(148,163,184,0.25)'
+              }"
+            ></div>
+            <span class="text-muted mt-1 text-nowrap" style="font-size: 9px;">{{ pt.label }}</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 365-Day Activity Heatmap -->
+      <div class="mb-4 p-3 rounded-4 border bg-body-tertiary">
+        <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2 mb-2">
+          <span class="fs-8 fw-bold text-uppercase text-muted">
+            <i class="bi bi-calendar3 text-teal me-1"></i>Lịch Nhiệt Hoạt Động 365 Ngày ({{ activeHeatmapDaysCount }} ngày học)
+          </span>
+          <div v-if="selectedHeatmapDay" class="badge bg-teal text-white rounded-pill px-3 py-1 fs-8">
+            {{ selectedHeatmapDay.date }}: +{{ selectedHeatmapDay.xp_earned }} XP • {{ selectedHeatmapDay.words_learned }} từ • {{ selectedHeatmapDay.quizzes_completed }} bài
+          </div>
+        </div>
+        <div class="ox-heatmap-grid overflow-x-auto pb-1">
+          <div class="d-grid" style="grid-template-rows: repeat(7, 12px); grid-auto-flow: column; gap: 3px; width: max-content;">
+            <button
+              v-for="cell in heatmapCells"
+              :key="cell.date"
+              type="button"
+              @click="selectedHeatmapDay = cell"
+              @mouseenter="selectedHeatmapDay = cell"
+              class="p-0 border-0 rounded-1"
+              :style="{
+                width: '12px',
+                height: '12px',
+                backgroundColor: heatmapColor(cell.level)
+              }"
+              :title="`${cell.date}: ${cell.xp_earned} XP, ${cell.words_learned} từ`"
+            ></button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Paginated XP Logs Table -->
+      <div>
+        <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-2 mb-2.5">
+          <h6 class="fw-bold mb-0 text-dark-emphasis">Lịch sử nhận XP &amp; Hoạt động chi tiết</h6>
+          <div class="d-flex flex-wrap gap-2">
+            <select v-model="xpActionFilter" @change="fetchXpLogs(1)" class="form-select form-select-sm w-auto fs-8 rounded-pill px-3">
+              <option value="">Tất cả loại hoạt động</option>
+              <option value="flashcard">Thẻ 3D Flashcard</option>
+              <option value="stage_complete">Hoàn thành chặng</option>
+              <option value="quiz">Trắc nghiệm</option>
+              <option value="grammar">Ngữ pháp</option>
+              <option value="dictation">Nghe chép chính tả</option>
+              <option value="arena_win">Thắng Đấu trường</option>
+              <option value="arena_play">Tham gia Đấu trường</option>
+            </select>
+            <input type="date" v-model="xpDateFrom" @change="fetchXpLogs(1)" class="form-control form-control-sm w-auto fs-8 rounded-pill px-3" />
+          </div>
+        </div>
+
+        <div class="table-responsive rounded-3 border">
+          <table class="table table-hover align-middle mb-0 fs-7">
+            <thead class="table-light fs-8 text-uppercase">
+              <tr>
+                <th class="col-stt">STT</th>
+                <th>Thời gian</th>
+                <th>Hoạt động</th>
+                <th>Chi tiết</th>
+                <th class="text-end">XP Nhận</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="(log, idx) in xpLogs" :key="log.id">
+                <td class="col-stt fw-bold text-muted">{{ (xpPagination.page - 1) * xpPagination.per_page + idx + 1 }}</td>
+                <td class="text-muted fs-8 text-nowrap">{{ formatDateTime(log.created_at) }}</td>
+                <td>
+                  <span class="badge bg-teal-subtle text-teal border border-teal-subtle rounded-pill px-2.5 py-1 fs-9">
+                    {{ formatActionType(log.action_type) }}
+                  </span>
+                </td>
+                <td class="text-dark-emphasis">{{ log.description || 'Hoạt động học tập OxVocab' }}</td>
+                <td class="text-end fw-black text-success text-nowrap">+{{ log.xp_amount }} XP</td>
+              </tr>
+              <tr v-if="xpLogs.length === 0">
+                <td colspan="5" class="text-center py-4 text-muted fs-8">Chưa có lịch sử XP nào khớp bộ lọc.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <BasePagination
+          v-if="xpPagination.total > 0"
+          v-model:page="xpPagination.page"
+          v-model:perPage="xpPagination.per_page"
+          :total="xpPagination.total"
+          @change="fetchXpLogs($event.page)"
+        />
       </div>
     </div>
 
@@ -717,32 +985,132 @@
 import { ref, computed, watch, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/authStore'
+import { useAudioStore } from '@/stores/audioStore'
 import { useHistoryStore } from '@/stores/historyStore'
 import { useSpeech } from '@/composables/useSpeech'
 import { useToast } from '@/composables/useToast'
+import BasePagination from '@/components/BasePagination.vue'
 import { NAV_CATALOG, DEFAULT_HEADER_NAV_IDS, MAX_HEADER_NAV_ITEMS, MIN_HEADER_NAV_ITEMS, sanitizeHeaderNavIds, buildOrderedMoreItems } from '@/constants/navCatalog'
 import axios from 'axios'
 
 const authStore = useAuthStore()
+const audioStore = useAudioStore()
 const historyStore = useHistoryStore()
 const router = useRouter()
 const speech = useSpeech()
 const toast = useToast()
 
-const selectedVoiceURI = ref(localStorage.getItem('oxford_voice_uri') || '')
-const currentSpeed = ref(parseFloat(localStorage.getItem('oxford_speech_rate') || '1.0'))
+const testEnglishVoice = () => speech.testVoice(null, 'en')
+const testVietnameseVoice = () => speech.testVoice(null, 'vi')
+const testBilingualVoice = () => speech.testVoice(null, 'bilingual')
 
-const onVoiceChanged = () => {
-  speech.setVoice(selectedVoiceURI.value)
+const saveAudioSettingsToDb = async () => {
+  const ok = await audioStore.saveAudioSettings()
+  if (ok) {
+    toast.success('Đã lưu cài đặt giọng đọc Anh–Việt lên máy chủ và đồng bộ toàn hệ thống!', 'Audio Studio')
+  } else {
+    toast.error('Không thể lưu cấu hình âm thanh xuống máy chủ.', 'Lỗi')
+  }
 }
 
-const onSpeedChanged = (spd) => {
-  currentSpeed.value = spd
-  speech.setSpeed(spd)
+const dashboardRange = ref('7d')
+const dailySummary = ref(null)
+const dashboardSeries = ref([])
+const heatmapCells = ref([])
+const activeHeatmapDaysCount = ref(0)
+const selectedHeatmapDay = ref(null)
+
+const xpLogs = ref([])
+const xpActionFilter = ref('')
+const xpDateFrom = ref('')
+const xpPagination = ref({ page: 1, per_page: 10, total: 0 })
+
+const rangeTotalXp = computed(() =>
+  dashboardSeries.value.reduce((sum, item) => sum + Number(item.xp_earned || 0), 0)
+)
+const maxChartXp = computed(() => Math.max(10, ...dashboardSeries.value.map(i => Number(i.xp_earned || 0))))
+
+const heatmapColor = (level) => {
+  if (level >= 4) return '#047857'
+  if (level === 3) return '#10b981'
+  if (level === 2) return '#34d399'
+  if (level === 1) return '#a7f3d0'
+  return 'rgba(148, 163, 184, 0.24)'
 }
 
-const testCurrentVoice = () => {
-  speech.testVoice(selectedVoiceURI.value, 'Hello! Welcome to Oxford English learning system. This is your selected voice.')
+const formatActionType = (type) => {
+  const map = {
+    flashcard: 'Thẻ 3D',
+    stage_complete: 'Chặng học',
+    quiz: 'Trắc nghiệm',
+    grammar: 'Ngữ pháp',
+    dictation: 'Luyện nghe',
+    arena_win: 'Vô địch Đấu trường',
+    arena_play: 'Đấu trường',
+    daily_checkin: 'Điểm danh'
+  }
+  return map[type] || type || 'Học tập'
+}
+
+const formatDateTime = (iso) => {
+  if (!iso) return ''
+  const dt = new Date(iso)
+  if (Number.isNaN(dt.getTime())) return String(iso)
+  try {
+    return dt.toLocaleString('vi-VN', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    })
+  } catch {
+    return String(iso)
+  }
+}
+
+const fetchDailyDashboard = async () => {
+  try {
+    const res = await axios.get('/api/user/daily-dashboard', { params: { range: dashboardRange.value } })
+    const d = res.data?.data
+    if (d) {
+      dailySummary.value = d.summary || null
+      dashboardSeries.value = d.series || []
+      heatmapCells.value = d.heatmap || []
+      activeHeatmapDaysCount.value = Number(d.active_days_count || 0)
+    }
+  } catch (err) {
+    console.warn('Không tải được daily-dashboard:', err)
+  }
+}
+
+const changeDashboardRange = (r) => {
+  dashboardRange.value = r
+  fetchDailyDashboard()
+}
+
+const fetchXpLogs = async (page = 1) => {
+  try {
+    const res = await axios.get('/api/user/xp-logs', {
+      params: {
+        page,
+        per_page: xpPagination.value.per_page,
+        action_type: xpActionFilter.value || undefined,
+        date_from: xpDateFrom.value || undefined
+      }
+    })
+    const d = res.data?.data
+    if (d) {
+      xpLogs.value = d.items || []
+      if (d.pagination) {
+        xpPagination.value = {
+          page: d.pagination.page || page,
+          per_page: d.pagination.per_page || xpPagination.value.per_page,
+          total: d.pagination.total || 0
+        }
+      }
+    }
+  } catch (_) {}
 }
 
 const isSaving = ref(false)
@@ -1005,6 +1373,10 @@ onMounted(async () => {
     selectedNavIds.value = sanitizeHeaderNavIds(authStore.headerNavItems)
     unselectedNavIds.value = computeUnselectedNavIds()
   }
+
+  audioStore.fetchAudioSettings()
+  fetchDailyDashboard()
+  fetchXpLogs(1)
 
   // Load Curriculum 25 Topics Progress
   try {

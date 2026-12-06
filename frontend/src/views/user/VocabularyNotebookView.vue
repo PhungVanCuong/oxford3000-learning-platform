@@ -132,7 +132,7 @@
     <!-- 5. MODE 1: LIST VIEW (WITH STAGGERED FADE-IN ANIMATION & OVERFLOW PROTECTION) -->
     <div v-else-if="activeMode === 'list'" class="row g-2.5">
       <div
-        v-for="(item, idx) in filteredWords"
+        v-for="(item, idx) in paginatedWords"
         :key="item.id || idx"
         class="col-12 col-md-6 col-xl-4 anim-staggered-item"
         :style="{ animationDelay: `${Math.min(idx * 0.04, 0.4)}s` }"
@@ -220,6 +220,16 @@
             <div v-if="item.example_vi" class="text-secondary fs-9 mt-1">→ {{ item.example_vi }}</div>
           </div>
         </div>
+      </div>
+
+      <div v-if="filteredWords.length > 0" class="col-12 mt-2">
+        <BasePagination
+          class="rounded-4 border shadow-2xs"
+          v-model:page="nbPage"
+          v-model:perPage="nbPerPage"
+          :total="filteredWords.length"
+          :pageSizeOptions="[12, 24, 48]"
+        />
       </div>
     </div>
 
@@ -366,6 +376,7 @@ import { useSpeech } from '@/composables/useSpeech'
 import { useReviewStore } from '@/stores/reviewStore'
 import { useToast } from '@/composables/useToast'
 import FlashcardPlayer from '@/components/FlashcardPlayer.vue'
+import BasePagination from '@/components/BasePagination.vue'
 
 const STORAGE_KEY = 'oxford_user_notebook'
 
@@ -385,6 +396,8 @@ const isLoading = ref(true)
 const activeMode = ref('list') // 'list' | 'flashcard' | 'quiz'
 const searchQuery = ref('')
 const filterStatus = ref('all') // 'all' | 'learning' | 'mastered'
+const nbPage = ref(1)
+const nbPerPage = ref(12)
 
 const isAddModalOpen = ref(false)
 const newWordForm = ref({
@@ -461,9 +474,16 @@ const filteredWords = computed(() => {
   const q = searchQuery.value.toLowerCase().trim()
   return list.filter(w =>
     (w.word || '').toLowerCase().includes(q) ||
-    (w.meaning || '').toLowerCase().includes(q) ||
-    (w.phonetic || '').toLowerCase().includes(q)
+    (w.meaning || w.meaning_vi || '').toLowerCase().includes(q) ||
+    (w.phonetic || w.phonetic_us || '').toLowerCase().includes(q)
   )
+})
+
+const paginatedWords = computed(() => {
+  const maxP = Math.max(1, Math.ceil(filteredWords.value.length / nbPerPage.value))
+  const safeP = Math.min(nbPage.value, maxP)
+  const start = (safeP - 1) * nbPerPage.value
+  return filteredWords.value.slice(start, start + nbPerPage.value)
 })
 
 const currentCard = computed(() => {

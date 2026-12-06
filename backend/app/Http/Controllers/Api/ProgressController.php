@@ -9,6 +9,7 @@ use App\Models\UserVocabularyProgress;
 use App\Models\UserGrammarProgress;
 use App\Models\QuizHistory;
 use App\Models\UserLearningHistory;
+use App\Services\ActivityTrackerService;
 use Carbon\Carbon;
 
 class ProgressController extends Controller
@@ -101,21 +102,14 @@ class ProgressController extends Controller
             }
         }
 
-        // 3. Update User XP & Streak
-        $user->xp_points = ($user->xp_points ?? 0) + $xpEarned;
-
-        $today = Carbon::today()->toDateString();
-        $lastStudy = $user->last_study_date ? Carbon::parse($user->last_study_date)->toDateString() : null;
-
-        if ($lastStudy !== $today) {
-            if ($lastStudy === Carbon::yesterday()->toDateString()) {
-                $user->streak_days = ($user->streak_days ?? 0) + 1;
-            } else {
-                $user->streak_days = 1;
-            }
-            $user->last_study_date = $today;
-        }
-        $user->save();
+        // 3. Update User XP, Streak, XP Logs & Daily Activity Atomically
+        ActivityTrackerService::record($user, 'quiz', $xpEarned, [
+            'quizzes_completed' => 1,
+            'words_learned' => $correctCount,
+            'study_minutes' => 2,
+            'reference_id' => 'quiz_' . $history->id,
+            'description' => "Hoàn thành bài kiểm tra: {$validated['reference_info']} ({$accuracyPercent}%)",
+        ]);
 
         // Sync unified UserLearningHistory
         $routePath = match ($validated['quiz_type']) {
@@ -205,71 +199,17 @@ class ProgressController extends Controller
         $prog->status = $validated['status'];
         if ($validated['status'] === 'mastered') {
             $prog->correct_count = max(3, ($prog->correct_count ?? 0) + 1);
-            // Award a small XP for mastering
-            $user->xp_points = ($user->xp_points ?? 0) + 5;
         }
         $prog->last_reviewed_at = Carbon::now();
         $prog->save();
 
-        // Update streak if today is first activity
-        $today = Carbon::today()->toDateString();
-        $lastStudy = $user->last_study_date ? Carbon::parse($user->last_study_date)->toDateString() : null;
-        if ($lastStudy !== $today) {
-            if ($lastStudy === Carbon::yesterday()->toDateString()) {
-                $user->streak_days = ($user->streak_days ?? 0) + 1;
-            } else {
-                $user->streak_days = 1;
-            }
-            $user->last_study_date = $today;
-        }
-        $user->save();
-
-        // Sync unified UserLearningHistory
-        $routePath = match ($validated['quiz_type']) {
-            'grammar' => '/grammar',
-            'topic_vocab' => '/topics',
-            default => '/daily',
-        };
-        $catLabel = match ($validated['quiz_type']) {
-            'grammar' => 'Ngữ pháp',
-            'topic_vocab' => 'Chủ đề Từ vựng',
-            default => 'Học theo ngày',
-        };
-
-        $mappedQuestions = [];
-        foreach ($answers as $qIdx => $ans) {
-            $isCorrect = !empty($ans['is_correct']);
-            $hasAns = isset($ans['user_answer']) && $ans['user_answer'] !== '' && $ans['user_answer'] !== null;
-            $mappedQuestions[] = [
-                'num' => $qIdx + 1,
-                'status' => $isCorrect ? 'correct' : (!$hasAns ? 'unanswered' : 'incorrect'),
-                'status_label' => $isCorrect ? 'Đúng' : (!$hasAns ? 'Chưa làm' : 'Sai'),
-                'type_label' => 'Trắc nghiệm từ vựng',
-                'prompt' => $ans['prompt'] ?? '',
-                'user_answer' => $ans['user_answer'] ?? null,
-                'correct_answer' => $ans['correct_answer'] ?? '',
-                'explanation' => $ans['explanation'] ?? '',
-            ];
-        }
-
-        UserLearningHistory::recordActivity(
-            $user->id,
-            $validated['quiz_type'] === 'grammar' ? 'grammar' : 'quiz',
-            $validated['reference_info'],
-            [
-                'reference_id' => 'quiz_' . $history->id,
-                'category' => $catLabel,
-                'route_path' => $routePath,
-                'score' => $correctCount,
-                'total_items' => $totalQuestions,
-                'accuracy_percent' => $accuracyPercent,
-                'progress_percent' => 100,
-                'xp_earned' => $xpEarned,
-                'status' => ($accuracyPercent >= 80) ? 'completed' : 'needs_review',
-                'difficulty' => 'Trắc nghiệm',
-                'meta_json' => ['questions' => $mappedQuestions],
-            ]
-        );
+        // Update XP, Streak & Daily Activity via ActivityTrackerService
+        $xpGain = $validated['status'] === 'mastered' ? 5 : 0;
+        ActivityTrackerService::record($user, 'flashcard', $xpGain, [
+            'words_learned' => $validated['status'] === 'mastered' ? 1 : 0,
+            'reference_id' => 'vocab_' . $validated['vocabulary_id'],
+            'description' => $xpGain > 0 ? "Thuộc từ vựng thẻ 3D (#{$validated['vocabulary_id']})" : "Ôn lại thẻ 3D (#{$validated['vocabulary_id']})",
+        ]);
 
         return response()->json([
             'status' => 'success',

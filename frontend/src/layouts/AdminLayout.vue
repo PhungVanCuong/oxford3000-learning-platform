@@ -246,6 +246,17 @@
             <i class="bi bi-headphones text-info"></i>
             <span>Bài Nghe & Luyện Viết</span>
           </router-link>
+
+          <router-link
+            v-if="authStore.canManageRoles || authStore.canManageUsers || authStore.isAdmin"
+            to="/admin/settings"
+            class="admin-nav-link"
+            active-class="admin-nav-active"
+            @click="closeMobileAdminSidebar"
+          >
+            <i class="bi bi-sliders2 text-teal"></i>
+            <span>Cấu hình Hệ thống</span>
+          </router-link>
         </div>
       </div>
 
@@ -401,6 +412,16 @@
               >
                 <i class="bi bi-headphones text-info"></i>
                 <span>Bài Nghe & Luyện Viết</span>
+              </router-link>
+
+              <router-link
+                v-if="authStore.canManageRoles || authStore.canManageUsers || authStore.isAdmin"
+                to="/admin/settings"
+                class="admin-nav-link"
+                active-class="admin-nav-active"
+              >
+                <i class="bi bi-sliders2 text-teal"></i>
+                <span>Cấu hình Hệ thống</span>
               </router-link>
             </div>
           </div>

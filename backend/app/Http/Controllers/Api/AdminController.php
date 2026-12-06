@@ -18,6 +18,11 @@ use App\Models\CurriculumTerm;
 use App\Models\CurriculumUserProgress;
 use App\Models\CurriculumStageProgress;
 use App\Models\PhrasalVerb;
+use App\Models\UserDailyActivity;
+use App\Models\UserXpLog;
+use App\Models\ArenaRoom;
+use App\Services\ActivityTrackerService;
+use Carbon\Carbon;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\DB;
 
@@ -104,8 +109,29 @@ class AdminController extends Controller
         $totalPhrasalVerbs = PhrasalVerb::count();
 
         // Learning activities today
-        $todayReviews = UserVocabularyProgress::whereDate('last_reviewed_at', now()->toDateString())->count()
-            + CurriculumUserProgress::whereDate('last_reviewed_at', now()->toDateString())->count();
+        $todayStr = Carbon::now(ActivityTrackerService::TZ)->toDateString();
+        $todayReviews = UserVocabularyProgress::whereDate('last_reviewed_at', $todayStr)->count()
+            + CurriculumUserProgress::whereDate('last_reviewed_at', $todayStr)->count();
+        $todayActiveUsers = UserDailyActivity::whereDate('activity_date', $todayStr)->distinct('user_id')->count('user_id');
+        $newUsers7d = User::where('created_at', '>=', Carbon::now(ActivityTrackerService::TZ)->subDays(7))->count();
+        $totalSystemXp = (int) User::sum('xp_points');
+        $openArenaRooms = ArenaRoom::whereIn('status', ['waiting', 'countdown', 'playing'])
+            ->whereHas('participants', fn ($q) => $q->where('status', 'online'))
+            ->count();
+
+        $dailyGrowth = [];
+        for ($i = 6; $i >= 0; $i--) {
+            $d = Carbon::now(ActivityTrackerService::TZ)->subDays($i);
+            $dStr = $d->toDateString();
+            $actRows = UserDailyActivity::whereDate('activity_date', $dStr)->get();
+            $dailyGrowth[] = [
+                'date' => $dStr,
+                'label' => $d->format('d/m'),
+                'new_users' => User::whereDate('created_at', $dStr)->count(),
+                'xp_earned' => (int) $actRows->sum('xp_earned'),
+                'active_users' => $actRows->count(),
+            ];
+        }
 
         // Top 5 active learners
         $topLearners = User::orderBy('xp_points', 'desc')->take(5)->get()->map(function ($u) {
@@ -152,6 +178,11 @@ class AdminController extends Controller
                 'total_curriculum_stages_completed' => $totalCurriculumStagesCompleted,
                 'total_phrasal_verbs' => $totalPhrasalVerbs,
                 'today_reviews' => $todayReviews,
+                'today_active_users' => $todayActiveUsers,
+                'new_users_7d' => $newUsers7d,
+                'total_system_xp' => $totalSystemXp,
+                'open_arena_rooms' => $openArenaRooms,
+                'daily_growth' => $dailyGrowth,
                 'top_learners' => $topLearners,
                 'curriculum_overview' => $curriculumOverview,
             ],
@@ -171,7 +202,43 @@ class AdminController extends Controller
             $query->where('role', 'user');
         }
 
-        $users = $query->get()->map(function ($u) {
+        $search = trim((string) $request->query('search', ''));
+        $roleFilter = trim((string) $request->query('role', ''));
+        $lockFilter = trim((string) $request->query('lock_status', ''));
+
+        if ($search !== '') {
+            $query->where(function ($q) use ($search) {
+                $q->where('name', 'like', "%{$search}%")
+                  ->orWhere('email', 'like', "%{$search}%");
+            });
+        }
+        if ($roleFilter !== '' && $roleFilter !== 'all') {
+            $query->where('role', $roleFilter);
+        }
+        if ($lockFilter === 'locked') {
+            $query->where('is_locked', true);
+        } elseif ($lockFilter === 'active') {
+            $query->where(function ($q) {
+                $q->where('is_locked', false)->orWhereNull('is_locked');
+            });
+        }
+
+        $total = (clone $query)->count();
+        $perPageParam = $request->query('per_page', 'all');
+        $page = max(1, (int) $request->query('page', 1));
+        if ($perPageParam === 'all') {
+            $rows = $query->get();
+            $perPage = max(1, $rows->count());
+            $totalPages = 1;
+            $page = 1;
+        } else {
+            $perPage = max(5, min(100, (int) $perPageParam));
+            $totalPages = max(1, (int) ceil($total / $perPage));
+            $page = min($page, $totalPages);
+            $rows = $query->forPage($page, $perPage)->get();
+        }
+
+        $users = $rows->map(function ($u) {
             $masteredVocab = $u->vocabularyProgress()->where('status', 'mastered')->count();
             $curriculumRemembered = CurriculumUserProgress::where('user_id', $u->id)->where('status', 'remembered')->count();
             $masteredPhrases = \App\Models\UserPhraseProgress::where('user_id', $u->id)->where('status', 'mastered')->count();
@@ -184,6 +251,7 @@ class AdminController extends Controller
                 'name' => $u->name,
                 'email' => $u->email,
                 'role' => $u->role,
+                'is_locked' => (bool) ($u->is_locked ?? false),
                 'permissions' => $u->permissions,
                 'birth_date' => $u->birth_date ? $u->birth_date->format('d/m/Y') : null,
                 'xp_points' => $u->xp_points,
@@ -203,6 +271,14 @@ class AdminController extends Controller
         return response()->json([
             'status' => 'success',
             'data' => $users,
+            'pagination' => [
+                'page' => $page,
+                'current_page' => $page,
+                'per_page' => $perPage,
+                'total' => $total,
+                'total_pages' => $totalPages,
+                'last_page' => $totalPages,
+            ],
         ]);
     }
 
@@ -226,6 +302,76 @@ class AdminController extends Controller
         $masteredWords = $user->vocabularyProgress()->where('status', 'mastered')->with('vocabulary')->take(20)->get()->pluck('vocabulary');
         $learningWords = $user->vocabularyProgress()->where('status', 'learning')->with('vocabulary')->take(20)->get()->pluck('vocabulary');
 
+        $nowTz = Carbon::now(ActivityTrackerService::TZ);
+        $start30 = $nowTz->copy()->subDays(29)->startOfDay();
+        $dailyRows = UserDailyActivity::where('user_id', $user->id)
+            ->whereBetween('activity_date', [$start30->toDateString(), $nowTz->toDateString()])
+            ->get()
+            ->keyBy(fn ($r) => Carbon::parse($r->activity_date)->toDateString());
+
+        $dailyChart = [];
+        for ($i = 0; $i < 30; $i++) {
+            $d = $start30->copy()->addDays($i);
+            $k = $d->toDateString();
+            $row = $dailyRows->get($k);
+            $dailyChart[] = [
+                'date' => $k,
+                'label' => $d->format('d/m'),
+                'xp_earned' => $row ? (int) $row->xp_earned : 0,
+                'words_learned' => $row ? (int) $row->words_learned : 0,
+                'quizzes_completed' => $row ? (int) $row->quizzes_completed : 0,
+            ];
+        }
+
+        // 365-day Heatmap (real MySQL user_daily_activities)
+        $start365 = $nowTz->copy()->subDays(364)->startOfDay();
+        $yearRows = UserDailyActivity::where('user_id', $user->id)
+            ->whereBetween('activity_date', [$start365->toDateString(), $nowTz->toDateString()])
+            ->get()
+            ->keyBy(fn ($r) => Carbon::parse($r->activity_date)->toDateString());
+
+        $heatmap365 = [];
+        for ($i = 0; $i < 365; $i++) {
+            $d = $start365->copy()->addDays($i);
+            $k = $d->toDateString();
+            $row = $yearRows->get($k);
+            $xp = $row ? (int) $row->xp_earned : 0;
+            $level = 0;
+            if ($xp > 0) $level = 1;
+            if ($xp >= 30) $level = 2;
+            if ($xp >= 80) $level = 3;
+            if ($xp >= 150) $level = 4;
+            $heatmap365[] = [
+                'date' => $k,
+                'xp_earned' => $xp,
+                'words_learned' => $row ? (int) $row->words_learned : 0,
+                'quizzes_completed' => $row ? (int) $row->quizzes_completed : 0,
+                'level' => $level,
+            ];
+        }
+
+        $userStats = [
+            'mastered_words' => $user->vocabularyProgress()->where('status', 'mastered')->count(),
+            'learning_words' => $user->vocabularyProgress()->where('status', 'learning')->count(),
+            'curriculum_remembered' => CurriculumUserProgress::where('user_id', $user->id)->where('status', 'remembered')->count(),
+            'total_quizzes' => $user->quizHistories()->count(),
+            'active_days_365' => collect($heatmap365)->where('xp_earned', '>', 0)->count(),
+            'xp_30d' => (int) collect($dailyChart)->sum('xp_earned'),
+        ];
+
+        $xpLogs = UserXpLog::where('user_id', $user->id)
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->take(25)
+            ->get()
+            ->map(fn ($l) => [
+                'id' => $l->id,
+                'action_type' => $l->action_type,
+                'xp_amount' => (int) $l->xp_amount,
+                'description' => $l->description,
+                'created_at' => $l->created_at ? Carbon::parse($l->created_at)->timezone(ActivityTrackerService::TZ)->format('H:i d/m/Y') : '',
+            ]);
+
         return response()->json([
             'status' => 'success',
             'data' => [
@@ -234,6 +380,7 @@ class AdminController extends Controller
                     'name' => $user->name,
                     'email' => $user->email,
                     'role' => $user->role,
+                    'is_locked' => (bool) ($user->is_locked ?? false),
                     'birth_date' => $user->birth_date ? $user->birth_date->format('d/m/Y') : null,
                     'xp_points' => $user->xp_points,
                     'streak_days' => $user->streak_days,
@@ -242,6 +389,11 @@ class AdminController extends Controller
                 'quiz_histories' => $quizHistories,
                 'mastered_words' => $masteredWords,
                 'learning_words' => $learningWords,
+                'daily_activities' => $dailyChart,
+                'heatmap_365' => $heatmap365,
+                'stats' => $userStats,
+                'recent_quizzes' => $quizHistories,
+                'xp_logs' => $xpLogs,
             ],
         ]);
     }
@@ -410,6 +562,12 @@ class AdminController extends Controller
         CurriculumUserProgress::where('user_id', $user->id)->delete();
         \App\Models\CurriculumStageProgress::where('user_id', $user->id)->delete();
         \App\Models\UserPhraseProgress::where('user_id', $user->id)->delete();
+        \App\Models\UserLearningHistory::where('user_id', $user->id)->delete();
+        \App\Models\UserListeningProgress::where('user_id', $user->id)->delete();
+        \App\Models\UserWritingProgress::where('user_id', $user->id)->delete();
+        UserXpLog::where('user_id', $user->id)->delete();
+        UserDailyActivity::where('user_id', $user->id)->delete();
+        \App\Models\UserStudyLog::where('user_id', $user->id)->delete();
 
         $user->xp_points = 0;
         $user->streak_days = 1;
@@ -812,6 +970,137 @@ class AdminController extends Controller
                 'email' => $user->email,
                 'role' => $user->role,
                 'permissions' => $user->permissions_json,
+            ],
+        ]);
+    }
+
+    /**
+     * Toggle user lock state (prevents locked user login & revokes tokens)
+     */
+    public function toggleLockUser(Request $request, $id)
+    {
+        $this->authorizePermission($request, 'manage_users');
+
+        $user = User::findOrFail($id);
+        if ($user->email === 'cuongphung1810@gmail.com') {
+            return response()->json(['status' => 'error', 'message' => 'Không thể khóa tài khoản Quản trị viên tối cao.'], 403);
+        }
+
+        $user->is_locked = !((bool) $user->is_locked);
+        $user->save();
+        if ($user->is_locked) {
+            $user->tokens()->delete();
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'message' => $user->is_locked ? "Đã khóa tài khoản [{$user->name}]" : "Đã mở khóa tài khoản [{$user->name}]",
+            'data' => [
+                'id' => $user->id,
+                'is_locked' => (bool) $user->is_locked,
+            ],
+        ]);
+    }
+
+    /**
+     * Admin: Paginated vocabularies direct from MySQL
+     */
+    public function getVocabularies(Request $request)
+    {
+        $this->authorizePermissionAny($request, ['manage_vocab', 'manage_curriculum']);
+
+        $search = trim((string) $request->query('search', ''));
+        $cefr = trim((string) $request->query('cefr_level', ''));
+        $page = max(1, (int) $request->query('page', 1));
+        $perPage = max(10, min(200, (int) $request->query('per_page', 50)));
+
+        $query = Vocabulary::orderByDesc('id');
+        if ($search !== '') {
+            $query->where(function ($q) use ($search) {
+                $q->where('word', 'like', "%{$search}%")
+                  ->orWhere('meaning_vi', 'like', "%{$search}%");
+            });
+        }
+        if ($cefr !== '' && $cefr !== 'all') {
+            $query->where('cefr_level', strtoupper($cefr));
+        }
+
+        $total = (clone $query)->count();
+        $totalPages = max(1, (int) ceil($total / $perPage));
+        $page = min($page, $totalPages);
+        $items = $query->forPage($page, $perPage)->get();
+
+        return response()->json([
+            'status' => 'success',
+            'data' => [
+                'items' => $items,
+                'pagination' => [
+                    'page' => $page,
+                    'current_page' => $page,
+                    'per_page' => $perPage,
+                    'total' => $total,
+                    'total_pages' => $totalPages,
+                    'last_page' => $totalPages,
+                ],
+            ],
+        ]);
+    }
+
+    /**
+     * System Settings: AI Chatbot & Default Audio Configuration
+     */
+    public function getSystemSettings(Request $request)
+    {
+        $this->authorizePermissionAny($request, ['manage_roles', 'manage_users', 'view_reports']);
+
+        $aiConfig = AppSetting::getJson('system_ai_config', [
+            'temperature' => 0.6,
+            'max_tokens' => 1200,
+            'system_prompt_extra' => '',
+            'enable_context_aware' => true,
+        ]);
+
+        $audioDefaults = AppSetting::getJson('default_audio_settings', [
+            'en_voice' => '',
+            'vi_voice' => '',
+            'speech_rate' => 1.0,
+            'speech_pitch' => 1.0,
+            'speech_volume' => 1.0,
+            'auto_play' => true,
+            'sound_effects' => true,
+        ]);
+
+        return response()->json([
+            'status' => 'success',
+            'data' => [
+                'ai_config' => $aiConfig,
+                'audio_defaults' => $audioDefaults,
+            ],
+        ]);
+    }
+
+    public function saveSystemSettings(Request $request)
+    {
+        $this->authorizePermissionAny($request, ['manage_roles', 'manage_users']);
+
+        $validated = $request->validate([
+            'ai_config' => 'nullable|array',
+            'audio_defaults' => 'nullable|array',
+        ]);
+
+        if (isset($validated['ai_config'])) {
+            AppSetting::setJson('system_ai_config', $validated['ai_config']);
+        }
+        if (isset($validated['audio_defaults'])) {
+            AppSetting::setJson('default_audio_settings', $validated['audio_defaults']);
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'Đã lưu cấu hình hệ thống (AI Tutor & Âm thanh mặc định)!',
+            'data' => [
+                'ai_config' => AppSetting::getJson('system_ai_config', []),
+                'audio_defaults' => AppSetting::getJson('default_audio_settings', []),
             ],
         ]);
     }

@@ -81,12 +81,12 @@
         <table class="table table-hover align-middle mb-0">
           <thead class="table-light fs-8 text-uppercase">
             <tr>
-              <th style="width: 50px;">STT</th>
+              <th class="col-stt">STT</th>
               <th>Chuyên đề Ngữ pháp</th>
               <th>Cấp độ</th>
               <th>Tóm tắt & Công thức</th>
               <th class="text-center">Số bài tập</th>
-              <th class="text-center">Thao tác</th>
+              <th class="col-actions text-center">Thao tác</th>
             </tr>
           </thead>
           <tbody class="fs-7">
