@@ -435,12 +435,6 @@ defineProps({
   border: 1px solid rgba(0, 176, 116, 0.28);
 }
 
-:global([data-bs-theme="dark"]) .ox-section-kicker {
-  background: rgba(16, 185, 129, 0.16);
-  color: #6ee7b7;
-  border-color: rgba(110, 231, 183, 0.3);
-}
-
 .learning-card {
   background: var(--ox-surface-1, #ffffff);
   border: 1px solid var(--ox-border, #e2ece9);
@@ -450,21 +444,10 @@ defineProps({
     border-color 0.28s ease;
 }
 
-:global([data-bs-theme="dark"]) .learning-card {
-  background: #152220;
-  border-color: #273d39;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.32);
-}
-
 .learning-card:hover {
   transform: translateY(-6px);
   border-color: #10b981;
   box-shadow: 0 18px 36px rgba(6, 78, 59, 0.18), 0 0 0 1px rgba(251, 191, 36, 0.35);
-}
-
-:global([data-bs-theme="dark"]) .learning-card:hover {
-  border-color: #34d399;
-  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(251, 191, 36, 0.45);
 }
 
 .learning-card-visual {
@@ -486,12 +469,6 @@ defineProps({
   border: 1px solid rgba(0, 176, 116, 0.25);
 }
 
-:global([data-bs-theme="dark"]) .ox-card-pill {
-  background: rgba(16, 185, 129, 0.18);
-  color: #6ee7b7;
-  border-color: rgba(110, 231, 183, 0.32);
-}
-
 .learning-arrow {
   width: 32px;
   height: 32px;
@@ -504,5 +481,34 @@ defineProps({
   background: linear-gradient(135deg, #10b981, #059669);
   color: #ffffff;
   transform: translate(2px, -2px);
+}
+</style>
+
+<style>
+[data-bs-theme="dark"] .learning-content-section .ox-section-kicker {
+  background: rgba(16, 185, 129, 0.16) !important;
+  color: #6ee7b7 !important;
+  border-color: rgba(110, 231, 183, 0.3) !important;
+}
+
+[data-bs-theme="dark"] .learning-content-section .learning-card {
+  background: #1c2826 !important;
+  border-color: #283a37 !important;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.36) !important;
+}
+
+[data-bs-theme="dark"] .learning-content-section .learning-card:hover {
+  border-color: #34d399 !important;
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(251, 191, 36, 0.45) !important;
+}
+
+[data-bs-theme="dark"] .learning-content-section .ox-card-pill {
+  background: rgba(16, 185, 129, 0.18) !important;
+  color: #6ee7b7 !important;
+  border-color: rgba(110, 231, 183, 0.32) !important;
+}
+
+[data-bs-theme="dark"] .learning-content-section .learning-card .border-top {
+  border-top-color: #283a37 !important;
 }
 </style>
