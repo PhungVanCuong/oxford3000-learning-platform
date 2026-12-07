@@ -99,6 +99,8 @@ echo [4/4] Dang khoi chay Expo Metro Bundler --go --tunnel --port 8081...
 echo ===============================================================================
 echo.
 
+powershell -NoProfile -ExecutionPolicy Bypass -File "scripts\launch-watchdog.ps1" -SessionFile "%TEMP%\oxvocab_active_terminals.pids" -Ports 8081,8000 >nul 2>nul
+
 set "CI="
 set "EXPO_NO_QR_CODE="
 set "EXPO_NO_TELEMETRY=1"

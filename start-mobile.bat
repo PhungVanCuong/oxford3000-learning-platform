@@ -105,6 +105,8 @@ if /I "%~1"=="--prepare-only" (
 echo [5/5] Dang khoi chay Expo Metro Bundler (che do Expo Go LAN - cong 8081)...
 echo ===============================================================================
 
+powershell -NoProfile -ExecutionPolicy Bypass -File "scripts\launch-watchdog.ps1" -SessionFile "%TEMP%\oxvocab_active_terminals.pids" -Ports 8081,8000 >nul 2>nul
+
 set "CI="
 set "EXPO_NO_QR_CODE="
 set "EXPO_NO_TELEMETRY=1"

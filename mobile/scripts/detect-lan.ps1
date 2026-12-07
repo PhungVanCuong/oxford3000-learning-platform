@@ -115,10 +115,16 @@ if ($EnsureBackend -and -not $DryRun -and $backendStatus -ne 'OK') {
         }
 
         # Truyen WorkingDirectory doc lap de tranh loi duong dan co dau va khoang trang trong cmd.exe
-        Start-Process -FilePath 'cmd.exe' `
+        $backendProc = Start-Process -FilePath 'cmd.exe' `
             -WorkingDirectory $backendDir `
             -ArgumentList '/k', "title OxVocab Backend API && php artisan serve --host=0.0.0.0 --port=$port" `
-            -WindowStyle Minimized
+            -WindowStyle Minimized `
+            -PassThru
+
+        $sessionFile = Join-Path -Path $env:TEMP -ChildPath 'oxvocab_active_terminals.pids'
+        if ($backendProc -and $backendProc.Id) {
+            Add-Content -LiteralPath $sessionFile -Value ([string]$backendProc.Id) -Encoding UTF8
+        }
 
         for ($i = 0; $i -lt 20; $i++) {
             Start-Sleep -Milliseconds 500
