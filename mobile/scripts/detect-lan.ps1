@@ -1,9 +1,15 @@
 param(
     [string]$FrontendEnvPath = "..\frontend\.env",
-    [string]$MobileEnvPath = ".env"
+    [string]$MobileEnvPath = ".env",
+    [switch]$EnsureBackend = $false,
+    [switch]$DryRun = $false
 )
 
 $ErrorActionPreference = 'SilentlyContinue'
+
+$mobileDir = (Get-Location).Path
+$rootDir = Split-Path -Path $mobileDir -Parent
+$backendDir = Join-Path -Path $rootDir -ChildPath 'backend'
 
 $port = '8000'
 $googleClientId = ''
@@ -69,18 +75,53 @@ if (-not $envMap['EXPO_PUBLIC_APP_NAME']) {
 
 $outLines = foreach ($k in $envMap.Keys) { "$k=$($envMap[$k])" }
 $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
-$resolvedEnvPath = Join-Path -Path (Get-Location).Path -ChildPath $MobileEnvPath
+$resolvedEnvPath = Join-Path -Path $mobileDir -ChildPath $MobileEnvPath
 [System.IO.File]::WriteAllLines($resolvedEnvPath, $outLines, $utf8NoBom)
 
-$backendStatus = 'DOWN'
-try {
-    $res = Invoke-WebRequest -Uri ($apiUrl.TrimEnd('/') + '/api/health') -TimeoutSec 2 -UseBasicParsing
-    if ($res.StatusCode -eq 200) { $backendStatus = 'OK' }
-} catch {
+function Test-BackendState([string]$targetLanUrl, [string]$targetPort) {
     try {
-        $resLocal = Invoke-WebRequest -Uri "http://127.0.0.1:${port}/api/health" -TimeoutSec 2 -UseBasicParsing
-        if ($resLocal.StatusCode -eq 200) { $backendStatus = 'LOCAL_ONLY' }
+        $r = Invoke-WebRequest -Uri ($targetLanUrl.TrimEnd('/') + '/api/health') -TimeoutSec 2 -UseBasicParsing
+        if ($r.StatusCode -eq 200) { return 'OK' }
     } catch {}
+    try {
+        $rLocal = Invoke-WebRequest -Uri "http://127.0.0.1:${targetPort}/api/health" -TimeoutSec 2 -UseBasicParsing
+        if ($rLocal.StatusCode -eq 200) { return 'LOCAL_ONLY' }
+    } catch {}
+    return 'DOWN'
+}
+
+$backendStatus = Test-BackendState $apiUrl $port
+
+if ($EnsureBackend -and -not $DryRun -and $backendStatus -ne 'OK') {
+    $phpCmd = Get-Command php -ErrorAction SilentlyContinue
+    if ($phpCmd -and (Test-Path -LiteralPath $backendDir)) {
+        if ($backendStatus -eq 'LOCAL_ONLY') {
+            Get-NetTCPConnection -LocalPort ([int]$port) -ErrorAction SilentlyContinue | ForEach-Object {
+                Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue
+            }
+            Start-Sleep -Milliseconds 400
+        }
+
+        Push-Location -LiteralPath $backendDir
+        try {
+            & php -r "try { `$pdo = new PDO('mysql:host=127.0.0.1;port=3306', 'root', ''); `$pdo->exec('CREATE DATABASE IF NOT EXISTS oxford_english CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;'); } catch (Exception `$e) {}" *> $null
+            & php artisan migrate --force *> $null
+        } finally {
+            Pop-Location
+        }
+
+        $serveCmd = "cd /d `"$backendDir`" && php artisan serve --host=0.0.0.0 --port=$port"
+        Start-Process -FilePath 'cmd.exe' -ArgumentList '/k', $serveCmd -WindowStyle Minimized
+
+        for ($i = 0; $i -lt 16; $i++) {
+            Start-Sleep -Milliseconds 500
+            $backendStatus = Test-BackendState $apiUrl $port
+            if ($backendStatus -eq 'OK') {
+                $backendStatus = 'AUTO_STARTED'
+                break
+            }
+        }
+    }
 }
 
 Write-Output "${ip}|${port}|${apiUrl}|${backendStatus}"

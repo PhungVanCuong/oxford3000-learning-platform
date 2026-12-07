@@ -4,6 +4,7 @@ setlocal EnableExtensions
 
 title OxVocab Mobile - Expo Go Tunnel
 color 0B
+mode con: cols=112 lines=50 >nul 2>nul
 
 set "ROOT_DIR=%~dp0"
 set "MOBILE_DIR=%ROOT_DIR%mobile"
@@ -29,12 +30,12 @@ if errorlevel 1 (
 )
 
 echo ===============================================================================
-echo   OXVOCAB MOBILE LAUNCHER - CHE DO EXPO TUNNEL
+echo   OXVOCAB MOBILE LAUNCHER - CHE DO EXPO TUNNEL + TU DONG CHAY BACKEND
 echo ===============================================================================
 
 if exist "node_modules\" goto deps_ready
 echo.
-echo [1/3] Lan dau khoi chay: Dang cai dat thu vien mobile...
+echo [1/4] Lan dau khoi chay: Dang cai dat thu vien mobile...
 call npm install
 if errorlevel 1 (
     echo [LOI] Cai dat thu vien that bai!
@@ -45,24 +46,42 @@ if errorlevel 1 (
 goto after_deps
 
 :deps_ready
-echo [1/3] Da san sang thu vien mobile\node_modules.
+echo [1/4] Da san sang thu vien mobile\node_modules.
 
 :after_deps
 echo.
-echo [2/3] Dang cap nhat EXPO_PUBLIC_API_URL trong mobile\.env...
+echo [2/4] Dang giai phong cong Expo 8081 cu neu bi chiem...
+powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-NetTCPConnection -LocalPort 8081 -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }" >nul 2>nul
+
+echo [3/4] Dang cap nhat mobile\.env va dam bao Backend API dang chay...
 
 set "DETECTED_IP=127.0.0.1"
 set "API_PORT=8000"
 set "API_URL=http://127.0.0.1:8000"
+set "BACKEND_STATUS=DOWN"
 
-for /f "usebackq tokens=1,2,3,4 delims=|" %%A in (`powershell -NoProfile -ExecutionPolicy Bypass -File "scripts\detect-lan.ps1"`) do (
+if /I "%~1"=="--prepare-only" goto run_dry_probe
+
+for /f "usebackq tokens=1,2,3,4 delims=|" %%A in (`powershell -NoProfile -ExecutionPolicy Bypass -File "scripts\detect-lan.ps1" -EnsureBackend`) do (
     set "DETECTED_IP=%%A"
     set "API_PORT=%%B"
     set "API_URL=%%C"
+    set "BACKEND_STATUS=%%D"
+)
+goto show_probe_result
+
+:run_dry_probe
+for /f "usebackq tokens=1,2,3,4 delims=|" %%A in (`powershell -NoProfile -ExecutionPolicy Bypass -File "scripts\detect-lan.ps1" -DryRun`) do (
+    set "DETECTED_IP=%%A"
+    set "API_PORT=%%B"
+    set "API_URL=%%C"
+    set "BACKEND_STATUS=%%D"
 )
 
+:show_probe_result
 echo     - API URL trong .env : %API_URL%
-echo     - Luu y: Neu dung 4G/khac mang, hay dan URL HTTPS tunnel vao Ho so - Server API.
+echo     - Trang thai Backend : %BACKEND_STATUS%
+echo     - Luu y: Neu dung 4G/khac mang Wi-Fi, hay dan URL HTTPS ngrok/cloudflared vao Ho so - Server API.
 
 if /I "%~1"=="--prepare-only" (
     echo.
@@ -72,12 +91,14 @@ if /I "%~1"=="--prepare-only" (
 )
 
 echo.
-echo [3/3] Dang khoi chay Expo Metro Bundler --tunnel...
+echo [4/4] Dang khoi chay Expo Metro Bundler --go --tunnel --port 8081...
 echo ===============================================================================
 echo.
 
+set "CI="
+set "EXPO_NO_QR_CODE="
 set "EXPO_NO_TELEMETRY=1"
-call npx expo start --tunnel
+call npx expo start --go --tunnel --port 8081
 set "EXIT_CODE=%errorlevel%"
 
 popd
