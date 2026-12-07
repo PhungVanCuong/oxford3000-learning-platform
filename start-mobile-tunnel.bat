@@ -1,31 +1,34 @@
 @echo off
 chcp 65001 >nul
-setlocal EnableExtensions
+setlocal EnableExtensions DisableDelayedExpansion
+
+pushd "%~dp0"
+if errorlevel 1 (
+    echo [LOI] Khong the truy cap thu muc goc du an.
+    exit /b 1
+)
 
 title OxVocab Mobile - Expo Go Tunnel
 color 0B
 mode con: cols=112 lines=50 >nul 2>nul
 
-set "ROOT_DIR=%~dp0"
-set "MOBILE_DIR=%ROOT_DIR%mobile"
-
-if not exist "%MOBILE_DIR%\package.json" (
-    echo [LOI] Khong tim thay thu muc mobile\ tai "%MOBILE_DIR%".
-    pause
+if not exist "mobile\package.json" (
+    echo [LOI] Khong tim thay file mobile\package.json tai "%CD%\mobile".
+    popd
     exit /b 1
 )
 
 where node >nul 2>nul
 if errorlevel 1 (
     echo [LOI] May tinh chua cai Node.js. Vui long cai Node.js LTS tai https://nodejs.org
-    pause
+    popd
     exit /b 1
 )
 
-pushd "%MOBILE_DIR%"
+pushd "mobile"
 if errorlevel 1 (
     echo [LOI] Khong the truy cap thu muc mobile.
-    pause
+    popd
     exit /b 1
 )
 
@@ -40,7 +43,7 @@ call npm install
 if errorlevel 1 (
     echo [LOI] Cai dat thu vien that bai!
     popd
-    pause
+    popd
     exit /b 1
 )
 goto after_deps
@@ -87,6 +90,7 @@ if /I "%~1"=="--prepare-only" (
     echo.
     echo [DRY-RUN] Hoan tat kiem tra Tunnel launcher thanh cong.
     popd
+    popd
     exit /b 0
 )
 
@@ -102,5 +106,5 @@ call npx expo start --go --tunnel --port 8081
 set "EXIT_CODE=%errorlevel%"
 
 popd
-if not "%EXIT_CODE%"=="0" pause
+popd
 exit /b %EXIT_CODE%

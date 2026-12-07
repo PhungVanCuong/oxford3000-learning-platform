@@ -1,31 +1,34 @@
 @echo off
 chcp 65001 >nul
-setlocal EnableExtensions
+setlocal EnableExtensions DisableDelayedExpansion
+
+pushd "%~dp0"
+if errorlevel 1 (
+    echo [LOI] Khong the truy cap thu muc goc du an.
+    exit /b 1
+)
 
 title OxVocab Mobile - Expo Go LAN
 color 0A
 mode con: cols=112 lines=50 >nul 2>nul
 
-set "ROOT_DIR=%~dp0"
-set "MOBILE_DIR=%ROOT_DIR%mobile"
-
-if not exist "%MOBILE_DIR%\package.json" (
-    echo [LOI] Khong tim thay thu muc mobile\ tai "%MOBILE_DIR%".
-    pause
+if not exist "mobile\package.json" (
+    echo [LOI] Khong tim thay file mobile\package.json tai "%CD%\mobile".
+    popd
     exit /b 1
 )
 
 where node >nul 2>nul
 if errorlevel 1 (
     echo [LOI] May tinh chua cai Node.js. Vui long cai Node.js LTS tai https://nodejs.org
-    pause
+    popd
     exit /b 1
 )
 
-pushd "%MOBILE_DIR%"
+pushd "mobile"
 if errorlevel 1 (
     echo [LOI] Khong the truy cap thu muc mobile.
-    pause
+    popd
     exit /b 1
 )
 
@@ -40,7 +43,7 @@ call npm install
 if errorlevel 1 (
     echo [LOI] Cai dat thu vien that bai!
     popd
-    pause
+    popd
     exit /b 1
 )
 goto after_deps
@@ -90,20 +93,17 @@ if "%BACKEND_STATUS%"=="AUTO_STARTED" echo     [OK] Da tu dong khoi dong Backend
 if "%BACKEND_STATUS%"=="LOCAL_ONLY" echo     [CANH BAO] Backend dang chi nghe 127.0.0.1!
 if "%BACKEND_STATUS%"=="DOWN" echo     [CANH BAO] Khong khoi dong duoc Backend tren cong %API_PORT% (kiem tra PHP/MySQL).
 
+node "scripts\print-qr.js" "exp://%DETECTED_IP%:8081"
+
 if /I "%~1"=="--prepare-only" (
-    echo.
-    node "scripts\print-qr.js" "exp://%DETECTED_IP%:8081"
     echo [DRY-RUN] Hoan tat kiem tra moi truong, QR preview va .env thanh cong.
+    popd
     popd
     exit /b 0
 )
 
-echo.
 echo [5/5] Dang khoi chay Expo Metro Bundler (che do Expo Go LAN - cong 8081)...
 echo ===============================================================================
-
-:: In san ma QR du phong cuc net de luon quet duoc ngay ca khi terminal an UI cua Expo
-node "scripts\print-qr.js" "exp://%DETECTED_IP%:8081"
 
 set "CI="
 set "EXPO_NO_QR_CODE="
@@ -114,5 +114,5 @@ call npx expo start --go --lan --port 8081
 set "EXIT_CODE=%errorlevel%"
 
 popd
-if not "%EXIT_CODE%"=="0" pause
+popd
 exit /b %EXIT_CODE%
