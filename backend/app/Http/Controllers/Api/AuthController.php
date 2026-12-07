@@ -341,6 +341,9 @@ class AuthController extends Controller
 
     public function me(Request $request)
     {
+        if (function_exists('session_write_close')) {
+            @session_write_close();
+        }
         /** @var User|null $user */
         $user = auth('sanctum')->user();
         if (!$user) {

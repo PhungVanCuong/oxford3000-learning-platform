@@ -16,7 +16,10 @@ class DictionaryController extends Controller
 {
     public function search(Request $request)
     {
-        $user = $request->user() ?? User::where('email', 'cuongphung1810@gmail.com')->first() ?? User::first();
+        if (function_exists('session_write_close')) {
+            @session_write_close();
+        }
+        $user = auth('sanctum')->user() ?? $request->user() ?? User::where('email', 'cuongphung1810@gmail.com')->first() ?? User::first();
         $userId = $user ? $user->id : 1;
 
         $q = trim($request->input('q', ''));

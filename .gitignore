@@ -53,3 +53,12 @@ frontend/dist
 frontend/.env
 frontend/.env.*.local
 frontend/.env.local
+
+# Mobile ignores
+mobile/node_modules
+mobile/.expo
+mobile/.expo-shared
+mobile/dist
+mobile/web-build
+mobile/.env
+mobile/.env.local

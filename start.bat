@@ -44,8 +44,8 @@ php artisan db:seed --class=CurriculumRoadmapSeeder --force >nul 2>nul
 cd ..
 
 echo.
-echo [2/4] Khoi chay Backend Laravel API tren cong 8000...
-start "Backend API (Laravel)" /min cmd /c "cd backend && php artisan serve --port=8000"
+echo [2/4] Khoi chay Backend Laravel API tren cong 8000 (LAN + Localhost)...
+start "Backend API (Laravel)" /min cmd /c "cd backend && php artisan serve --host=0.0.0.0 --port=8000"
 
 echo.
 echo [3/4] Khoi chay Frontend Vue 3 tren cong 5173...

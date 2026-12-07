@@ -16,8 +16,11 @@ class DashboardController extends Controller
 {
     public function index(Request $request)
     {
+        if (function_exists('session_write_close')) {
+            @session_write_close();
+        }
         // For development/demo, default to first user if unauthenticated
-        $user = $request->user() ?? User::first();
+        $user = auth('sanctum')->user() ?? $request->user() ?? User::first();
         if (!$user) {
             $user = User::create([
                 'name' => 'Học viên Oxford 3000',

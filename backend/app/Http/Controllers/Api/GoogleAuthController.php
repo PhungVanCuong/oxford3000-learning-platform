@@ -28,11 +28,13 @@ class GoogleAuthController extends Controller
 
         $redirectUri = $this->resolveRedirectUri($request);
         $state = Str::random(40);
+        $mobileRedirect = $this->sanitizeMobileRedirect($request->query('mobile_redirect'));
 
         // Lưu state trong Cache 15 phút để chống tấn công giả mạo CSRF
         Cache::put('google_oauth_state_' . $state, [
             'created_at' => now()->timestamp,
             'ip' => $request->ip(),
+            'mobile_redirect' => $mobileRedirect,
         ], now()->addMinutes(15));
 
         $params = [
@@ -72,10 +74,12 @@ class GoogleAuthController extends Controller
 
         $redirectUri = $this->resolveRedirectUri($request);
         $state = Str::random(40);
+        $mobileRedirect = $this->sanitizeMobileRedirect($request->query('mobile_redirect'));
 
         Cache::put('google_oauth_state_' . $state, [
             'created_at' => now()->timestamp,
             'ip' => $request->ip(),
+            'mobile_redirect' => $mobileRedirect,
         ], now()->addMinutes(15));
 
         $params = [
@@ -96,29 +100,32 @@ class GoogleAuthController extends Controller
      */
     public function handleWebCallback(Request $request)
     {
-        $frontendUrl = $this->resolveFrontendUrl();
+        $frontendUrl = $this->resolveFrontendUrl($request);
+        $state = $request->query('state');
+        $cachedState = $state ? Cache::pull('google_oauth_state_' . $state) : null;
+        $mobileRedirect = is_array($cachedState)
+            ? $this->sanitizeMobileRedirect($cachedState['mobile_redirect'] ?? null)
+            : null;
+        $targetBase = $mobileRedirect ?: "{$frontendUrl}/auth/google/callback";
+        $glue = str_contains($targetBase, '?') ? '&' : '?';
 
         // 1. Kiểm tra lỗi do người dùng từ chối hoặc Google trả về
         if ($request->has('error')) {
             $error = $request->query('error');
             Log::warning('Google OAuth callback error', ['error' => $error]);
-            return redirect("{$frontendUrl}/auth/google/callback?error=" . urlencode($error));
+            return redirect("{$targetBase}{$glue}error=" . urlencode($error));
         }
 
         $code = $request->query('code');
-        $state = $request->query('state');
 
         if (empty($code)) {
-            return redirect("{$frontendUrl}/auth/google/callback?error=missing_code");
+            return redirect("{$targetBase}{$glue}error=missing_code");
         }
 
         // 2. Xác thực state chống CSRF
-        if ($state) {
-            $cached = Cache::pull('google_oauth_state_' . $state);
-            if (!$cached && config('app.env') === 'production') {
-                Log::warning('Google OAuth invalid state received', ['state' => $state]);
-                return redirect("{$frontendUrl}/auth/google/callback?error=invalid_state");
-            }
+        if ($state && !$cachedState && config('app.env') === 'production') {
+            Log::warning('Google OAuth invalid state received', ['state' => $state]);
+            return redirect("{$targetBase}{$glue}error=invalid_state");
         }
 
         // 3. Đổi code lấy Google User info
@@ -126,7 +133,7 @@ class GoogleAuthController extends Controller
         $result = $this->exchangeCodeAndFetchUser($code, $redirectUri);
 
         if (!$result['success']) {
-            return redirect("{$frontendUrl}/auth/google/callback?error=" . urlencode($result['message']));
+            return redirect("{$targetBase}{$glue}error=" . urlencode($result['message']));
         }
 
         $googleData = $result['user'];
@@ -140,7 +147,7 @@ class GoogleAuthController extends Controller
 
         $userPayload = base64_encode(json_encode($user));
 
-        return redirect("{$frontendUrl}/auth/google/callback?token={$token}&user={$userPayload}");
+        return redirect("{$targetBase}{$glue}token={$token}&user=" . urlencode($userPayload));
     }
 
     /**
@@ -153,12 +160,18 @@ class GoogleAuthController extends Controller
             'code' => 'nullable|string',
             'state' => 'nullable|string',
             'credential' => 'nullable|string', // Hỗ trợ Google One Tap / GIS ID Token
+            'access_token' => 'nullable|string', // Hỗ trợ Expo AuthSession / Mobile Access Token
             'redirect_uri' => 'nullable|string',
         ]);
 
         // Trường hợp 1: Google One-Tap / ID Token (Credential)
         if ($request->filled('credential')) {
             return $this->handleOneTapCredential($request->credential);
+        }
+
+        // Trường hợp 1b: Google OAuth Access Token (Mobile / Expo AuthSession)
+        if ($request->filled('access_token')) {
+            return $this->handleAccessToken($request->string('access_token')->toString());
         }
 
         // Trường hợp 2: Authorization Code Flow
@@ -415,6 +428,11 @@ class GoogleAuthController extends Controller
             return $configUri;
         }
 
+        $hostBase = $request->getSchemeAndHttpHost();
+        if (!empty($hostBase)) {
+            return rtrim($hostBase, '/') . '/auth/google/callback';
+        }
+
         $appUrl = rtrim(config('app.url') ?: 'http://localhost:8000', '/');
         return "{$appUrl}/auth/google/callback";
     }
@@ -422,7 +440,7 @@ class GoogleAuthController extends Controller
     /**
      * Tự động nhận diện URL Frontend để chuyển hướng sau khi đăng nhập thành công
      */
-    protected function resolveFrontendUrl(): string
+    protected function resolveFrontendUrl(?Request $request = null): string
     {
         $frontendUrl = env('FRONTEND_URL');
         if (!empty($frontendUrl)) {
@@ -434,6 +452,71 @@ class GoogleAuthController extends Controller
             return 'https://oxvocab.deloydz.io.vn';
         }
 
+        if ($request) {
+            $host = $request->getHost();
+            if ($host && !in_array($host, ['localhost', '127.0.0.1'], true)) {
+                return $request->getScheme() . '://' . $host . ':5173';
+            }
+        }
+
         return 'http://localhost:5173';
+    }
+
+    protected function sanitizeMobileRedirect(?string $url): ?string
+    {
+        if (empty($url)) {
+            return null;
+        }
+        $trimmed = trim($url);
+        if (preg_match('#^(exp|exps|oxvocab)://[a-zA-Z0-9._:/?&=+\-%\#]+$#', $trimmed)) {
+            return $trimmed;
+        }
+        return null;
+    }
+
+    protected function handleAccessToken(string $accessToken)
+    {
+        try {
+            $resp = Http::withToken($accessToken)->timeout(10)->get('https://www.googleapis.com/oauth2/v3/userinfo');
+            if ($resp->failed()) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Google access token không hợp lệ hoặc đã hết hạn.',
+                ], 401);
+            }
+            $data = $resp->json();
+            if (empty($data['email'])) {
+                return response()->json([
+                    'status' => 'error',
+                    'message' => 'Không lấy được email từ tài khoản Google.',
+                ], 422);
+            }
+
+            $user = $this->findOrCreateUser([
+                'sub' => $data['sub'] ?? '',
+                'email' => $data['email'],
+                'name' => $data['name'] ?? explode('@', $data['email'])[0],
+                'picture' => $data['picture'] ?? null,
+                'email_verified' => $data['email_verified'] ?? true,
+            ]);
+
+            /** @var User $user */
+            $token = $user->createToken('auth_token')->plainTextToken;
+
+            return response()->json([
+                'status' => 'success',
+                'message' => 'Đăng nhập bằng tài khoản Google thành công!',
+                'data' => [
+                    'user' => $user,
+                    'token' => $token,
+                ],
+            ]);
+        } catch (\Throwable $e) {
+            Log::error('Google access_token verification failed', ['error' => $e->getMessage()]);
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Không thể xác thực tài khoản Google qua access token.',
+            ], 500);
+        }
     }
 }

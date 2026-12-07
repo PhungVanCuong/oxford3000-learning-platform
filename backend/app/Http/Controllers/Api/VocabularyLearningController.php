@@ -17,7 +17,10 @@ class VocabularyLearningController extends Controller
      */
     public function getWordsByNode(Request $request, $nodeId)
     {
-        $user = $request->user() ?? User::first();
+        if (function_exists('session_write_close')) {
+            @session_write_close();
+        }
+        $user = auth('sanctum')->user() ?? $request->user() ?? User::first();
         $userId = $user ? $user->id : 1;
 
         $node = RoadmapNode::findOrFail($nodeId);

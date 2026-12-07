@@ -38,6 +38,9 @@ class ActivityController extends Controller
      */
     public function getStudyStats(Request $request)
     {
+        if (function_exists('session_write_close')) {
+            @session_write_close();
+        }
         $user = $this->resolveCurrentUser($request) ?? User::first();
         $userId = $user ? $user->id : 1;
         $range = $request->query('range', 'today'); // today, week, month, all
@@ -142,6 +145,9 @@ class ActivityController extends Controller
      */
     public function getTreeState(Request $request)
     {
+        if (function_exists('session_write_close')) {
+            @session_write_close();
+        }
         $user = $this->resolveCurrentUser($request);
         if (!$user) {
             return response()->json(['status' => 'success', 'data' => [
@@ -254,6 +260,9 @@ class ActivityController extends Controller
      */
     public function getNotebook(Request $request)
     {
+        if (function_exists('session_write_close')) {
+            @session_write_close();
+        }
         $user = $this->resolveCurrentUser($request);
         if (!$user) {
             return response()->json(['status' => 'success', 'data' => []]);
@@ -307,6 +316,9 @@ class ActivityController extends Controller
      */
     public function getCefrOverrides()
     {
+        if (function_exists('session_write_close')) {
+            @session_write_close();
+        }
         $data = \App\Models\AppSetting::getJson('cefr_word_overrides', [
             'custom_words' => [],
             'updated_words' => [],
@@ -324,6 +336,9 @@ class ActivityController extends Controller
      */
     public function getContributionHeatmap(Request $request)
     {
+        if (function_exists('session_write_close')) {
+            @session_write_close();
+        }
         $user = $this->resolveCurrentUser($request);
         $selectedYear = (int) $request->query('year', Carbon::now(ActivityTrackerService::TZ)->year);
         $days = $this->buildHeatmapForUser($user?->id, $selectedYear);
@@ -346,6 +361,9 @@ class ActivityController extends Controller
      */
     public function getDailyDashboard(Request $request)
     {
+        if (function_exists('session_write_close')) {
+            @session_write_close();
+        }
         $user = $this->resolveCurrentUser($request);
         if (!$user) {
             return response()->json([
@@ -479,6 +497,9 @@ class ActivityController extends Controller
      */
     public function getXpLogs(Request $request)
     {
+        if (function_exists('session_write_close')) {
+            @session_write_close();
+        }
         $user = $this->resolveCurrentUser($request);
         if (!$user) {
             return response()->json([

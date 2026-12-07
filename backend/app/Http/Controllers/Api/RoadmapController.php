@@ -14,7 +14,10 @@ class RoadmapController extends Controller
 {
     public function index(Request $request)
     {
-        $user = $request->user() ?? User::first();
+        if (function_exists('session_write_close')) {
+            @session_write_close();
+        }
+        $user = auth('sanctum')->user() ?? $request->user() ?? User::first();
         $userId = $user ? $user->id : 1;
 
         $roadmaps = Roadmap::with(['nodes' => function ($q) {

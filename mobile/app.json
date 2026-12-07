@@ -1,0 +1,49 @@
+{
+  "expo": {
+    "name": "OxVocab",
+    "slug": "oxvocab-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "oxvocab",
+    "userInterfaceStyle": "automatic",
+    "icon": "./assets/icon.png",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.oxvocab.mobile"
+    },
+    "android": {
+      "package": "com.oxvocab.mobile",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#151e1d"
+      },
+      "permissions": [
+        "RECORD_AUDIO",
+        "INTERNET"
+      ]
+    },
+    "plugins": [
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 200,
+          "resizeMode": "contain",
+          "backgroundColor": "#151e1d"
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "OxVocab cần quyền micro để luyện phát âm và so sánh giọng đọc."
+        }
+      ],
+      "expo-web-browser",
+      "expo-font",
+      "expo-asset"
+    ],
+    "extra": {
+      "apiBaseUrl": "http://localhost:8000"
+    }
+  }
+}

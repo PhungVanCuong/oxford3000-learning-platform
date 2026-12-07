@@ -24,6 +24,15 @@ use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\WritingController;
 use App\Http\Controllers\Api\AudioSettingController;
 
+// 0. Healthcheck (dùng cho Mobile App LAN & start-mobile.bat dò API)
+Route::get('/health', function () {
+    return response()->json([
+        'status' => 'ok',
+        'service' => 'OxVocab API',
+        'timestamp' => now()->toIso8601String(),
+    ]);
+});
+
 // 1. Authentication & Profile
 Route::post('/auth/login', [AuthController::class, 'login']);
 Route::post('/auth/register', [AuthController::class, 'register']);

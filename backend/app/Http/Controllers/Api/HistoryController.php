@@ -84,6 +84,9 @@ class HistoryController extends Controller
      */
     public function index(Request $request)
     {
+        if (function_exists('session_write_close')) {
+            @session_write_close();
+        }
         $user = $this->resolveUser($request);
         if (!$user) {
             return response()->json([
