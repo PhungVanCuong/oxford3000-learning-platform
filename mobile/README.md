@@ -1,16 +1,63 @@
-# OxVocab Mobile App (React Native + Expo SDK 58)
+# 📱 OxVocab Mobile App (React Native + Expo SDK 58 / Expo Go)
 
-Ứng dụng di động **100% JavaScript thuần** chạy trên **Expo Go 58.0.5 (Expo SDK 58)**, đồng bộ trực tiếp với Backend Laravel REST API & MySQL hiện có.
+Ứng dụng di động chính thức của nền tảng **OXVOCAB™**, xây dựng **100% JavaScript thuần (`.js`/`.jsx`)** trên **Expo SDK 58 (`~58.1.3`) / React Native `0.88.2`**, chạy trực tiếp trên **Expo Go 58.0.5** mà không cần build native.
 
-## Khởi chạy 1-Click trên Windows
+Ứng dụng đạt độ tương đồng **1-1 với bản Web Mobile (`frontend/`)** và đồng bộ dữ liệu thời gian thực 100% qua chung **Laravel API + MySQL (`backend/`)**.
 
-Từ thư mục gốc của dự án:
+---
 
-1. Khởi chạy Backend Laravel (`php artisan serve --host=0.0.0.0 --port=8000`) bằng `start.bat`.
-2. Nhấp đúp `start-mobile.bat` (dùng Wi-Fi LAN nội bộ) hoặc `start-mobile-tunnel.bat` (dùng Expo Tunnel khi khác mạng/mạng chặn LAN).
-3. Mở ứng dụng **Expo Go (v58.0.5)** trên Android hoặc Camera trên iPhone để quét mã QR.
+## ✨ Tính Năng Nổi Bật (23 Màn Hình User + 11 Mô-đun Admin)
 
-## Biến môi trường (`mobile/.env`)
+- **Đồng bộ 1-1 Kho Dữ Liệu & Thẻ 3D Song Ngữ**:
+  - Đầy đủ **4.922 từ CEFR (A1–C2)**, **25 Chủ đề IELTS × 10 chặng**, **Oxford 3000 theo ngày (15/20 từ)**, **945 Phrasal Verbs**, **44 Âm IPA**, **12 Thì Ngữ pháp (Quiz 3 mức Dễ/Vừa/Khó)**, **293 câu Nghe chép chính tả** và **Luyện viết 4 dòng kẻ HiDPI + AI chấm câu**.
+  - Thẻ 3D dùng nội suy `perspective: 1000` + `rotateY` + `opacity` + `zIndex` tương thích hoàn hảo Android/iOS, hiển thị đầy đủ nghĩa tiếng Việt, mẫu câu, ví dụ song ngữ Anh–Việt và ô gõ kiểm tra Active Recall.
+  - Cập nhật lạc quan + hàng đợi tuần tự (`useCardStatusQueue`) chống nhảy ngược về thẻ 1 khi bấm nhanh.
+- **Điều Hướng Chuẩn Web Mobile**:
+  - Thanh Bottom Navigation 5 mục (*Trang chủ \| Lộ trình \| Ôn tập \| Đấu trường \| Menu*) + Drawer trượt chứa đủ 17 học phần & nút chuyển nhanh sang Cổng Quản trị.
+- **Cổng Quản Trị Admin Đầy Đủ 11 Mô-đun (`AdminShell` + `AdminDrawer`)**:
+  - Dashboard KPIs, Lộ trình 25 Chủ đề, Học viên + Lịch sử + Broadcast, Phân quyền RBAC, Kho 3000 từ & AI, Từ vựng CEFR, Ngữ pháp, Phrasal Verbs, Đấu trường & Ngân hàng đề, Bài Nghe & Viết, Cấu hình Hệ thống AI & Audio.
+- **Đấu Trường Xuyên Nền Tảng (Web + Mobile)**: Chơi trực tiếp cùng người dùng Web theo mã phòng 6 ký tự, heartbeat 1.5s, bảng vàng phân trang.
+- **Trợ Lý AI & Tra Nhanh Song Ngữ Anh ↔ Việt**: Chạm bất kỳ từ nào để tra tức thì + AI Gemini dịch & Gia sư AI đa lượt theo ngữ cảnh.
 
-- `EXPO_PUBLIC_API_URL`: Tự động điền bởi `start-mobile.bat` theo IPv4 LAN thực của máy tính (VD: `http://192.168.1.15:8000`). Có thể đổi nóng trong App tại **Hồ sơ -> Cấu hình Server API (bánh răng)**.
-- `EXPO_PUBLIC_GOOGLE_CLIENT_ID`: Client ID Google OAuth dùng chung với Web.
+---
+
+## 🚀 Khởi Chạy Nhanh 1-Click Trên Windows
+
+Từ thư mục gốc dự án (`Web English 3000 từ vựng\`):
+
+1. **Chế độ Wi-Fi LAN (Khuyên dùng):** Nhấp đúp **`start-mobile.bat`**
+   - Tự dò IP Wi-Fi LAN thật của máy tính (`mobile/scripts/detect-lan.ps1`).
+   - Tự khởi động Backend Laravel (`0.0.0.0:8000`) nếu chưa chạy và tự ghi `mobile/.env`.
+   - In mã QR sắc nét (`mobile/scripts/print-qr.js`) kèm đường dẫn `exp://<IP_LAN>:8081`.
+   - Quét QR bằng ứng dụng **Expo Go (v58.0.5)** trên Android hoặc **Camera** trên iPhone.
+2. **Chế độ Tunnel (Khi khác Wi-Fi / mạng chặn LAN):** Nhấp đúp **`start-mobile-tunnel.bat`**.
+3. **Chạy song song với Web:** Mở `start.bat`, sau đó nhấn phím **`[M]`**.
+
+---
+
+## 🛠️ Lệnh Phát Triển & Kiểm Chứng Thủ Công
+
+```bash
+cd mobile
+
+# Cài đặt thư viện
+npm install
+
+# Khởi chạy Expo Go LAN / Tunnel
+npm run start:lan
+npm run start:tunnel
+
+# Kiểm tra tương thích Expo SDK 58 (20/20 checks)
+npx expo-doctor
+
+# Kiểm tra đóng gói bundle Android & iOS
+npx expo export --platform android --platform ios --output-dir dist --clear
+```
+
+---
+
+## ⚙️ Biến Môi Trường (`mobile/.env`)
+
+- `EXPO_PUBLIC_API_URL`: Địa chỉ Backend Laravel LAN (VD: `http://192.168.1.10:8000`) — tự động cập nhật bởi `start-mobile.bat` và có thể đổi nóng trong App tại **Hồ sơ → Cấu hình Server API LAN / Tunnel**.
+- `EXPO_PUBLIC_APP_NAME`: Tên hiển thị ứng dụng (`OxVocab`).
+- `EXPO_PUBLIC_GOOGLE_CLIENT_ID`: Google OAuth Client ID dùng chung với bản Web.
