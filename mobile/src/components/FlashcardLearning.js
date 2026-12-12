@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import FlashcardPlayer from './FlashcardPlayer';
@@ -6,6 +6,7 @@ import { useTheme } from '../context/ThemeContext';
 
 export default function FlashcardLearning({
   title = 'Thẻ 3D OxVocab',
+  deckKey = '',
   words = [],
   onStatusChange,
   onOpenSpeakAi,
@@ -15,6 +16,20 @@ export default function FlashcardLearning({
   const { colors } = useTheme();
   const [index, setIndex] = useState(0);
   const [autoPlay, setAutoPlay] = useState(false);
+
+  // Tách biệt hoàn toàn deck identity khỏi status mutations để KHÔNG BAO GIỜ bị nhảy về thẻ 1 khi bấm Lưu/Đã nhớ nhanh!
+  const stableDeckIdentity = useMemo(() => {
+    if (deckKey) return `key:${deckKey}`;
+    return `ids:${(words || []).map((w, i) => w?.id ?? w?.word ?? w?.term ?? i).join('|')}`;
+  }, [deckKey, words]);
+
+  const prevIdentityRef = useRef(stableDeckIdentity);
+  useEffect(() => {
+    if (prevIdentityRef.current !== stableDeckIdentity) {
+      prevIdentityRef.current = stableDeckIdentity;
+      setIndex(0);
+    }
+  }, [stableDeckIdentity]);
 
   return (
     <View style={styles.container}>
@@ -35,6 +50,7 @@ export default function FlashcardLearning({
 
       <FlashcardPlayer
         words={words}
+        categoryTitle={title}
         currentIndex={Math.min(index, Math.max(0, words.length - 1))}
         onIndexChange={setIndex}
         onStatusChange={onStatusChange}
@@ -59,9 +75,7 @@ export default function FlashcardLearning({
 }
 
 const styles = StyleSheet.create({
-  container: {
-    gap: 12,
-  },
+  container: { gap: 12 },
   bar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -72,20 +86,9 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     gap: 10,
   },
-  title: {
-    flex: 1,
-    fontSize: 14,
-    fontWeight: '800',
-  },
-  switchWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  switchLabel: {
-    fontSize: 12,
-    fontWeight: '700',
-  },
+  title: { flex: 1, fontSize: 14, fontWeight: '800' },
+  switchWrap: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  switchLabel: { fontSize: 12, fontWeight: '700' },
   quizBanner: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -95,8 +98,5 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     borderWidth: 1,
   },
-  quizBannerText: {
-    fontSize: 13.5,
-    fontWeight: '800',
-  },
+  quizBannerText: { fontSize: 13.5, fontWeight: '800' },
 });

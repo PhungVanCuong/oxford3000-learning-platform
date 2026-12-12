@@ -10,6 +10,7 @@ import { useAuth } from '../context/AuthContext';
 import { useSpeech } from '../hooks/useSpeech';
 import { useToast } from '../hooks/useToast';
 import { getJson, setJson, STORAGE_KEYS } from '../services/storage';
+import { normalizeFlashcard } from '../utils/normalizers';
 import { findLocalDictionaryMatch, isLikelyVietnamese, normalizeLookupQuery } from '../utils/quickLookup';
 
 export default function QuickLookupPopup() {
@@ -36,14 +37,15 @@ export default function QuickLookupPopup() {
       try {
         const localHit = findLocalDictionaryMatch(cleanWord);
         if (localHit && active) {
+          const norm = normalizeFlashcard(localHit);
           setResult({
-            word: localHit.word,
-            ipa: localHit.ipa,
-            part_of_speech: localHit.pos || localHit.part_of_speech || 'word',
-            meaning: localHit.meaning || localHit.meaning_vi,
-            example: localHit.example || localHit.example_sentence,
-            example_meaning: localHit.example_vi || localHit.example_meaning,
-            cefr_level: localHit.cefr_level || 'CEFR',
+            word: norm.word,
+            ipa: norm.ipa,
+            part_of_speech: norm.partOfSpeech || 'word',
+            meaning: norm.meaningVi,
+            example: norm.exampleEn,
+            example_meaning: norm.exampleVi,
+            cefr_level: norm.cefrLevel || 'CEFR',
             source: 'local',
           });
         }

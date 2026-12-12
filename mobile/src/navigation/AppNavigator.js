@@ -7,18 +7,20 @@ import { Ionicons } from '@expo/vector-icons';
 
 import AppHeader from '../components/AppHeader';
 import ServerConfigModal from '../components/ServerConfigModal';
+import MobileMenuDrawer, { ROUTE_TO_MOBILE_SCREEN } from '../components/MobileMenuDrawer';
 import ToastContainer from '../components/toast/ToastContainer';
 import AiAssistantModal from '../components/AiAssistantModal';
 import QuickLookupPopup from '../components/QuickLookupPopup';
 import LoginRequiredModal from '../components/LoginRequiredModal';
 import { useTheme } from '../context/ThemeContext';
+import { useReview } from '../context/ReviewContext';
 
 // Screens - Auth
 import LoginScreen from '../screens/auth/LoginScreen';
 import RegisterScreen from '../screens/auth/RegisterScreen';
 import ForgotPasswordScreen from '../screens/auth/ForgotPasswordScreen';
 
-// Screens - User
+// Screens - User (Full 23 Web User Screens)
 import HomeScreen from '../screens/user/HomeScreen';
 import CurriculumRoadmapScreen from '../screens/user/CurriculumRoadmapScreen';
 import CurriculumStageDetailScreen from '../screens/user/CurriculumStageDetailScreen';
@@ -43,34 +45,62 @@ import ActivityStatsScreen from '../screens/user/ActivityStatsScreen';
 import KnowledgeTreeScreen from '../screens/user/KnowledgeTreeScreen';
 import ProfileScreen from '../screens/user/ProfileScreen';
 
-// Screens - Admin
+// Screens - Admin (Full 11 Web Admin Screens)
 import AdminDashboardScreen from '../screens/admin/AdminDashboardScreen';
+import AdminCurriculumScreen from '../screens/admin/AdminCurriculumScreen';
+import AdminUsersRolesScreen from '../screens/admin/AdminUsersRolesScreen';
+import AdminRolesPermissionsScreen from '../screens/admin/AdminRolesPermissionsScreen';
+import AdminVocabulariesScreen from '../screens/admin/AdminVocabulariesScreen';
+import AdminCefrScreen from '../screens/admin/AdminCefrScreen';
+import AdminGrammarsScreen from '../screens/admin/AdminGrammarsScreen';
+import AdminPhrasalVerbsScreen from '../screens/admin/AdminPhrasalVerbsScreen';
+import AdminArenaScreen from '../screens/admin/AdminArenaScreen';
+import AdminMediaPracticeScreen from '../screens/admin/AdminMediaPracticeScreen';
+import AdminSystemSettingsScreen from '../screens/admin/AdminSystemSettingsScreen';
 
 const Tab = createBottomTabNavigator();
 const Stack = createNativeStackNavigator();
 
+function EmptyMenuTab() {
+  return null;
+}
+
 function MainTabs({ navigation }) {
   const { colors } = useTheme();
+  const { dueItems } = useReview();
   const insets = useSafeAreaInsets();
   const [serverModalOpen, setServerModalOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+
+  const navigateFromUrl = (url) => {
+    if (!url) return;
+    const clean = String(url).split('?')[0];
+    const matched = ROUTE_TO_MOBILE_SCREEN[clean];
+    if (matched) {
+      navigation.navigate(matched);
+      return;
+    }
+    if (clean.includes('/history')) navigation.navigate('HistoryStudy');
+    else if (clean.includes('/arena')) navigation.navigate('Arena');
+    else if (clean.includes('/vocabulary-notebook')) navigation.navigate('VocabularyNotebook');
+    else if (clean.includes('/curriculum')) navigation.navigate('CurriculumRoadmap');
+    else if (clean.includes('/admin')) navigation.navigate('AdminDashboard');
+    else if (clean.includes('/stats') || clean.includes('/activity')) navigation.navigate('ActivityStats');
+  };
 
   return (
     <>
       <AppHeader
-        onOpenProfile={() => navigation.navigate('ProfileTab')}
+        onOpenProfile={() => navigation.navigate('Profile')}
         onOpenLogin={() => navigation.navigate('Login')}
         onOpenHistory={() => navigation.navigate('HistoryStudy')}
         onOpenServerConfig={() => setServerModalOpen(true)}
-        onOpenNotificationAction={(url) => {
-          if (!url) return;
-          if (url.includes('/history')) navigation.navigate('HistoryStudy');
-          else if (url.includes('/arena')) navigation.navigate('ArenaTab');
-          else if (url.includes('/vocabulary-notebook')) navigation.navigate('VocabularyNotebook');
-          else if (url.includes('/curriculum')) navigation.navigate('CurriculumTab');
-          else if (url.includes('/activity-stats')) navigation.navigate('ActivityStats');
-        }}
+        onOpenAdmin={() => navigation.navigate('AdminDashboard')}
+        onOpenMenu={() => setMenuOpen(true)}
+        onOpenNotificationAction={navigateFromUrl}
       />
 
+      {/* Thanh Bottom Nav khớp 1-1 với Web Mobile UserLayout.vue: Trang chủ | Lộ trình | Ôn tập | Đấu trường | Menu */}
       <Tab.Navigator
         screenOptions={({ route }) => ({
           headerShown: false,
@@ -91,9 +121,9 @@ function MainTabs({ navigation }) {
             const iconMap = {
               HomeTab: focused ? 'home' : 'home-outline',
               CurriculumTab: focused ? 'map' : 'map-outline',
-              CefrTab: focused ? 'layers' : 'layers-outline',
+              ReviewTab: focused ? 'time' : 'time-outline',
               ArenaTab: focused ? 'trophy' : 'trophy-outline',
-              ProfileTab: focused ? 'person' : 'person-outline',
+              MenuTab: 'grid',
             };
             return <Ionicons name={iconMap[route.name] || 'apps'} size={21} color={color} />;
           },
@@ -101,10 +131,34 @@ function MainTabs({ navigation }) {
       >
         <Tab.Screen name="HomeTab" component={HomeScreen} options={{ tabBarLabel: 'Trang chủ' }} />
         <Tab.Screen name="CurriculumTab" component={CurriculumRoadmapScreen} options={{ tabBarLabel: 'Lộ trình' }} />
-        <Tab.Screen name="CefrTab" component={CefrVocabularyScreen} options={{ tabBarLabel: 'Thẻ 3D' }} />
+        <Tab.Screen
+          name="ReviewTab"
+          component={ReviewSpacedRepetitionScreen}
+          options={{
+            tabBarLabel: 'Ôn tập',
+            tabBarBadge: dueItems?.length > 0 ? (dueItems.length > 99 ? '99+' : dueItems.length) : undefined,
+          }}
+        />
         <Tab.Screen name="ArenaTab" component={ArenaScreen} options={{ tabBarLabel: 'Đấu trường' }} />
-        <Tab.Screen name="ProfileTab" component={ProfileScreen} options={{ tabBarLabel: 'Hồ sơ' }} />
+        <Tab.Screen
+          name="MenuTab"
+          component={EmptyMenuTab}
+          options={{ tabBarLabel: 'Menu' }}
+          listeners={{
+            tabPress: (e) => {
+              e.preventDefault();
+              setMenuOpen(true);
+            },
+          }}
+        />
       </Tab.Navigator>
+
+      <MobileMenuDrawer
+        visible={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        onNavigate={(screenName, params) => navigation.navigate(screenName, params)}
+        onOpenServerConfig={() => setServerModalOpen(true)}
+      />
 
       <ServerConfigModal visible={serverModalOpen} onClose={() => setServerModalOpen(false)} />
     </>
@@ -145,7 +199,7 @@ export default function AppNavigator() {
         <Stack.Screen name="Register" component={RegisterScreen} />
         <Stack.Screen name="ForgotPassword" component={ForgotPasswordScreen} />
 
-        {/* Learning & Modules */}
+        {/* Learning & Modules (Full 23 Web User Screens) */}
         <Stack.Screen name="CurriculumRoadmap" component={CurriculumRoadmapScreen} />
         <Stack.Screen name="CurriculumStageDetail" component={CurriculumStageDetailScreen} />
         <Stack.Screen name="DailyStudy" component={DailyStudyScreen} />
@@ -169,8 +223,18 @@ export default function AppNavigator() {
         <Stack.Screen name="KnowledgeTree" component={KnowledgeTreeScreen} />
         <Stack.Screen name="Profile" component={ProfileScreen} />
 
-        {/* Admin Quick Suite */}
+        {/* Full 11 Admin Management Screens (1-1 Parity with Web Admin) */}
         <Stack.Screen name="AdminDashboard" component={AdminDashboardScreen} />
+        <Stack.Screen name="AdminCurriculum" component={AdminCurriculumScreen} />
+        <Stack.Screen name="AdminUsersRoles" component={AdminUsersRolesScreen} />
+        <Stack.Screen name="AdminRolesPermissions" component={AdminRolesPermissionsScreen} />
+        <Stack.Screen name="AdminVocabularies" component={AdminVocabulariesScreen} />
+        <Stack.Screen name="AdminCefr" component={AdminCefrScreen} />
+        <Stack.Screen name="AdminGrammars" component={AdminGrammarsScreen} />
+        <Stack.Screen name="AdminPhrasalVerbs" component={AdminPhrasalVerbsScreen} />
+        <Stack.Screen name="AdminArena" component={AdminArenaScreen} />
+        <Stack.Screen name="AdminMediaPractice" component={AdminMediaPracticeScreen} />
+        <Stack.Screen name="AdminSystemSettings" component={AdminSystemSettingsScreen} />
       </Stack.Navigator>
 
       {/* Lớp phủ toàn cục luôn đứng yên bất kể cuộn trang */}

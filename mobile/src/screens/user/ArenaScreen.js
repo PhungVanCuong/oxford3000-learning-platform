@@ -42,8 +42,8 @@ export default function ArenaScreen({ navigation }) {
       ]);
       if (rRes.data?.data) setRooms(rRes.data.data);
       if (rRes.data?.banner_stats) setBannerStats(rRes.data.banner_stats);
-      const lb = lbRes?.data?.data || [];
-      setLeaderboard(Array.isArray(lb) ? lb.slice(0, 10) : []);
+      const lb = lbRes?.data?.data?.leaderboard || lbRes?.data?.data || [];
+      setLeaderboard(Array.isArray(lb) ? lb.slice(0, 20) : []);
     } catch {}
     setLoading(false);
   };
@@ -66,11 +66,11 @@ export default function ArenaScreen({ navigation }) {
         time_per_question: 15,
         xp_per_question: 15,
       });
-      const room = res.data?.data;
-      if (room?.id) {
+      const room = res.data?.data?.room || res.data?.data;
+      if (room?.id || room?.room_code) {
         setCreateOpen(false);
         setRoomName('');
-        navigation.navigate('ArenaRoom', { roomId: room.id, roomCode: room.room_code });
+        navigation.navigate('ArenaRoom', { roomId: room.id || room.room_code, roomCode: room.room_code });
       }
     } catch (err) {
       toast.error(err?.response?.data?.message || 'Không tạo được phòng đấu lúc này.');
@@ -91,10 +91,10 @@ export default function ArenaScreen({ navigation }) {
     }
     try {
       const res = await apiClient.post('/api/arena/rooms/join', { room_code: target });
-      const room = res.data?.data;
-      if (room?.id) {
+      const room = res.data?.data?.room || res.data?.data;
+      if (room?.id || room?.room_code) {
         setJoinCode('');
-        navigation.navigate('ArenaRoom', { roomId: room.id, roomCode: room.room_code });
+        navigation.navigate('ArenaRoom', { roomId: room.id || room.room_code, roomCode: room.room_code });
       }
     } catch (err) {
       toast.error(err?.response?.data?.message || 'Không tìm thấy phòng hoặc mật khẩu chưa đúng.');
@@ -206,15 +206,20 @@ export default function ArenaScreen({ navigation }) {
       {/* Bảng vàng Top Cao Thủ */}
       {leaderboard.length > 0 ? (
         <View style={[styles.card, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
-          <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Bảng xếp hạng Arena Top 10</Text>
+          <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Bảng xếp hạng Arena Top {leaderboard.length}</Text>
           {leaderboard.map((u, idx) => (
-            <View key={u.id || idx} style={[styles.lbRow, { borderBottomColor: colors.border }]}>
+            <View key={u.user_id || u.id || idx} style={[styles.lbRow, { borderBottomColor: colors.border }]}>
               <Text style={[styles.lbRank, { color: idx < 3 ? colors.goldLight : colors.textSecondary }]}>
-                #{idx + 1}
+                #{u.rank || idx + 1}
               </Text>
-              <Text style={[styles.lbName, { color: colors.textPrimary }]} numberOfLines={1}>
-                {u.name}
-              </Text>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.lbName, { color: colors.textPrimary }]} numberOfLines={1}>
+                  {u.name}
+                </Text>
+                {u.tier_name ? (
+                  <Text style={{ fontSize: 10.5, color: colors.textMuted }}>{u.tier_badge || ''} {u.tier_name}</Text>
+                ) : null}
+              </View>
               <Text style={[styles.lbXp, { color: colors.accentLight }]}>
                 {Number(u.xp_points ?? u.xp ?? 0).toLocaleString('vi-VN')} XP
               </Text>

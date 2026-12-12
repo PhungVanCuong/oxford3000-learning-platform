@@ -15,39 +15,52 @@ import apiClient from '../../services/apiClient';
 import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
 import { NAV_CATALOG } from '../../constants/navCatalog';
+import { ROUTE_TO_MOBILE_SCREEN } from '../../components/MobileMenuDrawer';
 
-const ROUTE_TO_SCREEN = {
-  '/curriculum': 'CurriculumRoadmap',
-  '/cefr': 'CefrVocabulary',
-  '/daily': 'DailyStudy',
-  '/roadmap': 'TopicRoadmap',
-  '/grammar': 'Grammar',
-  '/phrasal-verbs': 'PhrasalVerbs',
-  '/dictation': 'Dictation',
-  '/writing': 'WritingPractice',
-  '/ipa': 'Ipa',
-  '/tips': 'Tips',
-  '/vocabulary-notebook': 'VocabularyNotebook',
-  '/review': 'ReviewSpacedRepetition',
-  '/dictionary': 'Dictionary',
-  '/arena': 'Arena',
-  '/knowledge-tree': 'KnowledgeTree',
-  '/activity-stats': 'ActivityStats',
-  '/history': 'HistoryStudy',
-};
+const LEARNING_CARDS = [
+  {
+    id: 'grammar',
+    screen: 'Grammar',
+    pill: 'A1 → C2 Grammar',
+    badge: 'Có bài tập thực hành',
+    title: 'Ngữ pháp theo bậc CEFR',
+    desc: 'Nắm chắc cấu trúc câu, 12 thì trọng tâm, mệnh đề và bài tập trắc nghiệm 3 cấp độ.',
+    cta: 'Vào học Ngữ pháp',
+    image: require('../../assets/learning-content/grammar-card.png'),
+  },
+  {
+    id: 'topic',
+    screen: 'CurriculumRoadmap',
+    pill: '25 Chủ đề • 250 Chặng',
+    badge: 'Mở khóa từng chặng',
+    title: 'Từ vựng theo chủ đề',
+    desc: 'Chinh phục 5.000+ từ vựng & Collocations IELTS thực chiến kèm Thẻ 3D và Quiz.',
+    cta: 'Chọn Chủ đề học ngay',
+    image: require('../../assets/learning-content/topic-card.png'),
+  },
+  {
+    id: 'cefr',
+    screen: 'CefrVocabulary',
+    pill: '4.922 từ • A1–C2',
+    badge: 'Chuẩn Khung Châu Âu',
+    title: 'Từ vựng theo bậc CEFR',
+    desc: 'Phân tầng bài bản từ A1 đến C2 với Thẻ 3D song ngữ, Nghe chép, Nói AI & Quiz.',
+    cta: 'Học Từ vựng CEFR',
+    image: require('../../assets/learning-content/cefr-card.png'),
+  },
+];
 
 const ICON_BY_ID = {
   curriculum: { name: 'map', color: '#10b981' },
-  cefr: { name: 'layers', color: '#0ea5e9' },
+  cefr: { name: 'ribbon', color: '#0ea5e9' },
   daily: { name: 'calendar', color: '#f59e0b' },
-  roadmap: { name: 'compass', color: '#10b981' },
-  grammar: { name: 'book', color: '#38bdf8' },
-  phrasal: { name: 'git-branch', color: '#ec4899' },
+  grammar: { name: 'book', color: '#6366f1' },
+  phrasal_verbs: { name: 'git-branch', color: '#ec4899' },
   dictation: { name: 'headset', color: '#06b6d4' },
   writing: { name: 'pencil', color: '#8b5cf6' },
   ipa: { name: 'mic', color: '#f43f5e' },
   tips: { name: 'bulb', color: '#fbbf24' },
-  notebook: { name: 'bookmarks', color: '#10b981' },
+  vocabulary_notebook: { name: 'bookmarks', color: '#10b981' },
   review: { name: 'repeat', color: '#f59e0b' },
   dictionary: { name: 'search', color: '#38bdf8' },
   arena: { name: 'trophy', color: '#ef4444' },
@@ -96,13 +109,13 @@ export default function HomeScreen({ navigation }) {
   };
 
   const openCatalogItem = (item) => {
-    const screen = ROUTE_TO_SCREEN[item.to] || 'Home';
+    const screen = ROUTE_TO_MOBILE_SCREEN[item.to] || 'HomeTab';
     navigation.navigate(screen);
   };
 
   const streakDays = Number(user?.streak_days ?? dashboard?.streak_days ?? 1);
   const xpPoints = Number(user?.xp_points ?? dashboard?.xp_points ?? 0);
-  const masteredCount = Number(dashboard?.mastered_count ?? dashboard?.stats?.mastered_words ?? 0);
+  const masteredCount = Number(dashboard?.mastered_count ?? 0);
 
   return (
     <ScrollView
@@ -110,7 +123,7 @@ export default function HomeScreen({ navigation }) {
       contentContainerStyle={styles.content}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />}
     >
-      {/* Hero Banner Emerald Dark + Gold */}
+      {/* Hero Banner Emerald Dark + Gold đồng bộ Web */}
       <LinearGradient
         colors={colors.isDark ? ['#0e382b', '#151e1d'] : ['#008055', '#065f46']}
         start={{ x: 0, y: 0 }}
@@ -121,13 +134,13 @@ export default function HomeScreen({ navigation }) {
           <View style={{ flex: 1, gap: 6 }}>
             <View style={styles.heroBadge}>
               <Ionicons name="sparkles" size={13} color="#fbbf24" />
-              <Text style={styles.heroBadgeText}>OXFORD 3000+ PLATFORM</Text>
+              <Text style={styles.heroBadgeText}>OXVOCAB™ • 3000+ OXFORD</Text>
             </View>
             <Text style={styles.heroTitle}>
               {isAuthenticated ? `Chào ${user?.name || 'Học viên'}!` : 'Chinh phục 3000+ Từ vựng Oxford'}
             </Text>
             <Text style={styles.heroSubtitle}>
-              Học đa giác quan với Thẻ 3D, Luyện nghe viết, Luyện nói AI & Đấu trường trực tuyến cùng Web.
+              Đồng bộ thời gian thực cùng Web: Thẻ 3D song ngữ, Nghe chép, Luyện nói AI & Đấu trường.
             </Text>
           </View>
           <Image source={require('../../assets/hero.png')} style={styles.heroImg} resizeMode="contain" />
@@ -184,26 +197,68 @@ export default function HomeScreen({ navigation }) {
         </TouchableOpacity>
       </View>
 
-      {/* Lối tắt Admin nhanh nếu tài khoản là Admin/Staff */}
+      {/* Cổng Quản trị Toàn diện 11 Mô-đun (chỉ hiện với Admin / Staff) */}
       {isAdmin || isStaff ? (
         <TouchableOpacity
           onPress={() => navigation.navigate('AdminDashboard')}
           style={[styles.adminBanner, { backgroundColor: colors.goldSoft, borderColor: colors.goldBorder }]}
         >
           <View style={{ flex: 1 }}>
-            <Text style={[styles.adminTitle, { color: colors.goldLight }]}>Admin Quick Suite (Mobile)</Text>
+            <Text style={[styles.adminTitle, { color: colors.goldLight }]}>
+              🛡️ Hệ thống Quản trị Admin (11 Mô-đun)
+            </Text>
             <Text style={[styles.adminSub, { color: colors.textSecondary }]}>
-              Quản lý User, phòng Đấu trường & gửi thông báo toàn hệ thống
+              Dashboard, 25 Chủ đề, Học viên, Phân quyền, Từ vựng AI, CEFR, Ngữ pháp, Đấu trường, Cấu hình
             </Text>
           </View>
-          <Ionicons name="shield-checkmark" size={24} color={colors.goldLight} />
+          <Ionicons name="chevron-forward-circle" size={26} color={colors.goldLight} />
         </TouchableOpacity>
       ) : null}
+
+      {/* Chọn nội dung học — 3 Card Minh họa Chuẩn Web Mobile */}
+      <View style={styles.sectionHeader}>
+        <Text style={[styles.sectionKicker, { color: colors.accentLight }]}>★ LỘ TRÌNH CHUẨN QUỐC TẾ OXVOCAB</Text>
+        <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Chọn nội dung học</Text>
+        <Text style={[styles.sectionSub, { color: colors.textSecondary }]}>
+          Hệ thống hóa Ngữ pháp, 25 Chủ đề thực chiến và 4.922 từ phân tầng CEFR A1–C2.
+        </Text>
+      </View>
+
+      <View style={styles.learningCardsCol}>
+        {LEARNING_CARDS.map((card) => (
+          <TouchableOpacity
+            key={card.id}
+            activeOpacity={0.88}
+            onPress={() => navigation.navigate(card.screen)}
+            style={[styles.visualCard, { backgroundColor: colors.bgCard, borderColor: colors.border }]}
+          >
+            <Image source={card.image} style={styles.visualCardImg} resizeMode="cover" />
+            <View style={styles.visualCardBody}>
+              <View style={styles.visualCardTopRow}>
+                <View style={[styles.visualPill, { backgroundColor: colors.accentSoft, borderColor: colors.accentBorder }]}>
+                  <Text style={[styles.visualPillText, { color: colors.accentLight }]}>{card.pill}</Text>
+                </View>
+                <Text style={[styles.visualBadgeText, { color: colors.goldLight }]}>{card.badge}</Text>
+              </View>
+              <Text style={[styles.visualTitle, { color: colors.textPrimary }]}>{card.title}</Text>
+              <Text style={[styles.visualDesc, { color: colors.textSecondary }]}>{card.desc}</Text>
+              <View style={[styles.visualFooter, { borderTopColor: colors.border }]}>
+                <Text style={[styles.visualCta, { color: colors.accentLight }]}>{card.cta}</Text>
+                <View style={[styles.visualArrow, { backgroundColor: colors.accentSoft }]}>
+                  <Ionicons name="arrow-forward" size={14} color={colors.accentLight} />
+                </View>
+              </View>
+            </View>
+          </TouchableOpacity>
+        ))}
+      </View>
 
       {/* Lưới đầy đủ 16+ mô-đun học tập */}
       <View style={styles.sectionHeader}>
         <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Hệ sinh thái học tập OxVocab</Text>
-        <Text style={[styles.sectionSub, { color: colors.textSecondary }]}>Đầy đủ 100% tính năng như bản Web</Text>
+        <Text style={[styles.sectionSub, { color: colors.textSecondary }]}>
+          Đầy đủ 100% tính năng & dữ liệu đồng bộ như bản Web
+        </Text>
       </View>
 
       <View style={styles.grid}>
@@ -223,26 +278,26 @@ export default function HomeScreen({ navigation }) {
                 {item.label}
               </Text>
               <Text style={[styles.gridGroup, { color: colors.textMuted }]} numberOfLines={1}>
-                {item.group}
+                {item.desc}
               </Text>
             </TouchableOpacity>
           );
         })}
 
-        {/* Bổ sung thẻ Lịch sử học tập chuẩn trực tiếp */}
+        {/* Bổ sung lối vào 25 Chủ đề Oxford */}
         <TouchableOpacity
-          onPress={() => navigation.navigate('HistoryStudy')}
+          onPress={() => navigation.navigate('TopicRoadmap')}
           activeOpacity={0.82}
           style={[styles.gridCard, { backgroundColor: colors.bgCard, borderColor: colors.border }]}
         >
-          <View style={[styles.gridIcon, { backgroundColor: 'rgba(20,184,166,0.18)' }]}>
-            <Ionicons name="time" size={20} color="#14b8a6" />
+          <View style={[styles.gridIcon, { backgroundColor: 'rgba(16,185,129,0.2)' }]}>
+            <Ionicons name="compass" size={20} color="#10b981" />
           </View>
           <Text style={[styles.gridTitle, { color: colors.textPrimary }]} numberOfLines={2}>
-            Lịch sử học tập
+            Chủ đề Oxford
           </Text>
           <Text style={[styles.gridGroup, { color: colors.textMuted }]} numberOfLines={1}>
-            Tiến độ
+            25 chủ đề từ vựng
           </Text>
         </TouchableOpacity>
       </View>
@@ -252,157 +307,126 @@ export default function HomeScreen({ navigation }) {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  content: { padding: 14, paddingBottom: 32, gap: 14 },
-  heroCard: {
-    borderRadius: 22,
-    padding: 18,
-    gap: 14,
-  },
-  heroTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
+  content: { padding: 14, paddingBottom: 40, gap: 14 },
+  heroCard: { borderRadius: 22, padding: 16, gap: 14 },
+  heroTop: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   heroBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    alignSelf: 'flex-start',
     gap: 5,
+    alignSelf: 'flex-start',
     backgroundColor: 'rgba(255,255,255,0.14)',
-    paddingHorizontal: 9,
+    paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 999,
   },
-  heroBadgeText: {
-    color: '#fbbf24',
-    fontSize: 10,
-    fontWeight: '900',
-    letterSpacing: 0.6,
-  },
-  heroTitle: {
-    color: '#FFFFFF',
-    fontSize: 21,
-    fontWeight: '900',
-    lineHeight: 28,
-  },
-  heroSubtitle: {
-    color: '#E2E8F0',
-    fontSize: 12.5,
-    lineHeight: 18,
-  },
-  heroImg: {
-    width: 82,
-    height: 82,
-  },
+  heroBadgeText: { color: '#fbbf24', fontSize: 10.5, fontWeight: '900', letterSpacing: 0.5 },
+  heroTitle: { color: '#FFFFFF', fontSize: 20, fontWeight: '900', lineHeight: 26 },
+  heroSubtitle: { color: 'rgba(255,255,255,0.85)', fontSize: 12.5, lineHeight: 18 },
+  heroImg: { width: 84, height: 84 },
   heroStats: {
     flexDirection: 'row',
-    backgroundColor: 'rgba(0,0,0,0.22)',
+    alignItems: 'center',
+    backgroundColor: 'rgba(0,0,0,0.24)',
     borderRadius: 14,
     paddingVertical: 10,
   },
-  heroStatItem: {
-    flex: 1,
-    alignItems: 'center',
-  },
-  heroStatVal: {
-    color: '#FFFFFF',
-    fontSize: 16,
-    fontWeight: '900',
-  },
-  heroStatLbl: {
-    color: '#CBD5E1',
-    fontSize: 11,
-    marginTop: 2,
-  },
-  heroStatDivider: {
-    width: 1,
-    backgroundColor: 'rgba(255,255,255,0.2)',
-  },
-  heroActions: {
-    flexDirection: 'row',
-    gap: 10,
-  },
+  heroStatItem: { flex: 1, alignItems: 'center' },
+  heroStatVal: { color: '#FFFFFF', fontSize: 16, fontWeight: '900' },
+  heroStatLbl: { color: 'rgba(255,255,255,0.75)', fontSize: 11, fontWeight: '600', marginTop: 2 },
+  heroStatDivider: { width: 1, height: 24, backgroundColor: 'rgba(255,255,255,0.2)' },
+  heroActions: { flexDirection: 'row', gap: 10 },
   heroPrimaryBtn: {
-    flex: 1,
+    flex: 1.3,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
     backgroundColor: '#fbbf24',
-    paddingVertical: 12,
-    borderRadius: 12,
+    paddingVertical: 11,
+    borderRadius: 13,
   },
-  heroPrimaryText: {
-    color: '#151e1d',
-    fontSize: 13.5,
-    fontWeight: '900',
-  },
+  heroPrimaryText: { color: '#151e1d', fontSize: 13.5, fontWeight: '900' },
   heroSecBtn: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
     backgroundColor: 'rgba(255,255,255,0.16)',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderRadius: 12,
+    paddingVertical: 11,
+    borderRadius: 13,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.28)',
   },
-  heroSecText: {
-    color: '#FFFFFF',
-    fontSize: 13.5,
-    fontWeight: '800',
-  },
+  heroSecText: { color: '#FFFFFF', fontSize: 13.5, fontWeight: '800' },
+
   searchBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    borderRadius: 14,
     borderWidth: 1,
+    borderRadius: 14,
     paddingLeft: 12,
     paddingRight: 6,
     paddingVertical: 6,
+    gap: 8,
   },
-  searchInput: {
-    flex: 1,
-    fontSize: 13.5,
-    paddingVertical: 6,
-  },
-  searchGoBtn: {
-    paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: 10,
-  },
-  searchGoText: {
-    color: '#FFFFFF',
-    fontSize: 12.5,
-    fontWeight: '800',
-  },
+  searchInput: { flex: 1, fontSize: 13.5, paddingVertical: 6 },
+  searchGoBtn: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10 },
+  searchGoText: { color: '#FFFFFF', fontSize: 12.5, fontWeight: '800' },
+
   adminBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    borderWidth: 1,
+    gap: 10,
+    borderWidth: 1.5,
     borderRadius: 16,
-    padding: 14,
+    padding: 13,
   },
   adminTitle: { fontSize: 14, fontWeight: '900' },
-  adminSub: { fontSize: 12, marginTop: 2 },
+  adminSub: { fontSize: 12, marginTop: 3, lineHeight: 17 },
+
   sectionHeader: { gap: 2, marginTop: 2 },
-  sectionTitle: { fontSize: 17, fontWeight: '900' },
-  sectionSub: { fontSize: 12.5 },
-  grid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
+  sectionKicker: { fontSize: 10.5, fontWeight: '900', letterSpacing: 0.5 },
+  sectionTitle: { fontSize: 18, fontWeight: '900' },
+  sectionSub: { fontSize: 12.5, lineHeight: 18 },
+
+  learningCardsCol: { gap: 12 },
+  visualCard: {
+    borderRadius: 18,
+    borderWidth: 1,
+    overflow: 'hidden',
   },
+  visualCardImg: {
+    width: '100%',
+    height: 148,
+    backgroundColor: '#04382f',
+  },
+  visualCardBody: { padding: 13, gap: 6 },
+  visualCardTopRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  visualPill: { paddingHorizontal: 9, paddingVertical: 3, borderRadius: 999, borderWidth: 1 },
+  visualPillText: { fontSize: 11, fontWeight: '800' },
+  visualBadgeText: { fontSize: 11, fontWeight: '800' },
+  visualTitle: { fontSize: 16, fontWeight: '900' },
+  visualDesc: { fontSize: 12.5, lineHeight: 18 },
+  visualFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: 9,
+    marginTop: 4,
+    borderTopWidth: 1,
+  },
+  visualCta: { fontSize: 13, fontWeight: '800' },
+  visualArrow: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
   gridCard: {
-    width: '48.3%',
+    width: '48.4%',
     borderRadius: 16,
     borderWidth: 1,
-    padding: 13,
-    gap: 8,
+    padding: 12,
+    gap: 6,
   },
   gridIcon: {
     width: 38,
@@ -411,13 +435,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  gridTitle: {
-    fontSize: 14,
-    fontWeight: '800',
-    lineHeight: 19,
-  },
-  gridGroup: {
-    fontSize: 11.5,
-    fontWeight: '600',
-  },
+  gridTitle: { fontSize: 14, fontWeight: '800' },
+  gridGroup: { fontSize: 11 },
 });

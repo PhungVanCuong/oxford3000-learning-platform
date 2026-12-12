@@ -1,13 +1,15 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
@@ -16,17 +18,39 @@ import { useLearning } from '../context/LearningContext';
 import { useSpeech } from '../hooks/useSpeech';
 import { useToast } from '../hooks/useToast';
 import { extractTappableTokens, normalizeLookupQuery } from '../utils/quickLookup';
+import { normalizeFlashcard } from '../utils/normalizers';
+
+function cleanSpell(s) {
+  return String(s || '')
+    .toLowerCase()
+    .trim()
+    .replace(/[.,?!:;"'_\-()/\\[\]]/g, '');
+}
+
+function isSpellMatch(input, target) {
+  if (!input || !target) return false;
+  const normInput = cleanSpell(input);
+  const normTarget = cleanSpell(target);
+  if (normInput === normTarget) return true;
+  const parts = String(target)
+    .split(/[,/|]/)
+    .map(cleanSpell)
+    .filter(Boolean);
+  return parts.includes(normInput);
+}
 
 export default function FlashcardPlayer({
   words = [],
   currentIndex = 0,
+  categoryTitle = '',
   onIndexChange,
   onStatusChange,
   onOpenSpeakAi,
   autoPlayAudio = false,
+  autoAdvanceOnStatus = true,
   getStatusFn = null,
 }) {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const { openQuickLookup } = useLearning();
   const { speakWord } = useSpeech();
   const toast = useToast();
@@ -35,18 +59,38 @@ export default function FlashcardPlayer({
   const [typedWord, setTypedWord] = useState('');
   const [typingState, setTypingState] = useState(null); // null | 'correct' | 'wrong'
   const [showAnswerReveal, setShowAnswerReveal] = useState(false);
+  const [deckCompletedNotice, setDeckCompletedNotice] = useState(false);
 
   const flipAnim = useRef(new Animated.Value(0)).current;
-  const wordItem = words[currentIndex] || null;
-  const wordText = String(wordItem?.word || wordItem?.english || wordItem?.term || '').trim();
-  const ipaText = String(wordItem?.ipa || wordItem?.phonetic || '').trim();
-  const posText = String(wordItem?.part_of_speech || wordItem?.pos || '').trim();
-  const meaningText = String(wordItem?.meaning || wordItem?.meaning_vi || wordItem?.definition || '').trim();
-  const exampleEn = String(wordItem?.example || wordItem?.example_sentence || '').trim();
-  const exampleVi = String(wordItem?.example_vi || wordItem?.example_meaning || '').trim();
-  const cefrBadge = String(wordItem?.cefr_level || wordItem?.level || '').trim();
-  const cardStatus = getStatusFn ? getStatusFn(wordItem, currentIndex) : wordItem?.status || null;
+  const lastStatusActionRef = useRef({ key: null, at: 0 });
 
+  const normalizedWords = useMemo(
+    () => (Array.isArray(words) ? words.map((w, i) => normalizeFlashcard(w, { fallbackId: `card_${i}` })).filter(Boolean) : []),
+    [words]
+  );
+
+  const safeIndex = Math.min(Math.max(0, currentIndex), Math.max(0, normalizedWords.length - 1));
+  const rawItem = words[safeIndex] || null;
+  const card = normalizedWords[safeIndex] || null;
+
+  const wordText = card?.word || '';
+  const ipaText = card?.ipa || '';
+  const posText = card?.partOfSpeech || '';
+  const meaningVi = card?.meaningVi || '';
+  const definitionEn = card?.definitionEn || '';
+  const exampleEn = card?.exampleEn || '';
+  const exampleVi = card?.exampleVi || '';
+  const examplesList = card?.examplesList || [];
+  const patternText = card?.pattern || '';
+  const noteText = card?.note || '';
+  const cefrBadge = card?.cefrLevel || '';
+  const topCategoryLabel = categoryTitle || card?.categoryLabel || 'OXVOCAB • THẺ 3D SONG NGỮ';
+
+  const cardStatus = getStatusFn ? getStatusFn(rawItem || card, safeIndex) : card?.status || null;
+  const isCurrentMastered = cardStatus === 'mastered' || cardStatus === 'remembered';
+  const isCurrentLearning = cardStatus === 'learning' || cardStatus === 'needs_review';
+
+  // Chỉ reset lật/gõ khi chuyển sang thẻ mới (theo safeIndex + wordText), KHÔNG reset khi chỉ đổi status
   useEffect(() => {
     setIsFlipped(false);
     setTypedWord('');
@@ -56,7 +100,7 @@ export default function FlashcardPlayer({
     if (autoPlayAudio && wordText) {
       speakWord(wordText, 'en-US');
     }
-  }, [currentIndex, wordText, autoPlayAudio, flipAnim, speakWord]);
+  }, [safeIndex, wordText, autoPlayAudio, flipAnim, speakWord]);
 
   const handleToggleFlip = () => {
     const nextFlipped = !isFlipped;
@@ -70,6 +114,7 @@ export default function FlashcardPlayer({
     }).start();
   };
 
+  // Nội suy 3D chuẩn chống lỗi mất mặt sau trên Android Hermes/Fabric & iOS
   const frontRotateY = flipAnim.interpolate({
     inputRange: [0, 180],
     outputRange: ['0deg', '180deg'],
@@ -78,20 +123,28 @@ export default function FlashcardPlayer({
     inputRange: [0, 180],
     outputRange: ['180deg', '360deg'],
   });
+  const frontOpacity = flipAnim.interpolate({
+    inputRange: [0, 89.9, 90, 180],
+    outputRange: [1, 1, 0, 0],
+  });
+  const backOpacity = flipAnim.interpolate({
+    inputRange: [0, 89.9, 90, 180],
+    outputRange: [0, 0, 1, 1],
+  });
 
-  const handleCopy = async () => {
-    if (!wordText) return;
-    await Clipboard.setStringAsync(wordText);
-    toast.saved(`Đã sao chép "${wordText}"`);
+  const handleCopy = async (text) => {
+    const val = String(text || wordText).trim();
+    if (!val) return;
+    await Clipboard.setStringAsync(val);
+    toast.saved(`Đã sao chép "${val}"`);
   };
 
   const handleCheckTyping = () => {
-    const cleanInput = typedWord.trim().toLowerCase();
-    const cleanTarget = wordText.toLowerCase();
-    if (!cleanInput) return;
-    if (cleanInput === cleanTarget) {
+    if (!typedWord.trim() || !wordText) return;
+    if (isSpellMatch(typedWord, wordText)) {
       setTypingState('correct');
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+      speakWord(wordText, 'en-US');
       toast.success(`Chính xác: "${wordText}"!`);
     } else {
       setTypingState('wrong');
@@ -99,10 +152,53 @@ export default function FlashcardPlayer({
     }
   };
 
+  const handleRevealAnswer = () => {
+    if (!wordText) return;
+    setTypedWord(wordText);
+    setShowAnswerReveal(true);
+    setTypingState('correct');
+    speakWord(wordText, 'en-US');
+  };
+
   const handleMarkStatus = (nextStatus) => {
+    const cardKey = String(card?.id ?? `${safeIndex}:${wordText}`);
+    const now = Date.now();
+    // Chống double-tap trên cùng 1 thẻ trong 150ms nhưng vẫn cho phép bấm nhanh các thẻ kế tiếp!
+    if (lastStatusActionRef.current.key === cardKey && now - lastStatusActionRef.current.at < 150) {
+      return;
+    }
+    lastStatusActionRef.current = { key: cardKey, at: now };
+
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
-    const resolvedStatus = cardStatus === nextStatus ? 'reset' : nextStatus;
-    onStatusChange?.(wordItem, currentIndex, resolvedStatus);
+    onStatusChange?.(rawItem || card, safeIndex, nextStatus);
+
+    if (autoAdvanceOnStatus) {
+      if (safeIndex < normalizedWords.length - 1) {
+        setDeckCompletedNotice(false);
+        onIndexChange?.(safeIndex + 1);
+      } else {
+        setDeckCompletedNotice(true);
+      }
+    }
+  };
+
+  const handlePrev = () => {
+    if (safeIndex > 0) {
+      setDeckCompletedNotice(false);
+      onIndexChange?.(safeIndex - 1);
+    }
+  };
+
+  const handleNext = () => {
+    if (safeIndex < normalizedWords.length - 1) {
+      setDeckCompletedNotice(false);
+      onIndexChange?.(safeIndex + 1);
+    }
+  };
+
+  const handleRestartDeck = () => {
+    setDeckCompletedNotice(false);
+    onIndexChange?.(0);
   };
 
   const renderTappableSentence = (sentence, textStyle) => {
@@ -132,184 +228,352 @@ export default function FlashcardPlayer({
     );
   };
 
-  if (!wordItem) {
+  if (!card) {
     return (
       <View style={[styles.emptyBox, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
-        <Text style={[styles.emptyText, { color: colors.textSecondary }]}>Chưa có thẻ từ vựng trong mục này.</Text>
+        <Ionicons name="albums-outline" size={32} color={colors.textMuted} />
+        <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
+          Chưa có thẻ từ vựng trong mục này.
+        </Text>
       </View>
     );
   }
 
-  const rememberedCount = words.filter((w, i) => {
-    const st = getStatusFn ? getStatusFn(w, i) : w?.status;
+  const rememberedCount = normalizedWords.filter((w, i) => {
+    const st = getStatusFn ? getStatusFn(words[i] || w, i) : w?.status;
     return st === 'mastered' || st === 'remembered';
   }).length;
-  const reviewCount = words.filter((w, i) => {
-    const st = getStatusFn ? getStatusFn(w, i) : w?.status;
+  const reviewCount = normalizedWords.filter((w, i) => {
+    const st = getStatusFn ? getStatusFn(words[i] || w, i) : w?.status;
     return st === 'learning' || st === 'needs_review';
   }).length;
 
+  const backBg = isDark ? '#102A24' : '#F1F7F5';
+  const backSurface = isDark ? '#163830' : '#E5F1EC';
+  const backBorder = isDark ? 'rgba(52, 211, 153, 0.30)' : '#CFE4DC';
+  const backTextPrimary = isDark ? '#F1F5F9' : '#0F172A';
+  const backTextSecondary = isDark ? '#A7F3D0' : '#334155';
+  const backMeaningColor = isDark ? '#6EE7B7' : '#047857';
+
   return (
     <View style={styles.wrapper}>
-      {/* Thanh trạng thái tiến độ + nút chỉ số thẻ */}
+      {/* Thanh trạng thái tiến độ + chỉ số thẻ */}
       <View style={[styles.topStats, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
         <View style={styles.statGroup}>
           <View style={[styles.statusBadge, { backgroundColor: colors.accentSoft }]}>
             <Text style={[styles.statusBadgeText, { color: colors.accentLight }]}>
-              Đã nhớ: {rememberedCount}
+              ✔ Đã nhớ: {rememberedCount}
             </Text>
           </View>
           <View style={[styles.statusBadge, { backgroundColor: colors.goldSoft }]}>
             <Text style={[styles.statusBadgeText, { color: colors.goldLight }]}>
-              Cần ôn: {reviewCount}
+              ↺ Cần ôn: {reviewCount}
             </Text>
           </View>
         </View>
-        <View style={[styles.counterPill, { backgroundColor: colors.bgSurface, borderColor: colors.border }]}>
-          <Text style={[styles.counterText, { color: colors.textPrimary }]}>
-            {currentIndex + 1} / {words.length}
+        <View style={[styles.counterPill, { backgroundColor: colors.accent }]}>
+          <Text style={styles.counterText}>
+            {safeIndex + 1} / {normalizedWords.length}
           </Text>
         </View>
       </View>
 
-      {/* Khung thẻ 3D */}
+      {/* Khung thẻ 3D — 2 mặt chuẩn Emerald Dark & Soft Mint */}
       <View style={styles.cardStage}>
-        {/* MẶT TRƯỚC */}
+        {/* ================= MẶT TRƯỚC ================= */}
         <Animated.View
           pointerEvents={isFlipped ? 'none' : 'auto'}
           style={[
             styles.cardFace,
             {
-              backgroundColor: colors.flashcardFrontBg,
-              borderColor:
-                cardStatus === 'mastered' || cardStatus === 'remembered'
-                  ? colors.accent
-                  : cardStatus === 'learning' || cardStatus === 'needs_review'
-                  ? colors.gold
-                  : colors.border,
+              opacity: frontOpacity,
+              zIndex: isFlipped ? 0 : 2,
+              borderColor: isCurrentMastered
+                ? '#10b981'
+                : isCurrentLearning
+                ? '#f59e0b'
+                : 'rgba(94, 234, 212, 0.25)',
               transform: [{ perspective: 1000 }, { rotateY: frontRotateY }],
             },
           ]}
         >
-          <Pressable style={styles.cardInnerPress} onPress={handleToggleFlip}>
+          <LinearGradient
+            colors={['#02231d', '#04382f', '#064e40']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={styles.frontGradient}
+          >
+            {/* Header Mặt Trước */}
             <View style={styles.faceHeader}>
-              <View style={[styles.faceTag, { backgroundColor: colors.accentSoft, borderColor: colors.accentBorder }]}>
-                <Text style={[styles.faceTagText, { color: colors.accentLight }]}>MẶT TRƯỚC • TỪ VỰNG</Text>
-              </View>
-
-              <View style={styles.faceTools} onStartShouldSetResponder={() => true}>
-                <TouchableOpacity
-                  onPress={handleCopy}
-                  style={[styles.toolChip, { backgroundColor: colors.bgSurface, borderColor: colors.border }]}
-                >
-                  <Ionicons name="copy-outline" size={13} color={colors.textSecondary} />
-                  <Text style={[styles.toolChipText, { color: colors.textSecondary }]}>Copy</Text>
+              <Text style={styles.frontCategory} numberOfLines={1}>
+                {topCategoryLabel}
+              </Text>
+              <View style={styles.faceTools}>
+                <TouchableOpacity onPress={() => handleCopy(wordText)} style={styles.frontToolChip}>
+                  <Ionicons name="copy-outline" size={12} color="#FFFFFF" />
+                  <Text style={styles.frontToolText}>Copy</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   onPress={() => openQuickLookup(wordText)}
-                  style={[styles.toolChip, { backgroundColor: colors.goldSoft, borderColor: colors.goldBorder }]}
+                  style={[styles.frontToolChip, { backgroundColor: '#fbbf24', borderColor: '#fbbf24' }]}
                 >
-                  <Ionicons name="search" size={13} color={colors.goldLight} />
-                  <Text style={[styles.toolChipText, { color: colors.goldLight }]}>Tra nhanh</Text>
+                  <Ionicons name="search" size={12} color="#151e1d" />
+                  <Text style={[styles.frontToolText, { color: '#151e1d' }]}>Tra nhanh</Text>
                 </TouchableOpacity>
               </View>
             </View>
 
-            <View style={styles.centerContent}>
+            {/* Status & CEFR Badges */}
+            <View style={styles.badgeStrip}>
               {cefrBadge ? (
-                <View style={[styles.cefrChip, { backgroundColor: colors.infoSoft, borderColor: colors.infoBorder }]}>
-                  <Text style={[styles.cefrChipText, { color: colors.info }]}>
-                    {cefrBadge} {posText ? `• ${posText}` : ''}
-                  </Text>
-                </View>
-              ) : posText ? (
-                <Text style={[styles.posLabel, { color: colors.textMuted }]}>{posText}</Text>
-              ) : null}
-
-              <Text style={[styles.mainWord, { color: colors.textPrimary }]}>{wordText}</Text>
-              {ipaText ? <Text style={[styles.ipaLabel, { color: colors.accentLight }]}>{ipaText}</Text> : null}
-
-              {exampleEn ? (
-                <View style={[styles.exampleBox, { backgroundColor: colors.bgSurface, borderColor: colors.border }]}>
-                  {renderTappableSentence(exampleEn, [styles.exampleEn, { color: colors.textSecondary }])}
+                <View style={styles.cefrPill}>
+                  <Text style={styles.cefrPillText}>{cefrBadge}</Text>
                 </View>
               ) : null}
+              {posText ? (
+                <View style={styles.posPill}>
+                  <Text style={styles.posPillText}>{posText.toUpperCase()}</Text>
+                </View>
+              ) : null}
+              <View
+                style={[
+                  styles.statePill,
+                  {
+                    backgroundColor: isCurrentMastered
+                      ? '#10b981'
+                      : isCurrentLearning
+                      ? '#f59e0b'
+                      : 'rgba(255,255,255,0.16)',
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.statePillText,
+                    { color: isCurrentLearning ? '#151e1d' : '#FFFFFF' },
+                  ]}
+                >
+                  {isCurrentMastered ? '✔ ĐÃ GHI NHỚ' : isCurrentLearning ? 'CẦN ÔN' : 'CHƯA HỌC'}
+                </Text>
+              </View>
             </View>
 
-            <View style={styles.hintFooter}>
-              <Ionicons name="sync-outline" size={14} color={colors.textMuted} />
-              <Text style={[styles.hintText, { color: colors.textMuted }]}>
-                Chạm vào thẻ để lật xem nghĩa tiếng Việt & gõ kiểm tra
+            {/* Nội dung chính Mặt Trước (chạm vùng trống để lật thẻ) */}
+            <ScrollView
+              style={styles.faceScroll}
+              contentContainerStyle={styles.faceScrollContent}
+              nestedScrollEnabled
+              showsVerticalScrollIndicator={false}
+            >
+              <Pressable onPress={handleToggleFlip} style={styles.centerPressArea}>
+                <Text style={styles.frontWord} selectable>
+                  {wordText}
+                </Text>
+
+                {ipaText ? <Text style={styles.frontIpa}>{ipaText}</Text> : null}
+
+                {/* Nút Nghe US / UK trực tiếp trên mặt trước */}
+                <View style={styles.audioPillRow}>
+                  <TouchableOpacity
+                    onPress={() => speakWord(wordText, 'en-US')}
+                    style={styles.audioChip}
+                  >
+                    <Ionicons name="volume-high" size={14} color="#fbbf24" />
+                    <Text style={styles.audioChipText}>NGHE US</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => speakWord(wordText, 'en-GB')}
+                    style={styles.audioChip}
+                  >
+                    <Ionicons name="volume-medium" size={14} color="#5eead4" />
+                    <Text style={styles.audioChipText}>UK</Text>
+                  </TouchableOpacity>
+                </View>
+
+                {/* Câu ví dụ tiếng Anh */}
+                {exampleEn ? (
+                  <View style={styles.frontExampleBox}>
+                    <View style={styles.frontExampleHeader}>
+                      <Text style={styles.frontExampleTag}>CÂU VÍ DỤ SONG NGỮ</Text>
+                      <TouchableOpacity
+                        onPress={() => speakWord(exampleEn, 'en-US')}
+                        style={styles.listenSentenceBtn}
+                      >
+                        <Ionicons name="volume-high" size={12} color="#fbbf24" />
+                        <Text style={styles.listenSentenceText}>Nghe câu</Text>
+                      </TouchableOpacity>
+                    </View>
+                    {renderTappableSentence(exampleEn, styles.frontExampleText)}
+                  </View>
+                ) : null}
+              </Pressable>
+            </ScrollView>
+
+            {/* Footer Mặt Trước */}
+            <Pressable onPress={handleToggleFlip} style={styles.frontFooter}>
+              <Ionicons name="sync-outline" size={14} color="#fbbf24" />
+              <Text style={styles.frontFooterText}>
+                Chạm thẻ để lật xem nghĩa tiếng Việt & gõ kiểm tra
               </Text>
-            </View>
-          </Pressable>
+            </Pressable>
+          </LinearGradient>
         </Animated.View>
 
-        {/* MẶT SAU DỊU MẮT ĐỒNG BỘ */}
+        {/* ================= MẶT SAU: NGHĨA TIẾNG VIỆT & BẢN DỊCH ================= */}
         <Animated.View
           pointerEvents={isFlipped ? 'auto' : 'none'}
           style={[
             styles.cardFace,
             styles.cardBackAbsolute,
             {
-              backgroundColor: colors.flashcardBackBg,
-              borderColor: colors.flashcardBackBorder,
+              opacity: backOpacity,
+              zIndex: isFlipped ? 2 : 0,
+              backgroundColor: backBg,
+              borderColor: backBorder,
               transform: [{ perspective: 1000 }, { rotateY: backRotateY }],
             },
           ]}
         >
-          <Pressable style={styles.cardInnerPress} onPress={handleToggleFlip}>
+          <View style={styles.backInner}>
+            {/* Header Mặt Sau */}
             <View style={styles.faceHeader}>
-              <View style={[styles.faceTag, { backgroundColor: colors.accentDark }]}>
-                <Text style={[styles.faceTagText, { color: '#FFFFFF' }]}>MẶT SAU • NGHĨA & BẢN DỊCH</Text>
+              <View style={[styles.backBadge, { backgroundColor: colors.accent }]}>
+                <Text style={styles.backBadgeText}>MẶT SAU • NGHĨA VIỆT</Text>
               </View>
-
-              <View style={styles.faceTools} onStartShouldSetResponder={() => true}>
+              <View style={styles.faceTools}>
                 <TouchableOpacity
-                  onPress={handleCopy}
-                  style={[styles.toolChip, { backgroundColor: colors.flashcardBackSurface, borderColor: colors.flashcardBackBorder }]}
+                  onPress={() => handleCopy(meaningVi || wordText)}
+                  style={[styles.backToolChip, { backgroundColor: backSurface, borderColor: backBorder }]}
                 >
-                  <Ionicons name="copy-outline" size={13} color={colors.textSecondary} />
-                  <Text style={[styles.toolChipText, { color: colors.textSecondary }]}>Copy</Text>
+                  <Ionicons name="copy-outline" size={12} color={backTextPrimary} />
+                  <Text style={[styles.backToolText, { color: backTextPrimary }]}>Copy</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
-                  onPress={() => openQuickLookup(meaningText || wordText)}
-                  style={[styles.toolChip, { backgroundColor: colors.goldSoft, borderColor: colors.goldBorder }]}
+                  onPress={() => openQuickLookup(meaningVi || wordText)}
+                  style={[styles.backToolChip, { backgroundColor: '#fbbf24', borderColor: '#fbbf24' }]}
                 >
-                  <Ionicons name="search" size={13} color={colors.goldLight} />
-                  <Text style={[styles.toolChipText, { color: colors.goldLight }]}>Tra nhanh</Text>
+                  <Ionicons name="search" size={12} color="#151e1d" />
+                  <Text style={[styles.backToolText, { color: '#151e1d' }]}>Tra</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={handleToggleFlip}
+                  style={[styles.backToolChip, { backgroundColor: backSurface, borderColor: backBorder }]}
+                >
+                  <Ionicons name="return-up-back" size={12} color={backTextPrimary} />
+                  <Text style={[styles.backToolText, { color: backTextPrimary }]}>Lật</Text>
                 </TouchableOpacity>
               </View>
             </View>
 
-            <View style={styles.centerContent}>
-              <Text style={[styles.viCaption, { color: colors.textSecondary }]}>DỊCH NGHĨA TIẾNG VIỆT:</Text>
-              {renderTappableSentence(meaningText || 'Chưa có nghĩa tiếng Việt', [
-                styles.viMeaning,
-                { color: colors.accentLight },
-              ])}
-
-              {exampleEn || exampleVi ? (
-                <View
-                  style={[
-                    styles.exampleBox,
-                    { backgroundColor: colors.flashcardBackSurface, borderColor: colors.flashcardBackBorder },
-                  ]}
-                >
-                  {exampleVi ? (
-                    <Text style={[styles.exampleViText, { color: colors.textPrimary }]}>{exampleVi}</Text>
+            {/* Nội dung cuộn Mặt Sau */}
+            <ScrollView
+              style={styles.faceScroll}
+              contentContainerStyle={styles.backScrollContent}
+              nestedScrollEnabled
+              showsVerticalScrollIndicator={false}
+            >
+              <Pressable onPress={handleToggleFlip} style={{ width: '100%', alignItems: 'center', gap: 8 }}>
+                {/* Nhắc lại từ gốc + IPA + Loa */}
+                <View style={styles.backWordRefRow}>
+                  <Text style={[styles.backWordRef, { color: backTextPrimary }]} numberOfLines={1}>
+                    {wordText}
+                  </Text>
+                  {ipaText ? (
+                    <Text style={[styles.backIpaRef, { color: backTextSecondary }]}>{ipaText}</Text>
                   ) : null}
-                  {exampleEn ? (
-                    <Text style={[styles.exampleSubEn, { color: colors.textSecondary }]}>"{exampleEn}"</Text>
-                  ) : null}
+                  <TouchableOpacity
+                    onPress={() => speakWord(wordText, 'en-US')}
+                    style={[styles.miniAudioBtn, { backgroundColor: colors.accent }]}
+                  >
+                    <Ionicons name="volume-high" size={13} color="#FFFFFF" />
+                  </TouchableOpacity>
                 </View>
-              ) : null}
 
-              {/* Ô Gõ lại từ KHÔNG làm lật ngược thẻ */}
-              <View
-                style={styles.typingContainer}
-                onStartShouldSetResponder={() => true}
-              >
+                <Text style={[styles.viCaption, { color: backTextSecondary }]}>
+                  DỊCH NGHĨA TIẾNG VIỆT:
+                </Text>
+
+                {/* Nghĩa Tiếng Việt nổi bật */}
+                {renderTappableSentence(meaningVi || 'Chưa có nghĩa tiếng Việt cho thẻ này', [
+                  styles.viMeaning,
+                  { color: backMeaningColor },
+                ])}
+
+                {/* Định nghĩa tiếng Anh phụ (nếu có khác với nghĩa tiếng Việt) */}
+                {definitionEn ? (
+                  <Text style={[styles.defEnText, { color: backTextSecondary }]}>
+                    {definitionEn}
+                  </Text>
+                ) : null}
+
+                {/* Mẫu câu / Cấu trúc (Curriculum / CEFR) */}
+                {patternText ? (
+                  <View style={[styles.backInfoBox, { backgroundColor: backSurface, borderColor: backBorder }]}>
+                    <Text style={[styles.backInfoLabel, { color: colors.accentLight }]}>
+                      MẪU CÂU / CẤU TRÚC
+                    </Text>
+                    <Text style={[styles.backInfoText, { color: backTextPrimary }]}>
+                      {patternText}
+                    </Text>
+                  </View>
+                ) : null}
+
+                {/* Bản dịch câu ví dụ song ngữ (cả Tiếng Việt lẫn Tiếng Anh) */}
+                {exampleVi || exampleEn ? (
+                  <View style={[styles.backInfoBox, { backgroundColor: backSurface, borderColor: backBorder }]}>
+                    <View style={styles.frontExampleHeader}>
+                      <Text style={[styles.backInfoLabel, { color: colors.accentLight }]}>
+                        VÍ DỤ SONG NGỮ (ANH – VIỆT)
+                      </Text>
+                      {exampleEn ? (
+                        <TouchableOpacity
+                          onPress={() => speakWord(exampleEn, 'en-US')}
+                          style={[styles.miniAudioBtn, { backgroundColor: colors.accent }]}
+                        >
+                          <Ionicons name="volume-high" size={11} color="#FFFFFF" />
+                        </TouchableOpacity>
+                      ) : null}
+                    </View>
+                    {exampleVi ? (
+                      <Text style={[styles.exampleViText, { color: backTextPrimary }]}>
+                        🇻🇳 {exampleVi}
+                      </Text>
+                    ) : null}
+                    {exampleEn ? (
+                      <Text style={[styles.exampleSubEn, { color: backTextSecondary }]}>
+                        🇬🇧 "{exampleEn}"
+                      </Text>
+                    ) : null}
+                  </View>
+                ) : null}
+
+                {/* Danh sách nhiều câu ví dụ thực tế (Curriculum split '|') */}
+                {examplesList.length > 1 ? (
+                  <View style={[styles.backInfoBox, { backgroundColor: backSurface, borderColor: backBorder }]}>
+                    <Text style={[styles.backInfoLabel, { color: colors.accentLight }]}>
+                      CÂU VÍ DỤ THỰC TẾ ({examplesList.length})
+                    </Text>
+                    {examplesList.slice(0, 4).map((ex, idx) => (
+                      <Text key={idx} style={[styles.exampleSubEn, { color: backTextPrimary }]}>
+                        • {ex}
+                      </Text>
+                    ))}
+                  </View>
+                ) : null}
+
+                {/* Ghi chú / Mẹo nhớ */}
+                {noteText ? (
+                  <View style={[styles.backInfoBox, { backgroundColor: backSurface, borderColor: backBorder }]}>
+                    <Text style={[styles.backInfoLabel, { color: colors.goldLight }]}>
+                      MẸO GHI NHỚ / GHI CHÚ
+                    </Text>
+                    <Text style={[styles.backInfoText, { color: backTextPrimary }]}>{noteText}</Text>
+                  </View>
+                ) : null}
+              </Pressable>
+
+              {/* Ô gõ lại từ tiếng Anh — tách khỏi Pressable để KHÔNG bị lật ngược thẻ */}
+              <View style={styles.typingContainer}>
                 <View style={styles.typingRow}>
                   <TextInput
                     value={typedWord}
@@ -332,7 +596,7 @@ export default function FlashcardPlayer({
                             ? colors.accent
                             : typingState === 'wrong'
                             ? colors.danger
-                            : colors.border,
+                            : backBorder,
                       },
                     ]}
                   />
@@ -343,151 +607,157 @@ export default function FlashcardPlayer({
                     <Text style={styles.checkBtnText}>Kiểm tra</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
-                    onPress={() => setShowAnswerReveal((v) => !v)}
-                    style={[styles.revealBtn, { backgroundColor: colors.bgSurface, borderColor: colors.border }]}
+                    onPress={handleRevealAnswer}
+                    style={[styles.revealBtn, { backgroundColor: backSurface, borderColor: backBorder }]}
                   >
-                    <Ionicons name={showAnswerReveal ? 'eye-off-outline' : 'eye-outline'} size={16} color={colors.textSecondary} />
+                    <Ionicons name="eye-outline" size={16} color={backTextPrimary} />
                   </TouchableOpacity>
                 </View>
 
                 {typingState === 'correct' ? (
-                  <Text style={[styles.typingFeedback, { color: colors.accentLight }]}>
-                    ✓ Chuẩn xác! "{wordText}"
+                  <Text style={[styles.feedbackText, { color: colors.accentLight }]}>
+                    ✔ Chính xác! Đáp án: {wordText}
                   </Text>
                 ) : typingState === 'wrong' ? (
-                  <Text style={[styles.typingFeedback, { color: colors.danger }]}>
-                    Chưa khớp hoàn toàn, hãy thử lại hoặc bấm biểu tượng mắt để xem.
-                  </Text>
-                ) : showAnswerReveal ? (
-                  <Text style={[styles.typingFeedback, { color: colors.goldLight }]}>
-                    Đáp án: {wordText} {ipaText}
+                  <Text style={[styles.feedbackText, { color: colors.danger }]}>
+                    ✖ Chưa chính xác — thử lại hoặc bấm biểu tượng mắt để xem đáp án.
                   </Text>
                 ) : null}
-              </View>
-            </View>
 
-            <View style={styles.hintFooter}>
-              <Ionicons name="sync-outline" size={14} color={colors.textMuted} />
-              <Text style={[styles.hintText, { color: colors.textMuted }]}>
+                {showAnswerReveal ? (
+                  <View style={[styles.revealBox, { backgroundColor: colors.accentSoft, borderColor: colors.accentBorder }]}>
+                    <Text style={[styles.revealText, { color: colors.accentLight }]}>
+                      Đáp án: {wordText} {ipaText ? `(${ipaText})` : ''}
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+            </ScrollView>
+
+            {/* Footer Mặt Sau */}
+            <Pressable onPress={handleToggleFlip} style={[styles.backFooter, { borderTopColor: backBorder }]}>
+              <Ionicons name="sync-outline" size={13} color={backTextSecondary} />
+              <Text style={[styles.backFooterText, { color: backTextSecondary }]}>
                 Chạm vùng trống để lật lại mặt trước
               </Text>
-            </View>
-          </Pressable>
+            </Pressable>
+          </View>
         </Animated.View>
       </View>
 
-      {/* Thanh nút điều khiển chạm nhanh dưới thẻ */}
-      <View style={styles.controlsGrid}>
+      {/* Banner hoàn thành lượt thẻ (không tự nhảy về thẻ 1) */}
+      {deckCompletedNotice ? (
+        <View style={[styles.completeBanner, { backgroundColor: colors.accentSoft, borderColor: colors.accentBorder }]}>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.completeTitle, { color: colors.accentLight }]}>
+              🏆 Hoàn thành lượt thẻ 3D!
+            </Text>
+            <Text style={[styles.completeSub, { color: colors.textSecondary }]}>
+              Đã ghi nhớ {rememberedCount}/{normalizedWords.length} thẻ trong bộ này.
+            </Text>
+          </View>
+          <TouchableOpacity
+            onPress={handleRestartDeck}
+            style={[styles.restartBtn, { backgroundColor: colors.accent }]}
+          >
+            <Text style={styles.restartBtnText}>Học lại thẻ 1</Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
+
+      {/* Hàng 1: Trước / Lật thẻ / Tiếp (chuẩn bố cục Web điện thoại) */}
+      <View style={styles.controlRow}>
         <TouchableOpacity
-          disabled={currentIndex <= 0}
-          onPress={() => onIndexChange?.(Math.max(0, currentIndex - 1))}
+          onPress={handlePrev}
+          disabled={safeIndex <= 0}
           style={[
-            styles.ctrlBtn,
-            { backgroundColor: colors.bgSurface, borderColor: colors.border, opacity: currentIndex <= 0 ? 0.45 : 1 },
+            styles.navBtn,
+            {
+              backgroundColor: colors.bgCard,
+              borderColor: colors.border,
+              opacity: safeIndex <= 0 ? 0.45 : 1,
+            },
           ]}
         >
           <Ionicons name="chevron-back" size={16} color={colors.textPrimary} />
-          <Text style={[styles.ctrlText, { color: colors.textPrimary }]}>Trước</Text>
+          <Text style={[styles.navBtnText, { color: colors.textPrimary }]}>Trước</Text>
         </TouchableOpacity>
 
         <TouchableOpacity
           onPress={handleToggleFlip}
-          style={[styles.ctrlBtn, { backgroundColor: colors.accentDark, borderColor: colors.accent }]}
+          style={[styles.flipBtn, { backgroundColor: colors.accent }]}
         >
           <Ionicons name="sync" size={16} color="#FFFFFF" />
-          <Text style={[styles.ctrlText, { color: '#FFFFFF' }]}>Lật thẻ</Text>
+          <Text style={styles.flipBtnText}>Lật thẻ</Text>
         </TouchableOpacity>
 
         <TouchableOpacity
-          onPress={() => speakWord(wordText, 'en-US')}
-          style={[styles.ctrlBtn, { backgroundColor: colors.info, borderColor: colors.info }]}
+          onPress={handleNext}
+          disabled={safeIndex >= normalizedWords.length - 1}
+          style={[
+            styles.navBtn,
+            {
+              backgroundColor: colors.bgCard,
+              borderColor: colors.border,
+              opacity: safeIndex >= normalizedWords.length - 1 ? 0.45 : 1,
+            },
+          ]}
         >
-          <Ionicons name="volume-high" size={16} color="#FFFFFF" />
-          <Text style={[styles.ctrlText, { color: '#FFFFFF' }]}>Nghe US</Text>
+          <Text style={[styles.navBtnText, { color: colors.textPrimary }]}>Tiếp</Text>
+          <Ionicons name="chevron-forward" size={16} color={colors.textPrimary} />
+        </TouchableOpacity>
+      </View>
+
+      {/* Hàng 2: Nghe / Nói AI / Đã nhớ / Cần ôn */}
+      <View style={styles.controlRow}>
+        <TouchableOpacity
+          onPress={() => speakWord(wordText, 'en-US')}
+          style={[styles.actionChip, { backgroundColor: colors.infoSoft, borderColor: colors.infoBorder }]}
+        >
+          <Ionicons name="volume-high" size={16} color={colors.info} />
+          <Text style={[styles.actionChipText, { color: colors.info }]}>Nghe</Text>
         </TouchableOpacity>
 
         {onOpenSpeakAi ? (
           <TouchableOpacity
-            onPress={() => onOpenSpeakAi(wordItem)}
-            style={[styles.ctrlBtn, { backgroundColor: '#0284c7', borderColor: '#0284c7' }]}
+            onPress={() => onOpenSpeakAi(card)}
+            style={[styles.actionChip, { backgroundColor: colors.bgCard, borderColor: colors.border }]}
           >
-            <Ionicons name="mic" size={16} color="#FFFFFF" />
-            <Text style={[styles.ctrlText, { color: '#FFFFFF' }]}>Nói AI</Text>
+            <Ionicons name="mic-outline" size={16} color={colors.textPrimary} />
+            <Text style={[styles.actionChipText, { color: colors.textPrimary }]}>Nói</Text>
           </TouchableOpacity>
         ) : null}
-      </View>
 
-      <View style={styles.actionBottomRow}>
         <TouchableOpacity
           onPress={() => handleMarkStatus('mastered')}
           style={[
-            styles.markBtn,
+            styles.actionChip,
             {
-              backgroundColor:
-                cardStatus === 'mastered' || cardStatus === 'remembered' ? colors.accent : colors.accentSoft,
+              backgroundColor: isCurrentMastered ? colors.accent : colors.accentSoft,
               borderColor: colors.accent,
             },
           ]}
         >
-          <Ionicons
-            name="checkmark-circle"
-            size={18}
-            color={cardStatus === 'mastered' || cardStatus === 'remembered' ? '#FFFFFF' : colors.accentLight}
-          />
-          <Text
-            style={[
-              styles.markBtnText,
-              {
-                color: cardStatus === 'mastered' || cardStatus === 'remembered' ? '#FFFFFF' : colors.accentLight,
-              },
-            ]}
-          >
-            {cardStatus === 'mastered' || cardStatus === 'remembered' ? 'Đã nhớ (Chạm để hủy)' : 'Đã nhớ'}
+          <Ionicons name="checkmark-circle" size={16} color={isCurrentMastered ? '#FFFFFF' : colors.accentLight} />
+          <Text style={[styles.actionChipText, { color: isCurrentMastered ? '#FFFFFF' : colors.accentLight }]}>
+            Đã nhớ
           </Text>
         </TouchableOpacity>
 
         <TouchableOpacity
           onPress={() => handleMarkStatus('learning')}
           style={[
-            styles.markBtn,
+            styles.actionChip,
             {
-              backgroundColor:
-                cardStatus === 'learning' || cardStatus === 'needs_review' ? colors.gold : colors.goldSoft,
+              backgroundColor: isCurrentLearning ? colors.gold : colors.goldSoft,
               borderColor: colors.gold,
             },
           ]}
         >
-          <Ionicons
-            name="refresh-circle"
-            size={18}
-            color={cardStatus === 'learning' || cardStatus === 'needs_review' ? '#151e1d' : colors.goldLight}
-          />
-          <Text
-            style={[
-              styles.markBtnText,
-              {
-                color: cardStatus === 'learning' || cardStatus === 'needs_review' ? '#151e1d' : colors.goldLight,
-              },
-            ]}
-          >
+          <Ionicons name="refresh-circle" size={16} color={isCurrentLearning ? '#151e1d' : colors.goldLight} />
+          <Text style={[styles.actionChipText, { color: isCurrentLearning ? '#151e1d' : colors.goldLight }]}>
             Cần ôn
           </Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          disabled={currentIndex >= words.length - 1}
-          onPress={() => onIndexChange?.(Math.min(words.length - 1, currentIndex + 1))}
-          style={[
-            styles.nextArrowBtn,
-            {
-              backgroundColor: colors.bgSurface,
-              borderColor: colors.border,
-              opacity: currentIndex >= words.length - 1 ? 0.45 : 1,
-            },
-          ]}
-        >
-          <Text style={[styles.ctrlText, { color: colors.textPrimary }]}>Tiếp</Text>
-          <Ionicons name="chevron-forward" size={16} color={colors.textPrimary} />
         </TouchableOpacity>
       </View>
     </View>
@@ -495,51 +765,42 @@ export default function FlashcardPlayer({
 }
 
 const styles = StyleSheet.create({
-  wrapper: {
-    gap: 12,
+  wrapper: { gap: 10 },
+  emptyBox: {
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 28,
+    alignItems: 'center',
+    gap: 8,
   },
+  emptyText: { fontSize: 13.5, fontWeight: '600', textAlign: 'center' },
   topStats: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 14,
     borderWidth: 1,
-  },
-  statGroup: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  statusBadge: {
+    borderRadius: 13,
     paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 999,
+    paddingVertical: 8,
   },
-  statusBadgeText: {
-    fontSize: 12,
-    fontWeight: '800',
-  },
-  counterPill: {
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-    borderRadius: 999,
-    borderWidth: 1,
-  },
-  counterText: {
-    fontSize: 12.5,
-    fontWeight: '800',
-  },
+  statGroup: { flexDirection: 'row', gap: 8 },
+  statusBadge: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
+  statusBadgeText: { fontSize: 12, fontWeight: '800' },
+  counterPill: { paddingHorizontal: 11, paddingVertical: 4, borderRadius: 999 },
+  counterText: { fontSize: 12, fontWeight: '900', color: '#FFFFFF' },
+
   cardStage: {
-    minHeight: 330,
+    width: '100%',
+    height: 410,
     position: 'relative',
   },
   cardFace: {
-    minHeight: 330,
-    borderRadius: 22,
+    width: '100%',
+    height: '100%',
+    borderRadius: 20,
     borderWidth: 1.5,
-    backfaceVisibility: 'hidden',
     overflow: 'hidden',
+    backfaceVisibility: 'hidden',
   },
   cardBackAbsolute: {
     position: 'absolute',
@@ -548,220 +809,318 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
   },
-  cardInnerPress: {
+  frontGradient: {
     flex: 1,
-    padding: 16,
+    padding: 14,
+    justifyContent: 'space-between',
+  },
+  backInner: {
+    flex: 1,
+    padding: 14,
     justifyContent: 'space-between',
   },
   faceHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    flexWrap: 'wrap',
     gap: 8,
   },
-  faceTag: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 999,
-    borderWidth: 1,
-  },
-  faceTagText: {
-    fontSize: 10.5,
-    fontWeight: '900',
+  frontCategory: {
+    flex: 1,
+    fontSize: 11,
+    fontWeight: '800',
+    color: '#5eead4',
+    textTransform: 'uppercase',
     letterSpacing: 0.4,
   },
-  faceTools: {
-    flexDirection: 'row',
-    gap: 6,
-  },
-  toolChip: {
+  faceTools: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  frontToolChip: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
     paddingHorizontal: 9,
-    paddingVertical: 5,
+    paddingVertical: 4,
     borderRadius: 999,
     borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.28)',
+    backgroundColor: 'rgba(255,255,255,0.12)',
   },
-  toolChipText: {
-    fontSize: 11.5,
-    fontWeight: '700',
-  },
-  centerContent: {
+  frontToolText: { fontSize: 11, fontWeight: '800', color: '#FFFFFF' },
+  badgeStrip: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 14,
-    gap: 8,
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 8,
   },
-  cefrChip: {
+  cefrPill: {
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 999,
+    backgroundColor: 'rgba(94,234,212,0.2)',
+    borderWidth: 1,
+    borderColor: 'rgba(94,234,212,0.4)',
+  },
+  cefrPillText: { fontSize: 11, fontWeight: '900', color: '#5eead4' },
+  posPill: {
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.12)',
+  },
+  posPillText: { fontSize: 10.5, fontWeight: '800', color: '#d1fae5' },
+  statePill: {
     paddingHorizontal: 10,
     paddingVertical: 3,
     borderRadius: 999,
-    borderWidth: 1,
+    marginLeft: 'auto',
   },
-  cefrChipText: {
-    fontSize: 11.5,
-    fontWeight: '800',
+  statePillText: { fontSize: 10.5, fontWeight: '900' },
+
+  faceScroll: { flex: 1, marginVertical: 6 },
+  faceScrollContent: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingVertical: 6,
   },
-  posLabel: {
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  mainWord: {
-    fontSize: 32,
-    fontWeight: '900',
-    textAlign: 'center',
-    letterSpacing: -0.5,
-  },
-  ipaLabel: {
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  exampleBox: {
+  centerPressArea: {
     width: '100%',
-    borderWidth: 1,
-    borderRadius: 14,
-    padding: 12,
-    marginTop: 6,
+    alignItems: 'center',
+    gap: 8,
   },
-  exampleEn: {
-    fontSize: 13.5,
+  frontWord: {
+    fontSize: 30,
+    fontWeight: '900',
+    color: '#FFFFFF',
     textAlign: 'center',
+    letterSpacing: -0.4,
+  },
+  frontIpa: {
+    fontSize: 16,
     fontStyle: 'italic',
+    color: '#a7f3d0',
+    textAlign: 'center',
+  },
+  audioPillRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 2,
+  },
+  audioChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 999,
+    backgroundColor: '#032b24',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.28)',
+  },
+  audioChipText: { fontSize: 11.5, fontWeight: '800', color: '#FFFFFF' },
+  frontExampleBox: {
+    width: '100%',
+    marginTop: 6,
+    padding: 11,
+    borderRadius: 13,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.18)',
+    gap: 5,
+  },
+  frontExampleHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 6,
+  },
+  frontExampleTag: {
+    fontSize: 10,
+    fontWeight: '900',
+    color: '#5eead4',
+    letterSpacing: 0.4,
+  },
+  listenSentenceBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 999,
+    backgroundColor: 'rgba(0,0,0,0.3)',
+  },
+  listenSentenceText: { fontSize: 10.5, fontWeight: '700', color: '#FFFFFF' },
+  frontExampleText: {
+    fontSize: 14,
     lineHeight: 20,
+    color: '#FFFFFF',
+    fontWeight: '600',
+  },
+  frontFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingTop: 8,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255,255,255,0.16)',
+  },
+  frontFooterText: { fontSize: 11.5, fontWeight: '600', color: 'rgba(255,255,255,0.78)' },
+
+  backBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  backBadgeText: { fontSize: 10.5, fontWeight: '900', color: '#FFFFFF' },
+  backToolChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  backToolText: { fontSize: 11, fontWeight: '800' },
+  backScrollContent: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    gap: 8,
+    paddingVertical: 4,
+  },
+  backWordRefRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  backWordRef: { fontSize: 15, fontWeight: '900' },
+  backIpaRef: { fontSize: 12.5, fontStyle: 'italic' },
+  miniAudioBtn: {
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   viCaption: {
-    fontSize: 11,
+    fontSize: 10.5,
     fontWeight: '800',
     letterSpacing: 0.6,
+    textTransform: 'uppercase',
   },
   viMeaning: {
     fontSize: 22,
-    fontWeight: '800',
+    fontWeight: '900',
     textAlign: 'center',
-    lineHeight: 30,
+    lineHeight: 29,
   },
-  exampleViText: {
-    fontSize: 13.5,
-    fontWeight: '600',
-    textAlign: 'center',
-  },
-  exampleSubEn: {
+  defEnText: {
     fontSize: 12.5,
     fontStyle: 'italic',
     textAlign: 'center',
-    marginTop: 4,
+    lineHeight: 18,
   },
-  typingContainer: {
+  backInfoBox: {
     width: '100%',
-    marginTop: 6,
+    borderRadius: 12,
+    borderWidth: 1,
+    padding: 10,
+    gap: 4,
   },
-  typingRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
+  backInfoLabel: { fontSize: 10, fontWeight: '900', letterSpacing: 0.4 },
+  backInfoText: { fontSize: 13, lineHeight: 18, fontWeight: '600' },
+  exampleViText: { fontSize: 13.5, lineHeight: 19, fontWeight: '700' },
+  exampleSubEn: { fontSize: 12.5, lineHeight: 18, fontStyle: 'italic' },
+
+  typingContainer: { width: '100%', gap: 6, marginTop: 4 },
+  typingRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   typingInput: {
     flex: 1,
-    borderWidth: 1,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    fontSize: 13.5,
+    height: 38,
+    borderRadius: 10,
+    borderWidth: 1.2,
+    paddingHorizontal: 10,
+    fontSize: 13,
     fontWeight: '600',
   },
   checkBtn: {
+    height: 38,
     paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 12,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  checkBtnText: {
-    color: '#FFFFFF',
-    fontSize: 12.5,
-    fontWeight: '800',
-  },
+  checkBtnText: { fontSize: 12, fontWeight: '800', color: '#FFFFFF' },
   revealBtn: {
     width: 38,
     height: 38,
-    borderRadius: 12,
+    borderRadius: 10,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  typingFeedback: {
-    fontSize: 12,
-    fontWeight: '700',
-    marginTop: 5,
-    textAlign: 'center',
-  },
-  hintFooter: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-  },
-  hintText: {
-    fontSize: 11.5,
-    fontWeight: '600',
-  },
-  controlsGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  ctrlBtn: {
-    flexGrow: 1,
+  feedbackText: { fontSize: 12, fontWeight: '800' },
+  revealBox: { borderRadius: 10, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 6 },
+  revealText: { fontSize: 12.5, fontWeight: '800' },
+  backFooter: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 5,
-    paddingVertical: 10,
-    paddingHorizontal: 10,
-    borderRadius: 12,
-    borderWidth: 1,
+    paddingTop: 7,
+    borderTopWidth: 1,
   },
-  ctrlText: {
-    fontSize: 12.5,
-    fontWeight: '800',
-  },
-  actionBottomRow: {
+  backFooterText: { fontSize: 11, fontWeight: '600' },
+
+  completeBanner: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 10,
+    borderWidth: 1,
+    borderRadius: 14,
+    padding: 11,
   },
-  markBtn: {
+  completeTitle: { fontSize: 13.5, fontWeight: '900' },
+  completeSub: { fontSize: 12, marginTop: 2 },
+  restartBtn: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 10 },
+  restartBtnText: { fontSize: 12, fontWeight: '800', color: '#FFFFFF' },
+
+  controlRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  navBtn: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 12,
-    borderRadius: 14,
+    gap: 4,
+    paddingVertical: 11,
+    borderRadius: 12,
     borderWidth: 1,
   },
-  markBtnText: {
-    fontSize: 13,
-    fontWeight: '800',
+  navBtnText: { fontSize: 13, fontWeight: '800' },
+  flipBtn: {
+    flex: 1.6,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 11,
+    borderRadius: 12,
   },
-  nextArrowBtn: {
+  flipBtnText: { fontSize: 13.5, fontWeight: '900', color: '#FFFFFF' },
+  actionChip: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 4,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    borderRadius: 14,
-    borderWidth: 1,
+    paddingVertical: 10,
+    borderRadius: 12,
+    borderWidth: 1.2,
   },
-  emptyBox: {
-    padding: 28,
-    borderRadius: 18,
-    borderWidth: 1,
-    alignItems: 'center',
-  },
-  emptyText: {
-    fontSize: 14,
-    fontWeight: '600',
-  },
+  actionChipText: { fontSize: 12, fontWeight: '800' },
 });

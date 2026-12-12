@@ -44,13 +44,13 @@ export default function DictionaryScreen({ route, navigation }) {
       .filter(
         (w) =>
           String(w.word || '').toLowerCase().includes(lower) ||
-          String(w.meaning || '').toLowerCase().includes(lower)
+          String(w.meaningVi || w.meaning || '').toLowerCase().includes(lower)
       )
-      .slice(0, 25);
+      .slice(0, 30);
 
     try {
       const res = await apiClient.get('/api/dictionary/search', { params: { q } });
-      const srv = res.data?.data?.words || res.data?.data?.items || res.data?.data || [];
+      const srv = res.data?.data?.items || res.data?.data?.words || res.data?.data || [];
       if (Array.isArray(srv) && srv.length > 0) {
         setResults(srv);
       } else {
@@ -122,7 +122,9 @@ export default function DictionaryScreen({ route, navigation }) {
               <View style={{ flex: 1 }}>
                 <View style={styles.wTop}>
                   <Text style={[styles.word, { color: colors.textPrimary }]}>{wText}</Text>
-                  {item.ipa ? <Text style={[styles.ipa, { color: colors.accentLight }]}>{item.ipa}</Text> : null}
+                  {item.phonetic_us || item.ipa ? (
+                    <Text style={[styles.ipa, { color: colors.accentLight }]}>{item.phonetic_us || item.ipa}</Text>
+                  ) : null}
                   {item.cefr_level ? (
                     <View style={[styles.cefrPill, { backgroundColor: colors.infoSoft }]}>
                       <Text style={{ fontSize: 10.5, fontWeight: '800', color: colors.info }}>{item.cefr_level}</Text>
@@ -130,7 +132,7 @@ export default function DictionaryScreen({ route, navigation }) {
                   ) : null}
                 </View>
                 <Text style={[styles.meaning, { color: colors.textSecondary }]}>
-                  {item.meaning || item.meaning_vi}
+                  {item.meaningVi || item.meaning_vi || item.meaning}
                 </Text>
               </View>
 

@@ -3,6 +3,7 @@ import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View
 import { Ionicons } from '@expo/vector-icons';
 import LearningNavHeader from '../../components/LearningNavHeader';
 import { useReview } from '../../context/ReviewContext';
+import { normalizeFlashcard } from '../../utils/normalizers';
 import { useTheme } from '../../context/ThemeContext';
 import { useSpeech } from '../../hooks/useSpeech';
 import { useToast } from '../../hooks/useToast';
@@ -19,7 +20,8 @@ export default function ReviewSpacedRepetitionScreen({ navigation }) {
     fetchDueReviews();
   }, [fetchDueReviews]);
 
-  const currentItem = dueItems[0] || null;
+  const rawCurrent = dueItems[0] || null;
+  const currentItem = rawCurrent ? normalizeFlashcard(rawCurrent) : null;
 
   const handleGrade = async (grade) => {
     if (!currentItem) return;
@@ -66,10 +68,13 @@ export default function ReviewSpacedRepetitionScreen({ navigation }) {
           {revealed ? (
             <View style={[styles.answerBox, { backgroundColor: colors.flashcardBackBg, borderColor: colors.flashcardBackBorder }]}>
               <Text style={[styles.meaning, { color: colors.accentLight }]}>
-                {currentItem.meaning || currentItem.meaning_vi}
+                {currentItem.meaningVi || 'Chưa có nghĩa tiếng Việt'}
               </Text>
-              {currentItem.example ? (
-                <Text style={[styles.example, { color: colors.textSecondary }]}>"{currentItem.example}"</Text>
+              {currentItem.exampleVi ? (
+                <Text style={[styles.example, { color: colors.textPrimary }]}>{currentItem.exampleVi}</Text>
+              ) : null}
+              {currentItem.exampleEn ? (
+                <Text style={[styles.example, { color: colors.textSecondary }]}>"{currentItem.exampleEn}"</Text>
               ) : null}
             </View>
           ) : (

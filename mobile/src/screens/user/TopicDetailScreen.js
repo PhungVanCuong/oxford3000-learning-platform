@@ -4,6 +4,7 @@ import LearningNavHeader from '../../components/LearningNavHeader';
 import FlashcardLearning from '../../components/FlashcardLearning';
 import QuizEngine from '../../components/QuizEngine';
 import apiClient from '../../services/apiClient';
+import { normalizeFlashcard } from '../../utils/normalizers';
 import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../hooks/useToast';
@@ -24,7 +25,12 @@ export default function TopicDetailScreen({ route, navigation }) {
       try {
         const res = await apiClient.get(`/api/topics/${topicId}`);
         const d = res.data?.data || {};
-        setWords(d.vocabularies || d.words || []);
+        const rawList = d.vocabularies || d.words || [];
+        setWords(
+          (Array.isArray(rawList) ? rawList : []).map((w, idx) =>
+            normalizeFlashcard({ ...w, topic_title: d.topic?.name || topicTitle }, { fallbackId: `topic_${topicId}_${idx}` })
+          )
+        );
         const qRes = await apiClient.get(`/api/topics/quiz/${topicId}`).catch(() => null);
         setQuestions(qRes?.data?.data?.questions || qRes?.data?.data || []);
       } catch {}
@@ -73,6 +79,7 @@ export default function TopicDetailScreen({ route, navigation }) {
         <ActivityIndicator color={colors.accent} size="large" style={{ marginVertical: 30 }} />
       ) : tab === 'flashcard' ? (
         <FlashcardLearning
+          deckKey={`topic_${topicId}`}
           title={topicTitle}
           words={words}
           onStatusChange={handleStatus}

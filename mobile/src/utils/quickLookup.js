@@ -32,6 +32,15 @@ export function findLocalDictionaryMatch(query) {
   if (!clean) return null;
   const idx = ensureLocalIndex();
   if (idx.has(clean)) return idx.get(clean);
+  if (isLikelyVietnamese(clean)) {
+    for (const item of idx.values()) {
+      const vi = String(item.meaningVi || item.meaning_vi || item.meaning || '').toLowerCase();
+      if (!vi) continue;
+      if (vi === clean || vi.split(/[,;/]/).some((part) => part.trim() === clean) || vi.includes(clean)) {
+        return item;
+      }
+    }
+  }
   for (const [k, item] of idx.entries()) {
     if (k.startsWith(clean)) return item;
   }

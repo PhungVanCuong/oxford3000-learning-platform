@@ -5,266 +5,202 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import LearningNavHeader from '../../components/LearningNavHeader';
+import AdminShell from '../../components/AdminShell';
+import { ADMIN_MODULES } from '../../components/AdminDrawer';
 import apiClient from '../../services/apiClient';
 import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
-import { useToast } from '../../hooks/useToast';
 
 export default function AdminDashboardScreen({ navigation }) {
   const { colors } = useTheme();
-  const { isAdmin, isStaff } = useAuth();
-  const toast = useToast();
+  const auth = useAuth();
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [stats, setStats] = useState(null);
-  const [users, setUsers] = useState([]);
-  const [rooms, setRooms] = useState([]);
-  const [broadcastTitle, setBroadcastTitle] = useState('');
-  const [broadcastMsg, setBroadcastMsg] = useState('');
-  const [sending, setSending] = useState(false);
 
-  const loadAll = async () => {
+  const loadStats = async () => {
     try {
-      const [stRes, uRes, rRes] = await Promise.all([
-        apiClient.get('/api/admin/stats').catch(() => null),
-        apiClient.get('/api/admin/users', { params: { per_page: 10 } }).catch(() => null),
-        apiClient.get('/api/admin/arena/rooms').catch(() => null),
-      ]);
-      if (stRes?.data?.data) setStats(stRes.data.data);
-      const uList = uRes?.data?.data?.users || uRes?.data?.data?.data || uRes?.data?.data || [];
-      setUsers(Array.isArray(uList) ? uList.slice(0, 10) : []);
-      const rList = rRes?.data?.data?.rooms || rRes?.data?.data || [];
-      setRooms(Array.isArray(rList) ? rList : []);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
+      const res = await apiClient.get('/api/admin/stats');
+      if (res.data?.data) setStats(res.data.data);
+    } catch {}
+    setLoading(false);
+    setRefreshing(false);
   };
 
   useEffect(() => {
-    if (isAdmin || isStaff) loadAll();
-    else setLoading(false);
-  }, [isAdmin, isStaff]);
+    loadStats();
+  }, []);
 
-  if (!isAdmin && !isStaff) {
-    return (
-      <View style={[styles.center, { backgroundColor: colors.bgMain }]}>
-        <Text style={[styles.warnText, { color: colors.danger }]}>Tài khoản này không có quyền truy cập Admin.</Text>
-      </View>
-    );
-  }
+  const kpis = [
+    { label: 'Tổng Học viên', val: stats?.total_users ?? 0, icon: 'people', color: '#10b981' },
+    { label: 'Kho 3000 Từ vựng', val: stats?.total_words ?? 0, icon: 'book', color: '#0ea5e9' },
+    { label: '25 Chủ đề Lộ trình', val: stats?.total_curriculum_terms ?? 0, sub: `${stats?.total_curriculum_topics ?? 25} chủ đề`, icon: 'map', color: '#14b8a6' },
+    { label: 'Ngữ pháp & Cụm từ', val: (stats?.total_grammars ?? 0) + (stats?.total_phrasal_verbs ?? 0), sub: `${stats?.total_grammars ?? 0} GP • ${stats?.total_phrasal_verbs ?? 0} PV`, icon: 'journal', color: '#f59e0b' },
+    { label: 'Lượt Quiz / Thi đấu', val: stats?.total_quizzes ?? 0, icon: 'trophy', color: '#ec4899' },
+    { label: 'Học hôm nay', val: stats?.today_active_users ?? 0, sub: `${stats?.today_reviews ?? 0} lượt ôn`, icon: 'flame', color: '#ef4444' },
+  ];
 
-  const handleToggleLock = async (userId) => {
-    try {
-      const res = await apiClient.post(`/api/admin/users/${userId}/toggle-lock`);
-      toast.info(res.data?.message || 'Đã cập nhật trạng thái người dùng.');
-      loadAll();
-    } catch {
-      toast.error('Không cập nhật được trạng thái tài khoản.');
-    }
-  };
-
-  const handleCloseRoom = async (roomId) => {
-    try {
-      await apiClient.post(`/api/admin/arena/rooms/${roomId}/close`);
-      toast.info('Đã đóng phòng Đấu trường.');
-      loadAll();
-    } catch {
-      toast.error('Không đóng được phòng.');
-    }
-  };
-
-  const handleBroadcast = async () => {
-    if (!broadcastTitle.trim() || !broadcastMsg.trim()) {
-      toast.warning('Nhập đầy đủ Tiêu đề & Nội dung thông báo.');
-      return;
-    }
-    setSending(true);
-    try {
-      await apiClient.post('/api/admin/notifications/broadcast', {
-        title: broadcastTitle.trim(),
-        message: broadcastMsg.trim(),
-        level: 'info',
-      });
-      toast.success('Đã phát thông báo tới toàn bộ người dùng Web & Mobile!');
-      setBroadcastTitle('');
-      setBroadcastMsg('');
-    } catch (err) {
-      toast.error(err?.response?.data?.message || 'Không gửi được thông báo.');
-    } finally {
-      setSending(false);
-    }
-  };
+  const subModules = ADMIN_MODULES.filter((m) => m.screen !== 'AdminDashboard' && m.check(auth));
 
   return (
-    <ScrollView
-      style={[styles.root, { backgroundColor: colors.bgMain }]}
-      contentContainerStyle={styles.content}
-      refreshControl={
-        <RefreshControl
-          refreshing={refreshing}
-          onRefresh={() => {
-            setRefreshing(true);
-            loadAll();
-          }}
-        />
-      }
+    <AdminShell
+      title="Tổng quan Dashboard"
+      subtitle="Trung tâm Quản trị Toàn diện OxVocab"
+      activeScreen="AdminDashboard"
+      navigation={navigation}
     >
-      <LearningNavHeader
-        badge="ADMIN QUICK SUITE"
-        title="Bảng quản trị nhanh trên Mobile"
-        subtitle="Đồng bộ trực tiếp với MySQL & hệ thống Web Admin"
-        onBack={() => navigation.goBack()}
-      />
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={styles.content}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => {
+              setRefreshing(true);
+              loadStats();
+            }}
+          />
+        }
+      >
+        {loading ? <ActivityIndicator color={colors.accent} size="large" style={{ marginVertical: 20 }} /> : null}
 
-      {loading ? (
-        <ActivityIndicator color={colors.accent} size="large" style={{ marginVertical: 20 }} />
-      ) : null}
-
-      {/* Thống kê tổng quan */}
-      {stats ? (
+        {/* KPI Cards Grid */}
         <View style={styles.kpiGrid}>
-          {[
-            { label: 'Tổng học viên', val: stats.total_users ?? stats.users_count ?? 0, color: colors.accentLight },
-            { label: 'Từ vựng', val: stats.total_vocabularies ?? stats.vocabularies_count ?? 3000, color: colors.info },
-            { label: 'Ngữ pháp', val: stats.total_grammars ?? stats.grammars_count ?? 0, color: colors.goldLight },
-            { label: 'Lượt Quiz', val: stats.total_quizzes ?? stats.quiz_count ?? 0, color: '#ec4899' },
-          ].map((k, idx) => (
+          {kpis.map((k, idx) => (
             <View key={idx} style={[styles.kpiCard, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
-              <Text style={[styles.kpiVal, { color: k.color }]}>{Number(k.val).toLocaleString('vi-VN')}</Text>
-              <Text style={[styles.kpiLbl, { color: colors.textSecondary }]}>{k.label}</Text>
+              <View style={styles.kpiTop}>
+                <View style={[styles.kpiIcon, { backgroundColor: `${k.color}20` }]}>
+                  <Ionicons name={k.icon} size={18} color={k.color} />
+                </View>
+                <Text style={[styles.kpiVal, { color: k.color }]}>
+                  {Number(k.val || 0).toLocaleString('vi-VN')}
+                </Text>
+              </View>
+              <Text style={[styles.kpiLabel, { color: colors.textPrimary }]}>{k.label}</Text>
+              {k.sub ? <Text style={[styles.kpiSub, { color: colors.textMuted }]}>{k.sub}</Text> : null}
             </View>
           ))}
         </View>
-      ) : null}
 
-      {/* Phát thông báo hệ thống */}
-      <View style={[styles.card, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
-        <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>Phát thông báo toàn hệ thống</Text>
-        <TextInput
-          value={broadcastTitle}
-          onChangeText={setBroadcastTitle}
-          placeholder="Tiêu đề thông báo..."
-          placeholderTextColor={colors.textMuted}
-          style={[styles.input, { backgroundColor: colors.bgSurface, borderColor: colors.border, color: colors.textPrimary }]}
-        />
-        <TextInput
-          value={broadcastMsg}
-          onChangeText={setBroadcastMsg}
-          multiline
-          placeholder="Nội dung gửi tới tất cả tài khoản Web & Mobile..."
-          placeholderTextColor={colors.textMuted}
-          style={[styles.input, { backgroundColor: colors.bgSurface, borderColor: colors.border, color: colors.textPrimary, minHeight: 72 }]}
-        />
-        <TouchableOpacity
-          onPress={handleBroadcast}
-          disabled={sending}
-          style={[styles.primaryBtn, { backgroundColor: colors.accent }]}
-        >
-          <Ionicons name="megaphone-outline" size={17} color="#FFFFFF" />
-          <Text style={styles.primaryText}>{sending ? 'Đang gửi...' : 'Phát thông báo'}</Text>
-        </TouchableOpacity>
-      </View>
+        {/* System XP Banner */}
+        <View style={[styles.xpBanner, { backgroundColor: colors.accentSoft, borderColor: colors.accentBorder }]}>
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontSize: 12, fontWeight: '800', color: colors.accentLight }}>
+              TỔNG XP TOÀN HỆ THỐNG • MỚI 7 NGÀY: +{stats?.new_users_7d ?? 0} HỌC VIÊN
+            </Text>
+            <Text style={{ fontSize: 22, fontWeight: '900', color: colors.textPrimary, marginTop: 2 }}>
+              {Number(stats?.total_system_xp ?? 0).toLocaleString('vi-VN')} XP • {stats?.open_arena_rooms ?? 0} phòng đang mở
+            </Text>
+          </View>
+          <Ionicons name="pulse" size={28} color={colors.accentLight} />
+        </View>
 
-      {/* Phòng Đấu trường đang hoạt động */}
-      <View style={[styles.card, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
-        <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>Phòng Đấu trường ({rooms.length})</Text>
-        {rooms.length === 0 ? (
-          <Text style={{ fontSize: 13, color: colors.textSecondary }}>Không có phòng nào đang mở.</Text>
-        ) : (
-          rooms.slice(0, 6).map((room) => (
-            <View key={room.id} style={[styles.rowItem, { borderBottomColor: colors.border }]}>
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.rowTitle, { color: colors.textPrimary }]}>
-                  {room.title || room.name} ({room.room_code || room.code})
-                </Text>
-                <Text style={[styles.rowSub, { color: colors.textSecondary }]}>
-                  Trạng thái: {room.status} • {room.participants_count || 0} người
-                </Text>
-              </View>
-              {room.status !== 'finished' && room.status !== 'closed' ? (
-                <TouchableOpacity
-                  onPress={() => handleCloseRoom(room.id)}
-                  style={[styles.smallBtn, { backgroundColor: colors.dangerSoft, borderColor: colors.dangerBorder }]}
-                >
-                  <Text style={{ fontSize: 12, fontWeight: '800', color: colors.danger }}>Đóng</Text>
-                </TouchableOpacity>
-              ) : null}
-            </View>
-          ))
-        )}
-      </View>
-
-      {/* Quản lý tài khoản gần đây */}
-      <View style={[styles.card, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
-        <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>Người dùng gần đây</Text>
-        {users.map((u) => (
-          <View key={u.id} style={[styles.rowItem, { borderBottomColor: colors.border }]}>
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.rowTitle, { color: colors.textPrimary }]}>
-                {u.name} ({u.role || 'user'})
-              </Text>
-              <Text style={[styles.rowSub, { color: colors.textSecondary }]}>
-                {u.email} • {u.xp_points || 0} XP
-              </Text>
-            </View>
+        {/* 10 Module Điều Hành Quản Trị (1-1 Parity với Web AdminLayout) */}
+        <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
+          10 Mô-đun Điều Hành Quản Trị
+        </Text>
+        <View style={styles.modGrid}>
+          {subModules.map((mod) => (
             <TouchableOpacity
-              onPress={() => handleToggleLock(u.id)}
-              style={[
-                styles.smallBtn,
-                {
-                  backgroundColor: u.is_locked ? colors.accentSoft : colors.dangerSoft,
-                  borderColor: u.is_locked ? colors.accentBorder : colors.dangerBorder,
-                },
-              ]}
+              key={mod.screen}
+              onPress={() => navigation.navigate(mod.screen)}
+              style={[styles.modCard, { backgroundColor: colors.bgCard, borderColor: colors.border }]}
             >
-              <Text style={{ fontSize: 11.5, fontWeight: '800', color: u.is_locked ? colors.accentLight : colors.danger }}>
-                {u.is_locked ? 'Mở khóa' : 'Khóa'}
+              <View style={[styles.modIcon, { backgroundColor: `${mod.color}20` }]}>
+                <Ionicons name={mod.icon} size={20} color={mod.color} />
+              </View>
+              <Text style={[styles.modLabel, { color: colors.textPrimary }]} numberOfLines={2}>
+                {mod.label}
+              </Text>
+              <Text style={[styles.modRoute, { color: colors.textMuted }]} numberOfLines={1}>
+                {mod.route}
               </Text>
             </TouchableOpacity>
+          ))}
+        </View>
+
+        {/* Hoạt động 7 ngày gần nhất */}
+        {Array.isArray(stats?.daily_growth) && stats.daily_growth.length > 0 ? (
+          <View style={[styles.card, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
+            <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>
+              Tăng trưởng 7 ngày qua
+            </Text>
+            {stats.daily_growth.map((d, idx) => (
+              <View key={idx} style={[styles.rowLine, { borderBottomColor: colors.border }]}>
+                <Text style={{ width: 62, fontSize: 12.5, fontWeight: '800', color: colors.textPrimary }}>
+                  {d.label || d.date}
+                </Text>
+                <Text style={{ flex: 1, fontSize: 12, color: colors.textSecondary }}>
+                  {d.active_users} học viên hoạt động • +{d.new_users} mới
+                </Text>
+                <Text style={{ fontSize: 12.5, fontWeight: '900', color: colors.accentLight }}>
+                  +{d.xp_earned} XP
+                </Text>
+              </View>
+            ))}
           </View>
-        ))}
-      </View>
-    </ScrollView>
+        ) : null}
+
+        {/* Top học viên chăm chỉ nhất */}
+        {Array.isArray(stats?.top_learners) && stats.top_learners.length > 0 ? (
+          <View style={[styles.card, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
+            <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>
+              Top Học viên Tiêu biểu
+            </Text>
+            {stats.top_learners.map((u, idx) => (
+              <View key={u.id || idx} style={[styles.rowLine, { borderBottomColor: colors.border }]}>
+                <Text style={{ width: 28, fontSize: 13, fontWeight: '900', color: colors.goldLight }}>
+                  #{idx + 1}
+                </Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: 13.5, fontWeight: '800', color: colors.textPrimary }} numberOfLines={1}>
+                    {u.name}
+                  </Text>
+                  <Text style={{ fontSize: 11, color: colors.textMuted }} numberOfLines={1}>
+                    {u.mastered_count} từ • 🔥 {u.streak_days} ngày
+                  </Text>
+                </View>
+                <Text style={{ fontSize: 13, fontWeight: '900', color: colors.accentLight }}>
+                  {Number(u.xp_points ?? 0).toLocaleString('vi-VN')} XP
+                </Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
+      </ScrollView>
+    </AdminShell>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1 },
-  content: { padding: 14, paddingBottom: 36, gap: 14 },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
-  warnText: { fontSize: 15, fontWeight: '800', textAlign: 'center' },
-  kpiGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  kpiCard: { width: '48.3%', borderRadius: 16, borderWidth: 1, padding: 14 },
-  kpiVal: { fontSize: 22, fontWeight: '900' },
-  kpiLbl: { fontSize: 12.5, marginTop: 2 },
-  card: { borderRadius: 18, borderWidth: 1, padding: 15, gap: 10 },
-  cardTitle: { fontSize: 15.5, fontWeight: '800' },
-  input: { borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14 },
-  primaryBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    borderRadius: 12,
-    paddingVertical: 12,
-  },
-  primaryText: { color: '#FFFFFF', fontSize: 13.5, fontWeight: '800' },
-  rowItem: {
+  content: { padding: 14, paddingBottom: 36, gap: 12 },
+  kpiGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 9 },
+  kpiCard: { width: '48.6%', borderRadius: 15, borderWidth: 1, padding: 12, gap: 4 },
+  kpiTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  kpiIcon: { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  kpiVal: { fontSize: 19, fontWeight: '900' },
+  kpiLabel: { fontSize: 12.5, fontWeight: '800', marginTop: 4 },
+  kpiSub: { fontSize: 11 },
+  xpBanner: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    paddingVertical: 10,
-    borderBottomWidth: 1,
+    borderWidth: 1,
+    borderRadius: 15,
+    padding: 13,
   },
-  rowTitle: { fontSize: 13.5, fontWeight: '800' },
-  rowSub: { fontSize: 12, marginTop: 2 },
-  smallBtn: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 10, borderWidth: 1 },
+  sectionTitle: { fontSize: 16, fontWeight: '900', marginTop: 4 },
+  modGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 9 },
+  modCard: { width: '48.6%', borderRadius: 15, borderWidth: 1, padding: 12, gap: 5 },
+  modIcon: { width: 36, height: 36, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  modLabel: { fontSize: 13.5, fontWeight: '800' },
+  modRoute: { fontSize: 10.5 },
+  card: { borderRadius: 16, borderWidth: 1, padding: 13, gap: 6 },
+  cardTitle: { fontSize: 14.5, fontWeight: '900', marginBottom: 4 },
+  rowLine: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8, borderBottomWidth: 1 },
 });

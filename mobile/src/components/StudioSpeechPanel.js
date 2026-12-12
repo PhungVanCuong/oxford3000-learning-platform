@@ -13,6 +13,7 @@ import * as Haptics from 'expo-haptics';
 import { useTheme } from '../context/ThemeContext';
 import { useSpeech } from '../hooks/useSpeech';
 import { useToast } from '../hooks/useToast';
+import { normalizeFlashcard } from '../utils/normalizers';
 
 export default function StudioSpeechPanel({
   items = [],
@@ -33,9 +34,11 @@ export default function StudioSpeechPanel({
   const recorder = useAudioRecorder(RecordingPresets.HIGH_QUALITY);
   const recorderState = useAudioRecorderState(recorder);
 
-  const curItem = items[index] || null;
-  const wordText = String(curItem?.word || curItem?.english || curItem?.term || curItem?.sentence || '').trim();
-  const ipaText = String(curItem?.ipa || curItem?.phonetic || '').trim();
+  const curItem = items[Math.min(index, Math.max(0, items.length - 1))] || null;
+  const normCard = curItem ? normalizeFlashcard(curItem) : null;
+  const wordText = String(normCard?.word || curItem?.sentence || curItem?.content || '').trim();
+  const ipaText = String(normCard?.ipa || '').trim();
+  const meaningText = String(normCard?.meaningVi || '').trim();
   const recordedUri = recordingsByIdx[index] || null;
   const score = scoresByIdx[index] || null;
 
@@ -148,6 +151,11 @@ export default function StudioSpeechPanel({
       <View style={styles.centerWord}>
         <Text style={[styles.word, { color: colors.textPrimary }]}>{wordText}</Text>
         {ipaText ? <Text style={[styles.ipa, { color: colors.accentLight }]}>{ipaText}</Text> : null}
+        {meaningText ? (
+          <Text style={{ fontSize: 13.5, fontWeight: '700', color: colors.textSecondary, textAlign: 'center', marginTop: 2 }}>
+            {meaningText}
+          </Text>
+        ) : null}
         <Text style={[styles.meaning, { color: colors.textSecondary }]}>
           {curItem.meaning || curItem.meaning_vi || ''}
         </Text>

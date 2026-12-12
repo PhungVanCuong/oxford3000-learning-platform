@@ -4,23 +4,26 @@ import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { useTheme } from '../context/ThemeContext';
 import { useSpeech } from '../hooks/useSpeech';
+import { normalizeFlashcard } from '../utils/normalizers';
 
 function buildQuestionsFromWords(words = [], count = 8) {
-  const valid = words.filter((w) => (w.word || w.english) && (w.meaning || w.meaning_vi));
+  const valid = (Array.isArray(words) ? words : [])
+    .map((w, i) => normalizeFlashcard(w, { fallbackId: `sq_${i}` }))
+    .filter((w) => w && w.word && w.meaningVi);
   if (valid.length === 0) return [];
   const shuffled = [...valid].sort(() => Math.random() - 0.5).slice(0, Math.min(count, valid.length));
   return shuffled.map((item, idx) => {
-    const correct = item.meaning || item.meaning_vi;
+    const correct = item.meaningVi;
     const distractors = valid
-      .filter((other) => (other.meaning || other.meaning_vi) !== correct)
+      .filter((other) => other.meaningVi !== correct)
       .sort(() => Math.random() - 0.5)
       .slice(0, 3)
-      .map((d) => d.meaning || d.meaning_vi);
+      .map((d) => d.meaningVi);
     const options = Array.from(new Set([correct, ...distractors])).sort(() => Math.random() - 0.5);
     return {
       id: item.id || `sq_${idx}`,
-      word: item.word || item.english,
-      ipa: item.ipa || item.phonetic || '',
+      word: item.word,
+      ipa: item.ipa || '',
       correct,
       options,
     };

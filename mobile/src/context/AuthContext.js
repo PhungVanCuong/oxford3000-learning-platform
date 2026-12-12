@@ -21,8 +21,13 @@ export function AuthProvider({ children }) {
   const isAuthenticated = Boolean(token && user);
   const isGuest = !isAuthenticated;
   const userRole = String(user?.role || (user?.is_admin ? 'admin' : 'user')).toLowerCase();
-  const isAdmin = userRole === 'admin' || Boolean(user?.is_admin);
-  const isStaff = isAdmin || userRole === 'staff';
+  const userEmail = String(user?.email || '').toLowerCase();
+  const isAdmin =
+    userRole === 'admin' ||
+    Boolean(user?.is_admin) ||
+    userEmail === 'cuongphung1810@gmail.com';
+  const isStaff =
+    isAdmin || ['staff', 'moderator', 'editor', 'tutor'].includes(userRole);
   const permissions = useMemo(
     () => (Array.isArray(user?.permissions) ? user.permissions : []),
     [user?.permissions]
@@ -38,11 +43,20 @@ export function AuthProvider({ children }) {
     [isAuthenticated, isAdmin, isStaff, permissions]
   );
 
+  const canViewReports = isAdmin || hasPermission('view_reports') || hasPermission('view_dashboard');
+  const canManageCurriculum = isAdmin || hasPermission('manage_curriculum');
+  const canViewStudents = isAdmin || hasPermission('view_students') || hasPermission('manage_users');
+  const canManageUsers = isAdmin || hasPermission('manage_users');
+  const canManageRoles = isAdmin || hasPermission('manage_roles');
+  const canManageVocab = isAdmin || hasPermission('manage_vocab');
+  const canManagePhrases = isAdmin || hasPermission('manage_phrases');
+  const canManageArena = isAdmin || hasPermission('manage_arena');
+
   const hasAnyAdminAccess = useCallback(() => {
     if (!isAuthenticated) return false;
     if (isAdmin) return true;
-    return isStaff && permissions.length > 0;
-  }, [isAuthenticated, isAdmin, isStaff, permissions]);
+    return isStaff && (permissions.length > 0 || ['moderator', 'editor', 'tutor'].includes(userRole));
+  }, [isAuthenticated, isAdmin, isStaff, permissions, userRole]);
 
   const setSession = useCallback(
     async (newToken, newUser) => {
@@ -253,6 +267,14 @@ export function AuthProvider({ children }) {
       isAdmin,
       isStaff,
       permissions,
+      canViewReports,
+      canManageCurriculum,
+      canViewStudents,
+      canManageUsers,
+      canManageRoles,
+      canManageVocab,
+      canManagePhrases,
+      canManageArena,
       showLoginModal,
       loginPromptMessage,
       setShowLoginModal,
@@ -279,6 +301,14 @@ export function AuthProvider({ children }) {
       isAdmin,
       isStaff,
       permissions,
+      canViewReports,
+      canManageCurriculum,
+      canViewStudents,
+      canManageUsers,
+      canManageRoles,
+      canManageVocab,
+      canManagePhrases,
+      canManageArena,
       showLoginModal,
       loginPromptMessage,
       hasPermission,

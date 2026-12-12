@@ -134,7 +134,7 @@ export default function VocabularyNotebookScreen({ navigation }) {
       {loading ? (
         <ActivityIndicator color={colors.accent} style={{ marginVertical: 20 }} />
       ) : viewMode === 'flashcard' ? (
-        <FlashcardLearning title="Sổ tay cá nhân" words={words} />
+        <FlashcardLearning deckKey="notebook_all" title="Sổ tay cá nhân" words={words} />
       ) : words.length === 0 ? (
         <View style={[styles.emptyCard, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
           <Text style={{ color: colors.textSecondary, textAlign: 'center' }}>

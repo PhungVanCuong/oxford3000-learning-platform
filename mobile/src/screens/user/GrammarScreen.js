@@ -19,6 +19,7 @@ export default function GrammarScreen({ navigation }) {
   const { colors } = useTheme();
   const [grammars, setGrammars] = useState([]);
   const [search, setSearch] = useState('');
+  const [selectedLevel, setSelectedLevel] = useState('ALL');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -40,6 +41,7 @@ export default function GrammarScreen({ navigation }) {
   }, []);
 
   const filtered = grammars.filter((g) => {
+    if (selectedLevel !== 'ALL' && String(g.level || '').toUpperCase() !== selectedLevel) return false;
     if (!search.trim()) return true;
     const q = search.trim().toLowerCase();
     return (
@@ -80,6 +82,27 @@ export default function GrammarScreen({ navigation }) {
           style={[styles.input, { color: colors.textPrimary }]}
         />
       </View>
+
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 7, paddingVertical: 2 }}>
+        {['ALL', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'].map((lvl) => (
+          <TouchableOpacity
+            key={lvl}
+            onPress={() => setSelectedLevel(lvl)}
+            style={{
+              paddingHorizontal: 13,
+              paddingVertical: 7,
+              borderRadius: 999,
+              borderWidth: 1,
+              backgroundColor: selectedLevel === lvl ? colors.accent : colors.bgCard,
+              borderColor: selectedLevel === lvl ? colors.accent : colors.border,
+            }}
+          >
+            <Text style={{ fontSize: 12, fontWeight: '800', color: selectedLevel === lvl ? '#FFFFFF' : colors.textPrimary }}>
+              {lvl === 'ALL' ? `Tất cả (${grammars.length})` : lvl}
+            </Text>
+          </TouchableOpacity>
+        ))}
+      </ScrollView>
 
       {loading ? (
         <ActivityIndicator color={colors.accent} size="large" style={{ marginVertical: 26 }} />

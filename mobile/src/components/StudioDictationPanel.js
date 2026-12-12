@@ -5,6 +5,7 @@ import * as Haptics from 'expo-haptics';
 import { useTheme } from '../context/ThemeContext';
 import { useSpeech } from '../hooks/useSpeech';
 import { diffDictationWords } from '../utils/dictationDiff';
+import { normalizeFlashcard } from '../utils/normalizers';
 
 export default function StudioDictationPanel({
   items = [],
@@ -20,10 +21,29 @@ export default function StudioDictationPanel({
   const [checkedResult, setCheckedResult] = useState(null);
   const [showHint, setShowHint] = useState(false);
 
-  const curItem = items[index] || null;
+  const safeIndex = Math.min(index, Math.max(0, items.length - 1));
+  const curItem = items[safeIndex] || null;
+  const normCard = useMemo(() => (curItem ? normalizeFlashcard(curItem) : null), [curItem]);
   const targetSentence = useMemo(
-    () => String(curItem?.sentence || curItem?.example || curItem?.word || curItem?.english || '').trim(),
-    [curItem]
+    () =>
+      String(
+        curItem?.content ||
+          curItem?.sentence ||
+          normCard?.exampleEn ||
+          normCard?.word ||
+          ''
+      ).trim(),
+    [curItem, normCard]
+  );
+  const viHintText = useMemo(
+    () =>
+      String(
+        curItem?.vietnamese ||
+          normCard?.exampleVi ||
+          normCard?.meaningVi ||
+          ''
+      ).trim(),
+    [curItem, normCard]
   );
 
   const handlePlay = () => {
@@ -101,9 +121,9 @@ export default function StudioDictationPanel({
         <Text style={[styles.playBigText, { color: colors.info }]}>Nghe câu / từ chuẩn US</Text>
       </TouchableOpacity>
 
-      {curItem.meaning || curItem.meaning_vi || curItem.example_vi ? (
+      {viHintText ? (
         <Text style={[styles.viHint, { color: colors.textSecondary }]}>
-          Nghĩa gợi ý: {curItem.example_vi || curItem.meaning || curItem.meaning_vi}
+          Nghĩa gợi ý: {viHintText}
         </Text>
       ) : null}
 
