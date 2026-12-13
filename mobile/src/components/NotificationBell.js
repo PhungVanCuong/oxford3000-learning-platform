@@ -20,13 +20,13 @@ import { formatRelativeTime } from '../utils/formatters';
 const FILTER_TABS = [
   { key: 'all', label: 'Tất cả' },
   { key: 'unread', label: 'Chưa đọc' },
-  { key: 'xp_learning', label: 'XP & Bài học' },
+  { key: 'xp_learning', label: 'XP & Học' },
   { key: 'edit', label: 'Chỉnh sửa' },
   { key: 'system', label: 'Hệ thống' },
 ];
 
 export default function NotificationBell({ onNavigateHistory, onNavigateAction }) {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const { isAuthenticated } = useAuth();
   const insets = useSafeAreaInsets();
   const {
@@ -84,17 +84,21 @@ export default function NotificationBell({ onNavigateHistory, onNavigateAction }
     return Number(countsByCategory[key] || 0);
   };
 
+  const cardBg = isDark ? '#12211e' : '#FFFFFF';
+  const unreadBg = isDark ? '#19302b' : '#F0FDF4';
+  const readBg = isDark ? '#0f1c19' : '#F8FAFC';
+
   return (
     <>
       <TouchableOpacity
         onPress={handleOpen}
-        hitSlop={8}
+        hitSlop={6}
         style={[styles.bellBtn, { backgroundColor: colors.bgSurface, borderColor: colors.border }]}
       >
         <Animated.View style={{ transform: [{ scale: pulseScale }] }}>
           <Ionicons
             name={unreadCount > 0 ? 'notifications' : 'notifications-outline'}
-            size={18}
+            size={17}
             color={unreadCount > 0 ? colors.goldLight : colors.textPrimary}
           />
         </Animated.View>
@@ -105,61 +109,58 @@ export default function NotificationBell({ onNavigateHistory, onNavigateAction }
         ) : null}
       </TouchableOpacity>
 
-      <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
-        <View style={[styles.overlay, { backgroundColor: colors.bgOverlay }]}>
+      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
+        <View style={[styles.overlay, { paddingBottom: Math.max(insets.bottom + 12, 20) }]}>
           <Pressable style={StyleSheet.absoluteFill} onPress={() => setOpen(false)} />
-          <View
-            style={[
-              styles.sheet,
-              {
-                backgroundColor: colors.bgCard,
-                borderColor: colors.border,
-                paddingBottom: Math.max(insets.bottom, 12),
-              },
-            ]}
-          >
-            {/* 1. Header cố định */}
-            <View style={[styles.sheetHeader, { borderBottomColor: colors.border }]}>
-              <View style={{ flex: 1 }}>
-                <View style={styles.titleLine}>
-                  <Text style={[styles.sheetTitle, { color: colors.textPrimary }]}>Thông báo</Text>
-                  {unreadCount > 0 ? (
-                    <View style={styles.newPill}>
-                      <Text style={styles.newPillText}>{unreadCount} mới</Text>
-                    </View>
-                  ) : null}
-                </View>
-                <Text style={[styles.sheetSub, { color: colors.textSecondary }]} numberOfLines={1}>
-                  Đồng bộ XP, bài học & chỉnh sửa theo thời gian thực
-                </Text>
+          <View style={[styles.popoverCard, { backgroundColor: cardBg, borderColor: colors.border }]}>
+            {/* Tầng 1: Header siêu gọn 1 hàng */}
+            <View style={[styles.header, { borderBottomColor: colors.border }]}>
+              <View style={styles.titleWrap}>
+                <Ionicons name="notifications" size={16} color={colors.accentLight} />
+                <Text style={[styles.title, { color: colors.textPrimary }]}>Thông báo</Text>
+                {unreadCount > 0 ? (
+                  <View style={styles.newPill}>
+                    <Text style={styles.newPillText}>{unreadCount > 99 ? '99+' : unreadCount} mới</Text>
+                  </View>
+                ) : null}
               </View>
 
-              <TouchableOpacity
-                onPress={markAllRead}
-                style={[styles.headerActionBtn, { borderColor: colors.accentBorder, backgroundColor: colors.accentSoft }]}
-              >
-                <Ionicons name="checkmark-done" size={15} color={colors.accentLight} />
-                <Text style={[styles.headerActionText, { color: colors.accentLight }]}>Đọc tất cả</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                onPress={() => setOpen(false)}
-                style={[styles.closeBtn, { backgroundColor: colors.bgSurface, borderColor: colors.border }]}
-              >
-                <Ionicons name="close" size={18} color={colors.textSecondary} />
-              </TouchableOpacity>
+              <View style={styles.headerActions}>
+                <TouchableOpacity
+                  onPress={markAllRead}
+                  hitSlop={4}
+                  style={[styles.iconAction, { backgroundColor: colors.accentSoft, borderColor: colors.accentBorder }]}
+                >
+                  <Ionicons name="checkmark-done" size={14} color={colors.accentLight} />
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={clearRead}
+                  hitSlop={4}
+                  style={[styles.iconAction, { backgroundColor: colors.bgSurface, borderColor: colors.border }]}
+                >
+                  <Ionicons name="trash-bin-outline" size={14} color={colors.textSecondary} />
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => setOpen(false)}
+                  hitSlop={4}
+                  style={[styles.iconAction, { backgroundColor: colors.bgSurface, borderColor: colors.border }]}
+                >
+                  <Ionicons name="close" size={15} color={colors.textSecondary} />
+                </TouchableOpacity>
+              </View>
             </View>
 
-            {/* 2. Thanh filter pills chống co ép flexShrink: 0 */}
-            <View style={[styles.filterBarWrap, { borderBottomColor: colors.border }]}>
+            {/* Tầng 2: Thanh Tab lọc nhỏ gọn, flexShrink: 0 chống co ép tuyệt đối */}
+            <View style={[styles.filterBar, { borderBottomColor: colors.border }]}>
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.filterBarContent}
+                contentContainerStyle={styles.filterContent}
               >
                 {FILTER_TABS.map((tab) => {
                   const active = activeCategory === tab.key;
-                  const count = getTabCount(tab.key);
+                  const cnt = getTabCount(tab.key);
+                  const displayCnt = cnt > 99 ? '99+' : cnt;
                   return (
                     <TouchableOpacity
                       key={tab.key}
@@ -172,9 +173,9 @@ export default function NotificationBell({ onNavigateHistory, onNavigateAction }
                         },
                       ]}
                     >
-                      <Text style={[styles.filterPillText, { color: active ? '#FFFFFF' : colors.textSecondary }]}>
+                      <Text style={[styles.filterText, { color: active ? '#FFFFFF' : colors.textSecondary }]}>
                         {tab.label}
-                        {count > 0 ? ` (${count})` : ''}
+                        {cnt > 0 ? ` (${displayCnt})` : ''}
                       </Text>
                     </TouchableOpacity>
                   );
@@ -182,14 +183,14 @@ export default function NotificationBell({ onNavigateHistory, onNavigateAction }
               </ScrollView>
             </View>
 
-            {/* 3. Thân cuộn danh sách thông báo */}
-            <ScrollView style={styles.listScroll} contentContainerStyle={styles.listContent}>
+            {/* Tầng 3: Danh sách cuộn độc lập */}
+            <ScrollView style={styles.listScroll} contentContainerStyle={styles.listContent} showsVerticalScrollIndicator={false}>
               {!isAuthenticated ? (
                 <View style={styles.emptyBox}>
-                  <Ionicons name="notifications-off-outline" size={34} color={colors.textMuted} />
-                  <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>Chưa đăng nhập tài khoản</Text>
+                  <Ionicons name="notifications-off-outline" size={28} color={colors.textMuted} />
+                  <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>Chưa đăng nhập</Text>
                   <Text style={[styles.emptyDesc, { color: colors.textSecondary }]}>
-                    Đăng nhập để đồng bộ thông báo thưởng XP, hoàn thành chặng và đấu trường giữa Mobile & Web.
+                    Đăng nhập để đồng bộ thông báo thưởng XP & bài học.
                   </Text>
                 </View>
               ) : isLoading && items.length === 0 ? (
@@ -198,75 +199,73 @@ export default function NotificationBell({ onNavigateHistory, onNavigateAction }
                 </View>
               ) : items.length === 0 ? (
                 <View style={styles.emptyBox}>
-                  <Ionicons name="sparkles-outline" size={32} color={colors.accentLight} />
-                  <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>Chưa có thông báo nào</Text>
+                  <Ionicons name="sparkles-outline" size={26} color={colors.accentLight} />
+                  <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>Không có thông báo</Text>
                   <Text style={[styles.emptyDesc, { color: colors.textSecondary }]}>
-                    Mọi tiến độ Thẻ 3D, Quiz, Nghe viết và phần thưởng XP sẽ xuất hiện tại đây.
+                    Các thông báo XP, bài học và hệ thống sẽ hiển thị gọn tại đây.
                   </Text>
                 </View>
               ) : (
-                items.map((item) => {
-                  const changes = Array.isArray(item.metadata?.changes) ? item.metadata.changes : [];
-                  return (
-                    <TouchableOpacity
-                      key={item.id}
-                      onPress={() => {
-                        markRead(item.id);
-                        if (item.action_url && onNavigateAction) {
-                          setOpen(false);
-                          onNavigateAction(item.action_url);
-                        }
-                      }}
-                      activeOpacity={0.85}
+                items.map((item) => (
+                  <TouchableOpacity
+                    key={item.id}
+                    onPress={() => {
+                      markRead(item.id);
+                      if (item.action_url && onNavigateAction) {
+                        setOpen(false);
+                        onNavigateAction(item.action_url);
+                      }
+                    }}
+                    activeOpacity={0.85}
+                    style={[
+                      styles.itemRow,
+                      {
+                        backgroundColor: item.is_read ? readBg : unreadBg,
+                        borderColor: item.is_read ? colors.border : colors.accentBorder,
+                      },
+                    ]}
+                  >
+                    <View
                       style={[
-                        styles.itemCard,
-                        {
-                          backgroundColor: item.is_read ? colors.bgMain : colors.bgSurface,
-                          borderColor: item.is_read ? colors.border : colors.accentBorder,
-                        },
+                        styles.itemIcon,
+                        { backgroundColor: item.xp_amount > 0 ? colors.goldSoft : colors.accentSoft },
                       ]}
                     >
-                      <View style={[styles.itemIcon, { backgroundColor: colors.goldSoft }]}>
-                        <Ionicons
-                          name={item.xp_amount > 0 ? 'flash' : item.category === 'edit' ? 'create' : 'notifications'}
-                          size={16}
-                          color={item.xp_amount > 0 ? colors.goldLight : colors.accentLight}
-                        />
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <View style={styles.itemTopRow}>
-                          <Text style={[styles.itemTitle, { color: colors.textPrimary }]} numberOfLines={2}>
-                            {item.title}
-                          </Text>
-                          {Number(item.xp_amount || 0) > 0 ? (
-                            <View style={[styles.itemXpBadge, { backgroundColor: colors.gold }]}>
-                              <Text style={styles.itemXpText}>+{item.xp_amount} XP</Text>
-                            </View>
-                          ) : null}
-                        </View>
-                        <Text style={[styles.itemMsg, { color: colors.textSecondary }]}>{item.message}</Text>
+                      <Ionicons
+                        name={item.xp_amount > 0 ? 'flash' : item.category === 'edit' ? 'create' : 'notifications'}
+                        size={14}
+                        color={item.xp_amount > 0 ? colors.goldLight : colors.accentLight}
+                      />
+                    </View>
 
-                        {changes.slice(0, 3).map((ch, idx) => (
-                          <Text key={idx} style={[styles.diffLine, { color: colors.info }]}>
-                            • {ch.field}: {ch.old ?? '-'} → {ch.new ?? '-'}
-                          </Text>
-                        ))}
-
-                        <View style={styles.itemMetaRow}>
-                          <Text style={[styles.itemTime, { color: colors.textMuted }]}>
-                            {formatRelativeTime(item.created_at || item.time_ago)}
-                          </Text>
-                          <View style={styles.itemTools}>
-                            {!item.is_read ? <View style={[styles.unreadDot, { backgroundColor: colors.accent }]} /> : null}
-                            <TouchableOpacity onPress={() => removeNotification(item.id)} hitSlop={8}>
-                              <Ionicons name="trash-outline" size={14} color={colors.textMuted} />
-                            </TouchableOpacity>
+                    <View style={{ flex: 1, gap: 2 }}>
+                      <View style={styles.itemHead}>
+                        <Text style={[styles.itemTitle, { color: colors.textPrimary }]} numberOfLines={1}>
+                          {item.title}
+                        </Text>
+                        {Number(item.xp_amount || 0) > 0 ? (
+                          <View style={[styles.xpTag, { backgroundColor: colors.gold }]}>
+                            <Text style={styles.xpTagText}>+{item.xp_amount} XP</Text>
                           </View>
+                        ) : null}
+                      </View>
+                      <Text style={[styles.itemMsg, { color: colors.textSecondary }]} numberOfLines={2}>
+                        {item.message}
+                      </Text>
+                      <View style={styles.itemMeta}>
+                        <Text style={[styles.timeText, { color: colors.textMuted }]}>
+                          {formatRelativeTime(item.created_at || item.time_ago)}
+                        </Text>
+                        <View style={styles.rowTools}>
+                          {!item.is_read ? <View style={[styles.dot, { backgroundColor: colors.accent }]} /> : null}
+                          <TouchableOpacity onPress={() => removeNotification(item.id)} hitSlop={8}>
+                            <Ionicons name="trash-outline" size={13} color={colors.textMuted} />
+                          </TouchableOpacity>
                         </View>
                       </View>
-                    </TouchableOpacity>
-                  );
-                })
+                    </View>
+                  </TouchableOpacity>
+                ))
               )}
 
               {hasMore ? (
@@ -278,31 +277,34 @@ export default function NotificationBell({ onNavigateHistory, onNavigateAction }
                   {isLoadingMore ? (
                     <ActivityIndicator size="small" color={colors.accent} />
                   ) : (
-                    <Text style={[styles.loadMoreText, { color: colors.accentLight }]}>Xem thêm thông báo cũ</Text>
+                    <Text style={{ fontSize: 12, fontWeight: '800', color: colors.accentLight }}>Xem thêm thông báo cũ</Text>
                   )}
                 </TouchableOpacity>
               ) : null}
             </ScrollView>
 
-            {/* 4. Footer cố định */}
-            <View style={[styles.sheetFooter, { borderTopColor: colors.border }]}>
-              <TouchableOpacity
-                onPress={clearRead}
-                style={[styles.footerSecondary, { borderColor: colors.border, backgroundColor: colors.bgSurface }]}
-              >
-                <Ionicons name="trash-bin-outline" size={15} color={colors.textSecondary} />
-                <Text style={[styles.footerSecText, { color: colors.textSecondary }]}>Xóa đã đọc</Text>
-              </TouchableOpacity>
-
+            {/* Tầng 4: Footer 1 dòng thanh mảnh */}
+            <View style={[styles.footer, { borderTopColor: colors.border }]}>
               <TouchableOpacity
                 onPress={() => {
                   setOpen(false);
                   onNavigateHistory?.();
                 }}
-                style={[styles.footerPrimary, { backgroundColor: colors.accent }]}
+                style={[styles.footerBtn, { backgroundColor: colors.accentSoft, borderColor: colors.accentBorder }]}
               >
-                <Ionicons name="time-outline" size={16} color="#FFFFFF" />
-                <Text style={styles.footerPrimaryText}>Lịch sử học tập →</Text>
+                <Ionicons name="time-outline" size={14} color={colors.accentLight} />
+                <Text style={{ fontSize: 12, fontWeight: '800', color: colors.accentLight }}>Lịch sử học tập</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                onPress={() => {
+                  setActiveCategory('all');
+                  fetchNotifications({ category: 'all', limit: 25 });
+                }}
+                style={[styles.footerBtn, { backgroundColor: colors.bgSurface, borderColor: colors.border }]}
+              >
+                <Ionicons name="list-outline" size={14} color={colors.textPrimary} />
+                <Text style={{ fontSize: 12, fontWeight: '800', color: colors.textPrimary }}>Xem tất cả</Text>
               </TouchableOpacity>
             </View>
           </View>
@@ -314,250 +316,144 @@ export default function NotificationBell({ onNavigateHistory, onNavigateAction }
 
 const styles = StyleSheet.create({
   bellBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 11,
+    width: 32,
+    height: 32,
+    borderRadius: 10,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
+    position: 'relative',
   },
   badge: {
     position: 'absolute',
     top: -4,
     right: -4,
-    minWidth: 18,
-    height: 18,
-    borderRadius: 9,
-    paddingHorizontal: 4,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
     backgroundColor: '#ef4444',
+    paddingHorizontal: 3,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  badgeText: {
-    color: '#FFFFFF',
-    fontSize: 10,
-    fontWeight: '900',
-  },
+  badgeText: { color: '#FFFFFF', fontSize: 9, fontWeight: '900' },
+
   overlay: {
     flex: 1,
+    backgroundColor: 'rgba(5, 12, 10, 0.56)',
     justifyContent: 'flex-end',
+    paddingHorizontal: 10,
   },
-  sheet: {
-    height: '84%',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    borderTopWidth: 1,
-    borderLeftWidth: 1,
-    borderRightWidth: 1,
+  popoverCard: {
+    height: '66%',
+    maxHeight: 520,
+    minHeight: 320,
+    borderRadius: 20,
+    borderWidth: 1,
     overflow: 'hidden',
+    flexDirection: 'column',
   },
-  sheetHeader: {
+  header: {
     flexShrink: 0,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
+    justifyContent: 'space-between',
+    paddingHorizontal: 13,
+    paddingVertical: 11,
     borderBottomWidth: 1,
   },
-  titleLine: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  sheetTitle: {
-    fontSize: 17,
-    fontWeight: '800',
-  },
+  titleWrap: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  title: { fontSize: 15, fontWeight: '900' },
   newPill: {
     backgroundColor: '#ef4444',
-    paddingHorizontal: 8,
+    paddingHorizontal: 7,
     paddingVertical: 2,
     borderRadius: 999,
   },
-  newPillText: {
-    color: '#FFFFFF',
-    fontSize: 11,
-    fontWeight: '800',
-  },
-  sheetSub: {
-    fontSize: 12,
-    marginTop: 2,
-  },
-  headerActionBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-    borderRadius: 999,
-    borderWidth: 1,
-  },
-  headerActionText: {
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  closeBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+  newPillText: { color: '#FFFFFF', fontSize: 10, fontWeight: '800' },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  iconAction: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  filterBarWrap: {
+
+  filterBar: {
     flexShrink: 0,
     borderBottomWidth: 1,
+    paddingVertical: 8,
   },
-  filterBarContent: {
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    gap: 8,
+  filterContent: {
+    paddingHorizontal: 12,
+    gap: 6,
     alignItems: 'center',
   },
   filterPill: {
-    flexShrink: 0,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
     borderRadius: 999,
     borderWidth: 1,
   },
-  filterPillText: {
-    fontSize: 12.5,
-    fontWeight: '700',
-  },
-  listScroll: {
-    flex: 1,
-  },
-  listContent: {
-    padding: 14,
-    gap: 10,
-  },
-  emptyBox: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 42,
-    paddingHorizontal: 20,
-    gap: 8,
-  },
-  emptyTitle: {
-    fontSize: 15,
-    fontWeight: '800',
-  },
-  emptyDesc: {
-    fontSize: 13,
-    textAlign: 'center',
-    lineHeight: 19,
-  },
-  itemCard: {
-    flexDirection: 'row',
-    gap: 10,
-    borderRadius: 14,
-    borderWidth: 1,
-    padding: 12,
-  },
-  itemIcon: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  itemTopRow: {
+  filterText: { fontSize: 11.5, fontWeight: '800' },
+
+  listScroll: { flex: 1, minHeight: 0 },
+  listContent: { padding: 10, gap: 7 },
+  emptyBox: { alignItems: 'center', justifyContent: 'center', paddingVertical: 32, gap: 6 },
+  emptyTitle: { fontSize: 14, fontWeight: '800' },
+  emptyDesc: { fontSize: 12, textAlign: 'center', paddingHorizontal: 16 },
+
+  itemRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    gap: 8,
-    marginBottom: 4,
-  },
-  itemTitle: {
-    flex: 1,
-    fontSize: 13.5,
-    fontWeight: '800',
-  },
-  itemXpBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 999,
-  },
-  itemXpText: {
-    color: '#151e1d',
-    fontSize: 10.5,
-    fontWeight: '900',
-  },
-  itemMsg: {
-    fontSize: 12.5,
-    lineHeight: 18,
-  },
-  diffLine: {
-    fontSize: 11.5,
-    fontWeight: '600',
-    marginTop: 3,
-  },
-  itemMetaRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: 8,
-  },
-  itemTime: {
-    fontSize: 11,
-  },
-  itemTools: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  unreadDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-  },
-  loadMoreBtn: {
-    paddingVertical: 11,
+    gap: 9,
     borderRadius: 12,
     borderWidth: 1,
+    padding: 9,
+  },
+  itemIcon: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
     alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 1,
   },
-  loadMoreText: {
-    fontSize: 13,
-    fontWeight: '700',
+  itemHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 6 },
+  itemTitle: { flex: 1, fontSize: 12.5, fontWeight: '800' },
+  xpTag: { paddingHorizontal: 6, paddingVertical: 1.5, borderRadius: 999 },
+  xpTagText: { color: '#151e1d', fontSize: 10, fontWeight: '900' },
+  itemMsg: { fontSize: 11.5, lineHeight: 16 },
+  itemMeta: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 2 },
+  timeText: { fontSize: 10.5 },
+  rowTools: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  dot: { width: 7, height: 7, borderRadius: 3.5 },
+  loadMoreBtn: {
+    borderRadius: 10,
+    borderWidth: 1,
+    paddingVertical: 8,
+    alignItems: 'center',
+    marginTop: 2,
   },
-  sheetFooter: {
+
+  footer: {
     flexShrink: 0,
     flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
-    paddingHorizontal: 14,
-    paddingTop: 12,
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
     borderTopWidth: 1,
   },
-  footerSecondary: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 14,
-    paddingVertical: 11,
-    borderRadius: 12,
-    borderWidth: 1,
-  },
-  footerSecText: {
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  footerPrimary: {
+  footerBtn: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 11,
-    borderRadius: 12,
-  },
-  footerPrimaryText: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '800',
+    gap: 5,
+    paddingVertical: 8,
+    borderRadius: 10,
+    borderWidth: 1,
   },
 });

@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
+  Keyboard,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -46,6 +48,7 @@ export default function FlashcardPlayer({
   onIndexChange,
   onStatusChange,
   onOpenSpeakAi,
+  onTypingFocus,
   autoPlayAudio = false,
   autoAdvanceOnStatus = true,
   getStatusFn = null,
@@ -60,9 +63,29 @@ export default function FlashcardPlayer({
   const [typingState, setTypingState] = useState(null); // null | 'correct' | 'wrong'
   const [showAnswerReveal, setShowAnswerReveal] = useState(false);
   const [deckCompletedNotice, setDeckCompletedNotice] = useState(false);
+  const [isKeyboardVisible, setIsKeyboardVisible] = useState(false);
+  const [isTypingFocused, setIsTypingFocused] = useState(false);
 
   const flipAnim = useRef(new Animated.Value(0)).current;
+  const backScrollRef = useRef(null);
   const lastStatusActionRef = useRef({ key: null, at: 0 });
+
+  useEffect(() => {
+    const showEvt = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvt = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const s1 = Keyboard.addListener(showEvt, () => {
+      setIsKeyboardVisible(true);
+      setTimeout(() => backScrollRef.current?.scrollToEnd({ animated: true }), 80);
+    });
+    const s2 = Keyboard.addListener(hideEvt, () => {
+      setIsKeyboardVisible(false);
+      setIsTypingFocused(false);
+    });
+    return () => {
+      s1.remove();
+      s2.remove();
+    };
+  }, []);
 
   const normalizedWords = useMemo(
     () => (Array.isArray(words) ? words.map((w, i) => normalizeFlashcard(w, { fallbackId: `card_${i}` })).filter(Boolean) : []),
@@ -255,31 +278,35 @@ export default function FlashcardPlayer({
   const backTextSecondary = isDark ? '#A7F3D0' : '#334155';
   const backMeaningColor = isDark ? '#6EE7B7' : '#047857';
 
+  const compactForKeyboard = isKeyboardVisible && (isTypingFocused || isFlipped);
+
   return (
     <View style={styles.wrapper}>
-      {/* Thanh trạng thái tiến độ + chỉ số thẻ */}
-      <View style={[styles.topStats, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
-        <View style={styles.statGroup}>
-          <View style={[styles.statusBadge, { backgroundColor: colors.accentSoft }]}>
-            <Text style={[styles.statusBadgeText, { color: colors.accentLight }]}>
-              ✔ Đã nhớ: {rememberedCount}
-            </Text>
+      {/* Thanh trạng thái tiến độ + chỉ số thẻ (tự thu gọn khi bàn phím đang mở nhập từ) */}
+      {!compactForKeyboard ? (
+        <View style={[styles.topStats, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
+          <View style={styles.statGroup}>
+            <View style={[styles.statusBadge, { backgroundColor: colors.accentSoft }]}>
+              <Text style={[styles.statusBadgeText, { color: colors.accentLight }]}>
+                ✔ Đã nhớ: {rememberedCount}
+              </Text>
+            </View>
+            <View style={[styles.statusBadge, { backgroundColor: colors.goldSoft }]}>
+              <Text style={[styles.statusBadgeText, { color: colors.goldLight }]}>
+                ↺ Cần ôn: {reviewCount}
+              </Text>
+            </View>
           </View>
-          <View style={[styles.statusBadge, { backgroundColor: colors.goldSoft }]}>
-            <Text style={[styles.statusBadgeText, { color: colors.goldLight }]}>
-              ↺ Cần ôn: {reviewCount}
+          <View style={[styles.counterPill, { backgroundColor: colors.accent }]}>
+            <Text style={styles.counterText}>
+              {safeIndex + 1} / {normalizedWords.length}
             </Text>
           </View>
         </View>
-        <View style={[styles.counterPill, { backgroundColor: colors.accent }]}>
-          <Text style={styles.counterText}>
-            {safeIndex + 1} / {normalizedWords.length}
-          </Text>
-        </View>
-      </View>
+      ) : null}
 
-      {/* Khung thẻ 3D — 2 mặt chuẩn Emerald Dark & Soft Mint */}
-      <View style={styles.cardStage}>
+      {/* Khung thẻ 3D — tự nâng gọn lên trên bàn phím khi gõ Active Recall */}
+      <View style={[styles.cardStage, compactForKeyboard ? { height: 292 } : null]}>
         {/* ================= MẶT TRƯỚC ================= */}
         <Animated.View
           pointerEvents={isFlipped ? 'none' : 'auto'}
@@ -467,8 +494,10 @@ export default function FlashcardPlayer({
 
             {/* Nội dung cuộn Mặt Sau */}
             <ScrollView
+              ref={backScrollRef}
               style={styles.faceScroll}
               contentContainerStyle={styles.backScrollContent}
+              keyboardShouldPersistTaps="handled"
               nestedScrollEnabled
               showsVerticalScrollIndicator={false}
             >
@@ -581,10 +610,17 @@ export default function FlashcardPlayer({
                       setTypedWord(txt);
                       setTypingState(null);
                     }}
+                    onFocus={() => {
+                      setIsTypingFocused(true);
+                      onTypingFocus?.();
+                      setTimeout(() => backScrollRef.current?.scrollToEnd({ animated: true }), 120);
+                    }}
+                    onBlur={() => setIsTypingFocused(false)}
                     placeholder="Gõ lại từ tiếng Anh..."
                     placeholderTextColor={colors.textMuted}
                     autoCapitalize="none"
                     autoCorrect={false}
+                    returnKeyType="done"
                     onSubmitEditing={handleCheckTyping}
                     style={[
                       styles.typingInput,
@@ -612,6 +648,14 @@ export default function FlashcardPlayer({
                   >
                     <Ionicons name="eye-outline" size={16} color={backTextPrimary} />
                   </TouchableOpacity>
+                  {compactForKeyboard ? (
+                    <TouchableOpacity
+                      onPress={() => Keyboard.dismiss()}
+                      style={[styles.revealBtn, { backgroundColor: backSurface, borderColor: backBorder }]}
+                    >
+                      <Ionicons name="chevron-down" size={16} color={backTextPrimary} />
+                    </TouchableOpacity>
+                  ) : null}
                 </View>
 
                 {typingState === 'correct' ? (
@@ -635,18 +679,20 @@ export default function FlashcardPlayer({
             </ScrollView>
 
             {/* Footer Mặt Sau */}
-            <Pressable onPress={handleToggleFlip} style={[styles.backFooter, { borderTopColor: backBorder }]}>
-              <Ionicons name="sync-outline" size={13} color={backTextSecondary} />
-              <Text style={[styles.backFooterText, { color: backTextSecondary }]}>
-                Chạm vùng trống để lật lại mặt trước
-              </Text>
-            </Pressable>
+            {!compactForKeyboard ? (
+              <Pressable onPress={handleToggleFlip} style={[styles.backFooter, { borderTopColor: backBorder }]}>
+                <Ionicons name="sync-outline" size={13} color={backTextSecondary} />
+                <Text style={[styles.backFooterText, { color: backTextSecondary }]}>
+                  Chạm vùng trống để lật lại mặt trước
+                </Text>
+              </Pressable>
+            ) : null}
           </View>
         </Animated.View>
       </View>
 
       {/* Banner hoàn thành lượt thẻ (không tự nhảy về thẻ 1) */}
-      {deckCompletedNotice ? (
+      {deckCompletedNotice && !compactForKeyboard ? (
         <View style={[styles.completeBanner, { backgroundColor: colors.accentSoft, borderColor: colors.accentBorder }]}>
           <View style={{ flex: 1 }}>
             <Text style={[styles.completeTitle, { color: colors.accentLight }]}>
@@ -665,8 +711,10 @@ export default function FlashcardPlayer({
         </View>
       ) : null}
 
-      {/* Hàng 1: Trước / Lật thẻ / Tiếp (chuẩn bố cục Web điện thoại) */}
-      <View style={styles.controlRow}>
+      {/* Hàng 1 & 2 điều khiển: ẩn tạm khi bàn phím đang mở để giữ toàn bộ Thẻ 3D phía trên bàn phím */}
+      {!compactForKeyboard ? (
+        <>
+          <View style={styles.controlRow}>
         <TouchableOpacity
           onPress={handlePrev}
           disabled={safeIndex <= 0}
@@ -760,6 +808,8 @@ export default function FlashcardPlayer({
           </Text>
         </TouchableOpacity>
       </View>
+        </>
+      ) : null}
     </View>
   );
 }

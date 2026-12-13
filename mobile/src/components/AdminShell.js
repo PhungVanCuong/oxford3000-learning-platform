@@ -82,13 +82,6 @@ export default function AdminShell({
           >
             <Ionicons name={isDark ? 'sunny-outline' : 'moon-outline'} size={17} color={colors.goldLight} />
           </TouchableOpacity>
-          <TouchableOpacity
-            onPress={() => navigation.navigate('MainTabs')}
-            style={[styles.studentBtn, { backgroundColor: colors.accentSoft, borderColor: colors.accentBorder }]}
-          >
-            <Ionicons name="school-outline" size={14} color={colors.accentLight} />
-            <Text style={[styles.studentBtnText, { color: colors.accentLight }]}>Học viên</Text>
-          </TouchableOpacity>
         </View>
       </View>
 
@@ -136,16 +129,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  studentBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 9,
-    height: 34,
-    borderRadius: 10,
-    borderWidth: 1,
-  },
-  studentBtnText: { fontSize: 11.5, fontWeight: '800' },
   body: { flex: 1 },
   deniedWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 10 },
   deniedTitle: { fontSize: 18, fontWeight: '900' },

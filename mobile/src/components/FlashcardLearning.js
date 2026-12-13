@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
+import { Keyboard, Platform, StyleSheet, Switch, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import FlashcardPlayer from './FlashcardPlayer';
 import { useTheme } from '../context/ThemeContext';
@@ -11,11 +11,24 @@ export default function FlashcardLearning({
   onStatusChange,
   onOpenSpeakAi,
   onStartQuiz,
+  onTypingFocus,
   getStatusFn,
 }) {
   const { colors } = useTheme();
   const [index, setIndex] = useState(0);
   const [autoPlay, setAutoPlay] = useState(false);
+  const [kbVisible, setKbVisible] = useState(false);
+
+  useEffect(() => {
+    const showEvt = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvt = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const s1 = Keyboard.addListener(showEvt, () => setKbVisible(true));
+    const s2 = Keyboard.addListener(hideEvt, () => setKbVisible(false));
+    return () => {
+      s1.remove();
+      s2.remove();
+    };
+  }, []);
 
   // Tách biệt hoàn toàn deck identity khỏi status mutations để KHÔNG BAO GIỜ bị nhảy về thẻ 1 khi bấm Lưu/Đã nhớ nhanh!
   const stableDeckIdentity = useMemo(() => {
@@ -33,20 +46,22 @@ export default function FlashcardLearning({
 
   return (
     <View style={styles.container}>
-      <View style={[styles.bar, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
-        <Text style={[styles.title, { color: colors.textPrimary }]} numberOfLines={1}>
-          {title}
-        </Text>
-        <View style={styles.switchWrap}>
-          <Text style={[styles.switchLabel, { color: colors.textSecondary }]}>Tự phát âm</Text>
-          <Switch
-            value={autoPlay}
-            onValueChange={setAutoPlay}
-            trackColor={{ false: colors.bgSurface, true: colors.accent }}
-            thumbColor="#FFFFFF"
-          />
+      {!kbVisible ? (
+        <View style={[styles.bar, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
+          <Text style={[styles.title, { color: colors.textPrimary }]} numberOfLines={1}>
+            {title}
+          </Text>
+          <View style={styles.switchWrap}>
+            <Text style={[styles.switchLabel, { color: colors.textSecondary }]}>Tự phát âm</Text>
+            <Switch
+              value={autoPlay}
+              onValueChange={setAutoPlay}
+              trackColor={{ false: colors.bgSurface, true: colors.accent }}
+              thumbColor="#FFFFFF"
+            />
+          </View>
         </View>
-      </View>
+      ) : null}
 
       <FlashcardPlayer
         words={words}
@@ -55,11 +70,12 @@ export default function FlashcardLearning({
         onIndexChange={setIndex}
         onStatusChange={onStatusChange}
         onOpenSpeakAi={onOpenSpeakAi}
+        onTypingFocus={onTypingFocus}
         autoPlayAudio={autoPlay}
         getStatusFn={getStatusFn}
       />
 
-      {onStartQuiz && words.length >= 2 ? (
+      {!kbVisible && onStartQuiz && words.length >= 2 ? (
         <TouchableOpacity
           onPress={onStartQuiz}
           style={[styles.quizBanner, { backgroundColor: colors.goldSoft, borderColor: colors.goldBorder }]}
@@ -75,7 +91,7 @@ export default function FlashcardLearning({
 }
 
 const styles = StyleSheet.create({
-  container: { gap: 12 },
+  container: { gap: 10 },
   bar: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -94,7 +110,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    paddingVertical: 13,
+    paddingVertical: 12,
     borderRadius: 14,
     borderWidth: 1,
   },

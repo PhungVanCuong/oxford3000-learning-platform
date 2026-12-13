@@ -7,6 +7,7 @@ import {
   Modal,
   PanResponder,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -16,52 +17,52 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import * as Clipboard from 'expo-clipboard';
 import apiClient from '../services/apiClient';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
+import { useSpeech } from '../hooks/useSpeech';
+import { useToast } from '../hooks/useToast';
 import { getJson, setJson, STORAGE_KEYS } from '../services/storage';
 
 const SUGGESTED_PROMPTS = [
-  'Giải thích cách dùng present perfect & past simple',
-  'Đặt 3 câu ví dụ với từ "resilient" (B2)',
-  'Phân biệt "affect" và "effect"',
-  'Mẹo nhớ 20 từ vựng mỗi ngày hiệu quả',
+  'Phân biệt Present Perfect & Past Simple',
+  'Đặt 2 câu ví dụ từ "resilient" (B2)',
+  'Mẹo nhớ từ vựng lâu không quên',
 ];
 
+const WELCOME_MSG = {
+  id: 'welcome_1',
+  role: 'assistant',
+  text: 'Chào bạn! Mình là Gia sư AI OxVocab. Bạn cần giải thích ngữ pháp, dịch câu hay đặt ví dụ nào?',
+};
+
 export default function AiAssistantModal({ currentScreenName = 'OxVocab' }) {
-  const { colors } = useTheme();
+  const { colors, isDark } = useTheme();
   const { isAdmin, isStaff } = useAuth();
+  const { speakWord, speakVietnamese } = useSpeech();
+  const toast = useToast();
   const insets = useSafeAreaInsets();
   const win = Dimensions.get('window');
 
+  const defaultPos = { x: win.width - 62, y: win.height - 148 };
+
   const [open, setOpen] = useState(false);
-  const [messages, setMessages] = useState([
-    {
-      id: 'welcome_1',
-      role: 'assistant',
-      text: 'Xin chào! Mình là Gia sư AI OxVocab. Bạn cần giải thích ngữ pháp, đặt ví dụ hay luyện từ vựng nào?',
-    },
-  ]);
+  const [messages, setMessages] = useState([WELCOME_MSG]);
   const [input, setInput] = useState('');
   const [sending, setSending] = useState(false);
   const scrollRef = useRef(null);
 
-  // Tọa độ bong bóng kéo thả mượt không bị trôi khi cuộn trang
-  const pan = useRef(
-    new Animated.ValueXY({
-      x: win.width - 78,
-      y: win.height - 155,
-    })
-  ).current;
-  const currentPosRef = useRef({ x: win.width - 78, y: win.height - 155 });
+  const pan = useRef(new Animated.ValueXY(defaultPos)).current;
+  const currentPosRef = useRef(defaultPos);
   const dragDistanceRef = useRef(0);
 
   useEffect(() => {
     (async () => {
       const savedPos = await getJson(STORAGE_KEYS.AI_FAB_POS, null);
       if (savedPos && typeof savedPos.x === 'number' && typeof savedPos.y === 'number') {
-        const clampedX = Math.max(12, Math.min(win.width - 68, savedPos.x));
-        const clampedY = Math.max(80, Math.min(win.height - 120, savedPos.y));
+        const clampedX = Math.max(10, Math.min(win.width - 58, savedPos.x));
+        const clampedY = Math.max(76, Math.min(win.height - 126, savedPos.y));
         currentPosRef.current = { x: clampedX, y: clampedY };
         pan.setValue(currentPosRef.current);
       }
@@ -71,6 +72,14 @@ export default function AiAssistantModal({ currentScreenName = 'OxVocab' }) {
       }
     })();
   }, [pan, win.height, win.width]);
+
+  const resetFabPosition = () => {
+    const pos = { x: win.width - 62, y: win.height - 148 };
+    currentPosRef.current = pos;
+    setJson(STORAGE_KEYS.AI_FAB_POS, pos);
+    Animated.spring(pan, { toValue: pos, useNativeDriver: false, friction: 7 }).start();
+    toast.info('Đã đặt lại vị trí nút AI.');
+  };
 
   const panResponder = useRef(
     PanResponder.create({
@@ -90,9 +99,9 @@ export default function AiAssistantModal({ currentScreenName = 'OxVocab' }) {
         pan.flattenOffset();
         const rawX = currentPosRef.current.x + g.dx;
         const rawY = currentPosRef.current.y + g.dy;
-        const snapRight = rawX > win.width / 2 - 30;
-        const targetX = snapRight ? win.width - 74 : 14;
-        const targetY = Math.max(76, Math.min(win.height - 130, rawY));
+        const snapRight = rawX > win.width / 2 - 24;
+        const targetX = snapRight ? win.width - 60 : 12;
+        const targetY = Math.max(76, Math.min(win.height - 126, rawY));
         currentPosRef.current = { x: targetX, y: targetY };
         setJson(STORAGE_KEYS.AI_FAB_POS, currentPosRef.current);
 
@@ -108,6 +117,8 @@ export default function AiAssistantModal({ currentScreenName = 'OxVocab' }) {
       },
     })
   ).current;
+
+  const hasUserMessages = messages.some((m) => m.role === 'user');
 
   const sendMessage = async (customText = null) => {
     const clean = String(customText ?? input).trim();
@@ -126,13 +137,14 @@ export default function AiAssistantModal({ currentScreenName = 'OxVocab' }) {
       const res = await apiClient.post('/api/ai/chat', {
         message: clean,
         context: `Màn hình Mobile: ${currentScreenName}`,
+        page_context: currentScreenName,
         role_hint: isAdmin || isStaff ? 'admin' : 'student',
       });
       const reply =
         res.data?.data?.reply ||
         res.data?.data?.message ||
         res.data?.reply ||
-        'Mình đã nhận câu hỏi của bạn! Hãy kiểm tra kết nối Backend Gemini API nếu muốn trả lời sâu hơn.';
+        'Mình đã nhận câu hỏi! Hãy thử hỏi cụ thể hơn về từ vựng hoặc ngữ pháp nhé.';
 
       const botMsg = { id: `b_${Date.now()}`, role: 'assistant', text: String(reply) };
       setMessages((prev) => {
@@ -144,7 +156,7 @@ export default function AiAssistantModal({ currentScreenName = 'OxVocab' }) {
       const offlineMsg = {
         id: `b_${Date.now()}`,
         role: 'assistant',
-        text: 'Hiện chưa kết nối được tới máy chủ AI Backend. Bạn hãy bật Laravel Backend LAN hoặc xem lại cấu hình tại Hồ sơ -> Server API nhé!',
+        text: 'Chưa kết nối được máy chủ AI. Kiểm tra Backend LAN trong Menu -> Cấu hình IP Backend nhé.',
       };
       setMessages((prev) => [...prev, offlineMsg]);
     } finally {
@@ -154,149 +166,192 @@ export default function AiAssistantModal({ currentScreenName = 'OxVocab' }) {
   };
 
   const clearHistory = () => {
-    const init = [
-      {
-        id: `welcome_${Date.now()}`,
-        role: 'assistant',
-        text: 'Cuộc trò chuyện đã được làm mới! Bạn muốn hỏi về từ vựng hay ngữ pháp nào?',
-      },
-    ];
+    const init = [{ ...WELCOME_MSG, id: `welcome_${Date.now()}` }];
     setMessages(init);
     setJson(STORAGE_KEYS.AI_CHAT_MESSAGES, init);
   };
 
+  const handleCopyText = async (txt) => {
+    await Clipboard.setStringAsync(String(txt || ''));
+    toast.saved('Đã sao chép câu trả lời AI.');
+  };
+
+  const handleSpeakMsg = (txt) => {
+    const s = String(txt || '').trim();
+    if (!s) return;
+    if (/[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i.test(s)) {
+      speakVietnamese(s);
+    } else {
+      speakWord(s, 'en-US');
+    }
+  };
+
+  // Bảng màu hài hòa, cực dễ nhìn cho cả Dark Mode & Light Mode
+  const sheetBg = isDark ? '#0D1F1B' : '#F8FAFC';
+  const headerBg = isDark ? '#112923' : '#FFFFFF';
+  const userBubbleBg = isDark ? '#0F766E' : '#047857';
+  const botBubbleBg = isDark ? '#152D27' : '#FFFFFF';
+  const botBubbleBorder = isDark ? 'rgba(255,255,255,0.09)' : '#E2E8F0';
+  const botTextColor = isDark ? '#ECFDF5' : '#0F172A';
+  const inputBg = isDark ? '#142924' : '#FFFFFF';
+
   return (
     <>
+      {/* Bong bóng nổi nhỏ gọn 48x48 tinh tế, không nhãn thừa */}
       <Animated.View
         pointerEvents="box-none"
         style={[
           styles.fabWrap,
-          {
-            transform: [{ translateX: pan.x }, { translateY: pan.y }],
-          },
+          { transform: [{ translateX: pan.x }, { translateY: pan.y }] },
         ]}
         {...panResponder.panHandlers}
       >
         <View style={[styles.fabBtn, { backgroundColor: colors.accent }]}>
           <Ionicons name="sparkles" size={21} color="#FFFFFF" />
-          <Text style={styles.fabLabel}>AI</Text>
         </View>
       </Animated.View>
 
       <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
         <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          style={[styles.overlay, { backgroundColor: colors.bgOverlay }]}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          style={styles.overlay}
         >
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => setOpen(false)} />
+
           <View
             style={[
               styles.sheet,
               {
-                backgroundColor: colors.bgCard,
-                borderColor: colors.border,
+                backgroundColor: sheetBg,
+                borderColor: botBubbleBorder,
                 paddingBottom: Math.max(insets.bottom, 10),
               },
             ]}
           >
-            {/* Header cố định */}
-            <View style={[styles.header, { borderBottomColor: colors.border }]}>
+            {/* Header 1 thanh tối giản */}
+            <View style={[styles.header, { backgroundColor: headerBg, borderBottomColor: botBubbleBorder }]}>
               <View style={styles.headerLeft}>
                 <View style={[styles.botAvatar, { backgroundColor: colors.accent }]}>
-                  <Ionicons name="sparkles" size={17} color="#FFFFFF" />
+                  <Ionicons name="sparkles" size={15} color="#FFFFFF" />
                 </View>
-                <View>
-                  <Text style={[styles.title, { color: colors.textPrimary }]}>Gia Sư AI OxVocab</Text>
-                  <Text style={[styles.sub, { color: colors.accentLight }]}>Hỏi đáp song ngữ 24/7</Text>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.title, { color: botTextColor }]} numberOfLines={1}>
+                    Gia sư AI OxVocab
+                  </Text>
+                  <Text style={[styles.contextLine, { color: colors.accentLight }]} numberOfLines={1}>
+                    Ngữ cảnh: {currentScreenName}
+                  </Text>
                 </View>
               </View>
 
               <View style={styles.headerTools}>
                 <TouchableOpacity
                   onPress={clearHistory}
-                  style={[styles.toolBtn, { backgroundColor: colors.bgSurface, borderColor: colors.border }]}
+                  hitSlop={4}
+                  style={[styles.toolBtn, { backgroundColor: botBubbleBg, borderColor: botBubbleBorder }]}
                 >
-                  <Ionicons name="refresh-outline" size={16} color={colors.textSecondary} />
+                  <Ionicons name="create-outline" size={15} color={colors.textSecondary} />
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={resetFabPosition}
+                  hitSlop={4}
+                  style={[styles.toolBtn, { backgroundColor: botBubbleBg, borderColor: botBubbleBorder }]}
+                >
+                  <Ionicons name="locate-outline" size={15} color={colors.textSecondary} />
                 </TouchableOpacity>
                 <TouchableOpacity
                   onPress={() => setOpen(false)}
-                  style={[styles.toolBtn, { backgroundColor: colors.bgSurface, borderColor: colors.border }]}
+                  hitSlop={4}
+                  style={[styles.toolBtn, { backgroundColor: botBubbleBg, borderColor: botBubbleBorder }]}
                 >
-                  <Ionicons name="close" size={18} color={colors.textSecondary} />
+                  <Ionicons name="close" size={16} color={colors.textSecondary} />
                 </TouchableOpacity>
               </View>
             </View>
 
-            {/* Vùng tin nhắn */}
+            {/* Vùng tin nhắn cuộn độc lập */}
             <ScrollView
               ref={scrollRef}
               style={styles.chatScroll}
               contentContainerStyle={styles.chatContent}
+              keyboardShouldPersistTaps="handled"
               onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}
             >
               {messages.map((m) => {
                 const isUser = m.role === 'user';
                 return (
-                  <View
-                    key={m.id}
-                    style={[
-                      styles.bubble,
-                      isUser ? styles.userBubble : styles.botBubble,
-                      {
-                        backgroundColor: isUser ? colors.accent : colors.bgSurface,
-                        borderColor: isUser ? colors.accent : colors.border,
-                      },
-                    ]}
-                  >
-                    <Text style={[styles.bubbleText, { color: isUser ? '#FFFFFF' : colors.textPrimary }]}>
-                      {m.text}
-                    </Text>
+                  <View key={m.id} style={[styles.msgGroup, isUser ? styles.msgRight : styles.msgLeft]}>
+                    <View
+                      style={[
+                        styles.bubble,
+                        isUser
+                          ? { backgroundColor: userBubbleBg, borderColor: userBubbleBg, borderBottomRightRadius: 4 }
+                          : { backgroundColor: botBubbleBg, borderColor: botBubbleBorder, borderBottomLeftRadius: 4 },
+                      ]}
+                    >
+                      <Text style={[styles.bubbleText, { color: isUser ? '#FFFFFF' : botTextColor }]}>
+                        {m.text}
+                      </Text>
+                    </View>
+                    {!isUser ? (
+                      <View style={styles.botActions}>
+                        <TouchableOpacity onPress={() => handleCopyText(m.text)} style={styles.miniAction}>
+                          <Ionicons name="copy-outline" size={12} color={colors.textMuted} />
+                          <Text style={[styles.miniActionTxt, { color: colors.textMuted }]}>Copy</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity onPress={() => handleSpeakMsg(m.text)} style={styles.miniAction}>
+                          <Ionicons name="volume-high-outline" size={13} color={colors.textMuted} />
+                          <Text style={[styles.miniActionTxt, { color: colors.textMuted }]}>Nghe</Text>
+                        </TouchableOpacity>
+                      </View>
+                    ) : null}
                   </View>
                 );
               })}
 
               {sending ? (
-                <View style={[styles.bubble, styles.botBubble, { backgroundColor: colors.bgSurface, borderColor: colors.border }]}>
+                <View style={[styles.bubble, { alignSelf: 'flex-start', backgroundColor: botBubbleBg, borderColor: botBubbleBorder }]}>
                   <ActivityIndicator size="small" color={colors.accent} />
                 </View>
               ) : null}
             </ScrollView>
 
-            {/* Thanh đề xuất giữ cố định, cuộn ngang mượt mà không ép nút */}
-            <View style={[styles.suggestBar, { borderTopColor: colors.border }]}>
-              <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.suggestContent}>
-                {SUGGESTED_PROMPTS.map((p, idx) => (
-                  <TouchableOpacity
-                    key={idx}
-                    onPress={() => sendMessage(p)}
-                    style={[styles.suggestChip, { backgroundColor: colors.bgSurface, borderColor: colors.border }]}
-                  >
-                    <Text style={[styles.suggestText, { color: colors.textSecondary }]} numberOfLines={1}>
-                      {p}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
-            </View>
+            {/* Chip gợi ý gọn — tự ẩn ngay khi người dùng bắt đầu chat */}
+            {!hasUserMessages ? (
+              <View style={[styles.suggestBar, { borderTopColor: botBubbleBorder }]}>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.suggestContent}>
+                  {SUGGESTED_PROMPTS.map((p, idx) => (
+                    <TouchableOpacity
+                      key={idx}
+                      onPress={() => sendMessage(p)}
+                      style={[styles.suggestChip, { backgroundColor: botBubbleBg, borderColor: botBubbleBorder }]}
+                    >
+                      <Text style={[styles.suggestText, { color: colors.textSecondary }]} numberOfLines={1}>
+                        {p}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+              </View>
+            ) : null}
 
-            {/* Thanh nhập liệu dưới cùng */}
-            <View style={styles.composerRow}>
+            {/* Ô nhập tin nhắn gọn gàng */}
+            <View style={[styles.composerRow, { borderTopColor: botBubbleBorder }]}>
               <TextInput
                 value={input}
                 onChangeText={setInput}
-                placeholder="Hỏi nghĩa từ, ngữ pháp, ví dụ..."
+                placeholder="Hỏi từ vựng, ngữ pháp, ví dụ..."
                 placeholderTextColor={colors.textMuted}
                 multiline
-                style={[
-                  styles.input,
-                  { backgroundColor: colors.bgSurface, borderColor: colors.border, color: colors.textPrimary },
-                ]}
+                maxLength={600}
+                style={[styles.input, { backgroundColor: inputBg, borderColor: botBubbleBorder, color: botTextColor }]}
               />
               <TouchableOpacity
                 onPress={() => sendMessage()}
                 disabled={sending || !input.trim()}
-                style={[styles.sendBtn, { backgroundColor: colors.accent, opacity: !input.trim() ? 0.5 : 1 }]}
+                style={[styles.sendBtn, { backgroundColor: colors.accent, opacity: !input.trim() || sending ? 0.5 : 1 }]}
               >
-                <Ionicons name="send" size={17} color="#FFFFFF" />
+                <Ionicons name="send" size={16} color="#FFFFFF" />
               </TouchableOpacity>
             </View>
           </View>
@@ -314,147 +369,108 @@ const styles = StyleSheet.create({
     zIndex: 900,
   },
   fabBtn: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
+    width: 48,
+    height: 48,
+    borderRadius: 24,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: '#fbbf24',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.3,
-    shadowRadius: 10,
-    elevation: 8,
-  },
-  fabLabel: {
-    color: '#FFFFFF',
-    fontSize: 10,
-    fontWeight: '900',
-    marginTop: 1,
+    borderWidth: 1.5,
+    borderColor: 'rgba(110, 231, 183, 0.55)',
+    elevation: 6,
+    shadowColor: '#00b074',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.35,
+    shadowRadius: 8,
   },
   overlay: {
     flex: 1,
+    backgroundColor: 'rgba(5, 12, 10, 0.56)',
     justifyContent: 'flex-end',
+    paddingHorizontal: 8,
   },
   sheet: {
-    height: '86%',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    borderTopWidth: 1,
-    borderLeftWidth: 1,
-    borderRightWidth: 1,
+    height: '78%',
+    maxHeight: 620,
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    borderWidth: 1,
     overflow: 'hidden',
+    flexDirection: 'column',
   },
   header: {
     flexShrink: 0,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-  },
-  headerLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  botAvatar: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  title: {
-    fontSize: 15.5,
-    fontWeight: '800',
-  },
-  sub: {
-    fontSize: 11.5,
-    fontWeight: '700',
-  },
-  headerTools: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  toolBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  chatScroll: {
-    flex: 1,
-  },
-  chatContent: {
-    padding: 14,
-    gap: 10,
-  },
-  bubble: {
-    maxWidth: '85%',
     paddingHorizontal: 13,
     paddingVertical: 10,
-    borderRadius: 16,
-    borderWidth: 1,
-  },
-  userBubble: {
-    alignSelf: 'flex-end',
-    borderBottomRightRadius: 4,
-  },
-  botBubble: {
-    alignSelf: 'flex-start',
-    borderBottomLeftRadius: 4,
-  },
-  bubbleText: {
-    fontSize: 13.5,
-    lineHeight: 20,
-  },
-  suggestBar: {
-    flexShrink: 0,
-    borderTopWidth: 1,
-    paddingVertical: 9,
-  },
-  suggestContent: {
-    paddingHorizontal: 12,
+    borderBottomWidth: 1,
     gap: 8,
   },
-  suggestChip: {
-    flexShrink: 0,
+  headerLeft: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 9, minWidth: 0 },
+  botAvatar: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  title: { fontSize: 14.5, fontWeight: '900' },
+  contextLine: { fontSize: 11, fontWeight: '700' },
+  headerTools: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  toolBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 9,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  chatScroll: { flex: 1, minHeight: 0 },
+  chatContent: { padding: 12, gap: 10 },
+  msgGroup: { maxWidth: '86%' },
+  msgRight: { alignSelf: 'flex-end' },
+  msgLeft: { alignSelf: 'flex-start' },
+  bubble: {
+    borderRadius: 15,
+    borderWidth: 1,
     paddingHorizontal: 12,
-    paddingVertical: 7,
+    paddingVertical: 9,
+  },
+  bubbleText: { fontSize: 13.5, lineHeight: 20 },
+  botActions: { flexDirection: 'row', gap: 12, marginTop: 4, paddingLeft: 4 },
+  miniAction: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  miniActionTxt: { fontSize: 11, fontWeight: '700' },
+
+  suggestBar: { flexShrink: 0, borderTopWidth: 1, paddingVertical: 8 },
+  suggestContent: { paddingHorizontal: 12, gap: 7 },
+  suggestChip: {
+    paddingHorizontal: 11,
+    paddingVertical: 6,
     borderRadius: 999,
     borderWidth: 1,
+    maxWidth: 230,
   },
-  suggestText: {
-    fontSize: 12,
-    fontWeight: '700',
-  },
+  suggestText: { fontSize: 11.5, fontWeight: '700' },
+
   composerRow: {
     flexShrink: 0,
     flexDirection: 'row',
     alignItems: 'flex-end',
     gap: 8,
-    paddingHorizontal: 12,
-    paddingTop: 6,
+    paddingHorizontal: 11,
+    paddingTop: 8,
+    borderTopWidth: 1,
   },
   input: {
     flex: 1,
-    minHeight: 42,
-    maxHeight: 100,
-    borderRadius: 14,
+    minHeight: 38,
+    maxHeight: 90,
+    borderRadius: 12,
     borderWidth: 1,
     paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 14,
+    paddingVertical: 8,
+    fontSize: 13.5,
   },
   sendBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
+    width: 38,
+    height: 38,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -84,6 +84,8 @@ Route::get('/arena/rooms/{id}', [ArenaController::class, 'show']);
 Route::post('/arena/rooms/{id}/sync', [ArenaController::class, 'syncRoom']);
 Route::post('/arena/rooms/{id}/leave', [ArenaController::class, 'leave']);
 Route::post('/arena/rooms/{id}/toggle-ready', [ArenaController::class, 'toggleReady']);
+Route::put('/arena/rooms/{id}/settings', [ArenaController::class, 'updateSettings']);
+Route::post('/arena/rooms/{id}/transfer-host', [ArenaController::class, 'transferHost']);
 Route::post('/arena/rooms/{id}/kick', [ArenaController::class, 'kickPlayer']);
 Route::post('/arena/rooms/{id}/chat', [ArenaController::class, 'sendChat']);
 Route::post('/arena/rooms/{id}/start', [ArenaController::class, 'start']);

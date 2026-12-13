@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   ScrollView,
@@ -8,6 +8,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import KeyboardSafeScrollView from '../../components/KeyboardSafeScrollView';
 import LearningNavHeader from '../../components/LearningNavHeader';
 import FlashcardLearning from '../../components/FlashcardLearning';
 import StudioDictationPanel from '../../components/StudioDictationPanel';
@@ -25,6 +26,7 @@ export default function DailyStudyScreen({ navigation }) {
   const { days, fetchDays, recordWordActivity, getDayProgress } = useDailyStudy();
   const { speakWord } = useSpeech();
   const { enqueueCardTask } = useCardStatusQueue();
+  const scrollRef = useRef(null);
 
   const [wordsPerDay, setWordsPerDay] = useState(15);
   const [selectedDay, setSelectedDay] = useState(1);
@@ -99,12 +101,15 @@ export default function DailyStudyScreen({ navigation }) {
   );
 
   return (
-    <ScrollView style={[styles.root, { backgroundColor: colors.bgMain }]} contentContainerStyle={styles.content}>
+    <KeyboardSafeScrollView ref={scrollRef} style={[styles.root, { backgroundColor: colors.bgMain }]} contentContainerStyle={styles.content}>
       <LearningNavHeader
         badge={`HỌC THEO NGÀY • ${wordsPerDay} TỪ/NGÀY`}
         title={`Lộ trình Ngày ${selectedDay} / ${dayList.length}`}
         subtitle={`Đã ghi nhớ ${masteredCount}/${words.length || wordsPerDay} từ hôm nay`}
         progressPercent={words.length > 0 ? Math.round((masteredCount / words.length) * 100) : 0}
+        activeSwitchTab="daily"
+        navigation={navigation}
+        hideOnKeyboard={tab === 'flashcard'}
         onBack={navigation.canGoBack() ? () => navigation.goBack() : null}
         rightSlot={
           <TouchableOpacity
@@ -204,6 +209,7 @@ export default function DailyStudyScreen({ navigation }) {
           words={words}
           getStatusFn={(item) => statusMap[item?.id] || item?.status}
           onStatusChange={handleCardStatus}
+          onTypingFocus={() => scrollRef.current?.scrollForTyping?.()}
           onOpenSpeakAi={() => setTab('speech')}
           onStartQuiz={() => setQuizOpen(true)}
         />
@@ -242,7 +248,7 @@ export default function DailyStudyScreen({ navigation }) {
         dayNumber={selectedDay}
         words={words}
       />
-    </ScrollView>
+    </KeyboardSafeScrollView>
   );
 }
 

@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import KeyboardSafeScrollView from '../../components/KeyboardSafeScrollView';
 import LearningNavHeader from '../../components/LearningNavHeader';
 import FlashcardLearning from '../../components/FlashcardLearning';
 import QuizEngine from '../../components/QuizEngine';
@@ -14,6 +15,7 @@ export default function TopicDetailScreen({ route, navigation }) {
   const { colors } = useTheme();
   const { isAuthenticated } = useAuth();
   const toast = useToast();
+  const scrollRef = useRef(null);
 
   const [words, setWords] = useState([]);
   const [questions, setQuestions] = useState([]);
@@ -50,11 +52,12 @@ export default function TopicDetailScreen({ route, navigation }) {
   };
 
   return (
-    <ScrollView style={[styles.root, { backgroundColor: colors.bgMain }]} contentContainerStyle={styles.content}>
+    <KeyboardSafeScrollView ref={scrollRef} style={[styles.root, { backgroundColor: colors.bgMain }]} contentContainerStyle={styles.content}>
       <LearningNavHeader
         badge="CHỦ ĐỀ TỪ VỰNG"
         title={topicTitle}
         subtitle={`${words.length} từ vựng chuẩn Oxford`}
+        hideOnKeyboard={tab === 'flashcard'}
         onBack={() => navigation.goBack()}
       />
 
@@ -83,6 +86,7 @@ export default function TopicDetailScreen({ route, navigation }) {
           title={topicTitle}
           words={words}
           onStatusChange={handleStatus}
+          onTypingFocus={() => scrollRef.current?.scrollForTyping?.()}
           onStartQuiz={() => setTab('quiz')}
         />
       ) : (
@@ -91,7 +95,7 @@ export default function TopicDetailScreen({ route, navigation }) {
           onFinish={(s) => toast.xp(`Hoàn thành Quiz ${topicTitle}: ${s.score}/${s.total}!`, s.score * 5)}
         />
       )}
-    </ScrollView>
+    </KeyboardSafeScrollView>
   );
 }
 

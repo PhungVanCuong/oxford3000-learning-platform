@@ -94,8 +94,6 @@ function MainTabs({ navigation }) {
         onOpenProfile={() => navigation.navigate('Profile')}
         onOpenLogin={() => navigation.navigate('Login')}
         onOpenHistory={() => navigation.navigate('HistoryStudy')}
-        onOpenServerConfig={() => setServerModalOpen(true)}
-        onOpenAdmin={() => navigation.navigate('AdminDashboard')}
         onOpenMenu={() => setMenuOpen(true)}
         onOpenNotificationAction={navigateFromUrl}
       />

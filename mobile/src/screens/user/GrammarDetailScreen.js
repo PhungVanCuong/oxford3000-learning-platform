@@ -131,6 +131,8 @@ export default function GrammarDetailScreen({ route, navigation }) {
         badge={detail?.level || 'NGỮ PHÁP'}
         title={detail?.title || grammarTitle}
         subtitle={detail?.summary || 'Lý thuyết, công thức & bài tập 3 cấp độ'}
+        activeSwitchTab="grammar"
+        navigation={navigation}
         onBack={() => navigation.goBack()}
       />
 

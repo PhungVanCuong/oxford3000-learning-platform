@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   ScrollView,
@@ -8,6 +8,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import KeyboardSafeScrollView from '../../components/KeyboardSafeScrollView';
 import LearningNavHeader from '../../components/LearningNavHeader';
 import FlashcardLearning from '../../components/FlashcardLearning';
 import StudioDictationPanel from '../../components/StudioDictationPanel';
@@ -38,6 +39,7 @@ export default function CurriculumStageDetailScreen({ route, navigation }) {
   const { speakWord } = useSpeech();
   const { enqueueCardTask } = useCardStatusQueue();
   const toast = useToast();
+  const scrollRef = useRef(null);
 
   const [stage, setStage] = useState(Number(stageNumber || 1));
   const [stageTitle, setStageTitle] = useState('');
@@ -154,12 +156,15 @@ export default function CurriculumStageDetailScreen({ route, navigation }) {
   };
 
   return (
-    <ScrollView style={[styles.root, { backgroundColor: colors.bgMain }]} contentContainerStyle={styles.content}>
+    <KeyboardSafeScrollView ref={scrollRef} style={[styles.root, { backgroundColor: colors.bgMain }]} contentContainerStyle={styles.content}>
       <LearningNavHeader
         badge={`CHẶNG ${stage} / 10`}
         title={topicTitle}
         subtitle={`${stageTitle ? `${stageTitle} • ` : ''}Đã thuộc ${rememberedCount}/${terms.length} thẻ`}
         progressPercent={terms.length > 0 ? Math.round((rememberedCount / terms.length) * 100) : 0}
+        activeSwitchTab="curriculum"
+        navigation={navigation}
+        hideOnKeyboard={mode === 'flashcard'}
         onBack={() => navigation.goBack()}
       />
 
@@ -220,6 +225,7 @@ export default function CurriculumStageDetailScreen({ route, navigation }) {
           words={terms}
           getStatusFn={(item) => statusMap[item?.id] || item?.status}
           onStatusChange={handleCardStatus}
+          onTypingFocus={() => scrollRef.current?.scrollForTyping?.()}
           onOpenSpeakAi={() => setMode('speech')}
           onStartQuiz={() => setMode('quiz')}
         />
@@ -262,7 +268,7 @@ export default function CurriculumStageDetailScreen({ route, navigation }) {
       ) : (
         <StudioQuizPanel words={terms} onCompleted={handleQuizFinished} />
       )}
-    </ScrollView>
+    </KeyboardSafeScrollView>
   );
 }
 

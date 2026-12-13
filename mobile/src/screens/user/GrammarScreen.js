@@ -67,7 +67,9 @@ export default function GrammarScreen({ navigation }) {
       <LearningNavHeader
         badge="NGỮ PHÁP OXVOCAB"
         title="Chuyên đề Ngữ pháp Tiếng Anh"
-        subtitle="Công thức trọng tâm, câu ví dụ & thực hành dịch câu kèm bài tập trắc nghiệm"
+        subtitle="Công thức trọng tâm, câu ví dụ & thực hành dịch câu kèm bài tập trắc nghiệm 3 mức độ"
+        activeSwitchTab="grammar"
+        navigation={navigation}
         onBack={navigation.canGoBack() ? () => navigation.goBack() : null}
         rightSlot={<LearningContentCards variant="grammar" size={56} />}
       />

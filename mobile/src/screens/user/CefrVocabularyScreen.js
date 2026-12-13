@@ -1,6 +1,7 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import KeyboardSafeScrollView from '../../components/KeyboardSafeScrollView';
 import LearningNavHeader from '../../components/LearningNavHeader';
 import FlashcardLearning from '../../components/FlashcardLearning';
 import StudioDictationPanel from '../../components/StudioDictationPanel';
@@ -29,6 +30,7 @@ export default function CefrVocabularyScreen({ navigation }) {
   const { logActivity } = useHistory();
   const { speakWord } = useSpeech();
   const toast = useToast();
+  const scrollRef = useRef(null);
 
   const levels = useMemo(() => getCefrLevels(), []);
   const [selectedLevelId, setSelectedLevelId] = useState('a1');
@@ -148,12 +150,15 @@ export default function CefrVocabularyScreen({ navigation }) {
   };
 
   return (
-    <ScrollView style={[styles.root, { backgroundColor: colors.bgMain }]} contentContainerStyle={styles.content}>
+    <KeyboardSafeScrollView ref={scrollRef} style={[styles.root, { backgroundColor: colors.bgMain }]} contentContainerStyle={styles.content}>
       <LearningNavHeader
         badge={`CEFR ${levelMeta.code}`}
         title={levelMeta.title}
         subtitle={`Bài ${selectedLesson} / ${lessonsCount} • ${lessonWords.length} từ • Đã thuộc ${masteredInLesson}/${lessonWords.length}`}
         progressPercent={lessonWords.length > 0 ? Math.round((masteredInLesson / lessonWords.length) * 100) : 0}
+        activeSwitchTab="cefr"
+        navigation={navigation}
+        hideOnKeyboard={mode === 'flashcard'}
         onBack={navigation.canGoBack() ? () => navigation.goBack() : null}
       />
 
@@ -255,6 +260,7 @@ export default function CefrVocabularyScreen({ navigation }) {
           words={lessonWords}
           getStatusFn={(item, idx) => localStatusMap[`${selectedLevelId}_${item?.id || item?.word || idx}`]}
           onStatusChange={handleCardStatus}
+          onTypingFocus={() => scrollRef.current?.scrollForTyping?.()}
           onOpenSpeakAi={() => setMode('speech')}
           onStartQuiz={() => setMode('quiz')}
         />
@@ -299,7 +305,7 @@ export default function CefrVocabularyScreen({ navigation }) {
       ) : (
         <StudioQuizPanel words={lessonWords} onCompleted={handleQuizFinished} />
       )}
-    </ScrollView>
+    </KeyboardSafeScrollView>
   );
 }
 

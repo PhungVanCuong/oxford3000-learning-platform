@@ -68,7 +68,7 @@ export default function MobileMenuDrawer({
   onOpenServerConfig,
 }) {
   const { colors, isDark, toggleTheme } = useTheme();
-  const { user, isAuthenticated, isAdmin, isStaff, logout } = useAuth();
+  const { user, userRole, isAuthenticated, isAdmin, isStaff, logout } = useAuth();
   const insets = useSafeAreaInsets();
 
   const go = (screenName, params) => {
@@ -169,6 +169,47 @@ export default function MobileMenuDrawer({
               </TouchableOpacity>
             </View>
           )}
+
+          {/* Thẻ chuyển nhanh sang Cổng Quản trị viên (Admin) nổi bật ngay đầu Drawer */}
+          {isAdmin || isStaff ? (
+            <TouchableOpacity
+              onPress={() => go('AdminDashboard')}
+              activeOpacity={0.85}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 10,
+                padding: 10,
+                borderRadius: 13,
+                borderWidth: 1.2,
+                backgroundColor: colors.dangerSoft,
+                borderColor: colors.dangerBorder,
+                marginBottom: 10,
+              }}
+            >
+              <View
+                style={{
+                  width: 34,
+                  height: 34,
+                  borderRadius: 10,
+                  backgroundColor: colors.danger,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Ionicons name="shield-checkmark" size={18} color="#FFFFFF" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 13, fontWeight: '900', color: colors.danger }}>
+                  Chuyển sang Quản trị viên (Admin)
+                </Text>
+                <Text style={{ fontSize: 11, color: colors.textSecondary, marginTop: 1 }}>
+                  11 mô-đun điều hành • Vai trò: {String(userRole || 'admin').toUpperCase()}
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={16} color={colors.danger} />
+            </TouchableOpacity>
+          ) : null}
 
           {/* Danh sách toàn bộ học phần (cuộn độc lập) */}
           <ScrollView style={styles.scrollArea} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>

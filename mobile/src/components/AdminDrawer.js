@@ -219,11 +219,26 @@ export default function AdminDrawer({ visible, activeScreen, onClose, navigation
 
           {/* Bottom Footer Section */}
           <View style={[styles.footer, { borderTopColor: colors.border }]}>
-            <TouchableOpacity onPress={handleExitToStudent} style={styles.footerBtn}>
-              <Ionicons name="arrow-back-circle-outline" size={19} color={colors.accentLight} />
-              <Text style={[styles.footerText, { color: colors.accentLight, fontWeight: '800' }]}>
-                Vào Cổng Học Viên
+            <TouchableOpacity
+              onPress={handleExitToStudent}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: 9,
+                paddingVertical: 9,
+                paddingHorizontal: 10,
+                borderRadius: 12,
+                borderWidth: 1,
+                backgroundColor: colors.accentSoft,
+                borderColor: colors.accentBorder,
+                marginBottom: 4,
+              }}
+            >
+              <Ionicons name="school" size={18} color={colors.accentLight} />
+              <Text style={[styles.footerText, { color: colors.accentLight, fontWeight: '900', flex: 1 }]}>
+                Về Cổng Học Viên (User)
               </Text>
+              <Ionicons name="chevron-forward" size={15} color={colors.accentLight} />
             </TouchableOpacity>
 
             <TouchableOpacity onPress={toggleTheme} style={styles.footerBtn}>

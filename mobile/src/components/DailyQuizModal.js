@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import BaseModal from './BaseModal';
 import QuizEngine from './QuizEngine';
 import apiClient from '../services/apiClient';
+import { normalizeFlashcard } from '../utils/normalizers';
 import { useTheme } from '../context/ThemeContext';
 import { useDailyStudy } from '../context/DailyStudyContext';
 import { useHistory } from '../context/HistoryContext';
@@ -11,23 +11,28 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../hooks/useToast';
 
 function buildLocalQuiz(words = [], count = 10) {
-  const pool = words.filter((w) => (w.word || w.english) && (w.meaning || w.meaning_vi));
+  const pool = (Array.isArray(words) ? words : [])
+    .map((w, i) => normalizeFlashcard(w, { fallbackId: `dq_${i}` }))
+    .filter((w) => w && w.word && w.meaningVi);
   if (pool.length === 0) return [];
   const chosen = [...pool].sort(() => Math.random() - 0.5).slice(0, Math.min(count, pool.length));
   return chosen.map((item, idx) => {
-    const right = item.meaning || item.meaning_vi;
+    const right = item.meaningVi;
     const others = pool
-      .filter((x) => (x.meaning || x.meaning_vi) !== right)
+      .filter((x) => x.meaningVi !== right)
       .sort(() => Math.random() - 0.5)
       .slice(0, 3)
-      .map((x) => x.meaning || x.meaning_vi);
+      .map((x) => x.meaningVi);
     return {
       id: item.id || `dq_${idx}`,
-      word: item.word || item.english,
-      question: `Nghĩa tiếng Việt của "${item.word || item.english}" ${item.ipa || ''} là gì?`,
+      word: item.word,
+      audio_text: item.word,
+      question: `Nghĩa tiếng Việt của "${item.word}" ${item.ipa ? `(${item.ipa})` : ''} là gì?`,
       options: Array.from(new Set([right, ...others])).sort(() => Math.random() - 0.5),
       correct_answer: right,
-      explanation: item.example ? `Ví dụ: "${item.example}"` : '',
+      explanation: item.exampleEn
+        ? `Ví dụ: "${item.exampleEn}"${item.exampleVi ? ` — ${item.exampleVi}` : ''}`
+        : `Đáp án đúng: ${right}`,
     };
   });
 }
@@ -47,12 +52,10 @@ export default function DailyQuizModal({
 
   const [loading, setLoading] = useState(false);
   const [questions, setQuestions] = useState([]);
-  const [result, setResult] = useState(null);
 
   useEffect(() => {
     if (!visible) return;
     let active = true;
-    setResult(null);
     setLoading(true);
     (async () => {
       try {
@@ -75,7 +78,6 @@ export default function DailyQuizModal({
   }, [dayNumber, visible, words]);
 
   const handleFinish = async (summary) => {
-    setResult(summary);
     const passed = summary.accuracy_percent >= 60;
     const xpEarned = passed ? Math.max(15, summary.score * 5) : 5;
 
@@ -122,30 +124,13 @@ export default function DailyQuizModal({
       visible={visible}
       onClose={onClose}
       title={`Bài kiểm tra • Ngày ${dayNumber}`}
-      subtitle="Hoàn thành từ 60% trở lên để đạt chuẩn ngày học"
+      subtitle="Đạt từ 60% trở lên để hoàn thành chuẩn ngày học"
     >
-      <ScrollView style={{ maxHeight: 520 }} showsVerticalScrollIndicator={false}>
+      <ScrollView style={{ maxHeight: 540 }} showsVerticalScrollIndicator={false}>
         {loading ? (
           <View style={styles.center}>
             <ActivityIndicator color={colors.accent} size="large" />
             <Text style={[styles.loadingText, { color: colors.textSecondary }]}>Đang tạo đề trắc nghiệm...</Text>
-          </View>
-        ) : result ? (
-          <View style={styles.resultWrap}>
-            <Ionicons
-              name={result.accuracy_percent >= 60 ? 'trophy' : 'refresh-circle'}
-              size={52}
-              color={result.accuracy_percent >= 60 ? colors.goldLight : colors.info}
-            />
-            <Text style={[styles.resultTitle, { color: colors.textPrimary }]}>
-              {result.accuracy_percent >= 60 ? 'Xuất sắc! Đạt chuẩn Ngày ' + dayNumber : 'Cố lên! Hãy ôn thêm nhé'}
-            </Text>
-            <Text style={[styles.resultScore, { color: colors.accentLight }]}>
-              {result.score} / {result.total} câu đúng ({result.accuracy_percent}%)
-            </Text>
-            <TouchableOpacity onPress={onClose} style={[styles.doneBtn, { backgroundColor: colors.accent }]}>
-              <Text style={styles.doneText}>Đóng và tiếp tục học</Text>
-            </TouchableOpacity>
           </View>
         ) : (
           <QuizEngine questions={questions} onFinish={handleFinish} />
@@ -156,39 +141,6 @@ export default function DailyQuizModal({
 }
 
 const styles = StyleSheet.create({
-  center: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 40,
-    gap: 10,
-  },
-  loadingText: {
-    fontSize: 13.5,
-  },
-  resultWrap: {
-    alignItems: 'center',
-    paddingVertical: 20,
-    gap: 12,
-  },
-  resultTitle: {
-    fontSize: 19,
-    fontWeight: '900',
-    textAlign: 'center',
-  },
-  resultScore: {
-    fontSize: 16,
-    fontWeight: '800',
-  },
-  doneBtn: {
-    width: '100%',
-    borderRadius: 12,
-    paddingVertical: 13,
-    alignItems: 'center',
-    marginTop: 8,
-  },
-  doneText: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '800',
-  },
+  center: { alignItems: 'center', justifyContent: 'center', paddingVertical: 40, gap: 10 },
+  loadingText: { fontSize: 13.5 },
 });

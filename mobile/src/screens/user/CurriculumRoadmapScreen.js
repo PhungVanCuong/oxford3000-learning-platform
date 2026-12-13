@@ -69,6 +69,8 @@ export default function CurriculumRoadmapScreen({ navigation }) {
         badge="LỘ TRÌNH 25 CHỦ ĐỀ"
         title="25 Chủ đề Từ vựng & Mẫu câu Chuyên sâu"
         subtitle="Mỗi chủ đề gồm 10 chặng (200 từ/câu) kèm Thẻ 3D, Nghe viết, Luyện nói AI & Trắc nghiệm"
+        activeSwitchTab="curriculum"
+        navigation={navigation}
         onBack={navigation.canGoBack() ? () => navigation.goBack() : null}
         rightSlot={<LearningContentCards variant="vocabulary" size={56} />}
       />

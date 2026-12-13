@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   ScrollView,
@@ -9,6 +9,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import KeyboardSafeScrollView from '../../components/KeyboardSafeScrollView';
 import LearningNavHeader from '../../components/LearningNavHeader';
 import FlashcardLearning from '../../components/FlashcardLearning';
 import QuizEngine from '../../components/QuizEngine';
@@ -24,6 +25,7 @@ export default function PhrasalVerbsScreen({ navigation }) {
   const { isAuthenticated, requireLogin } = useAuth();
   const { speakWord } = useSpeech();
   const toast = useToast();
+  const scrollRef = useRef(null);
 
   const [phrases, setPhrases] = useState([]);
   const [exercises, setExercises] = useState([]);
@@ -92,11 +94,12 @@ export default function PhrasalVerbsScreen({ navigation }) {
   };
 
   return (
-    <ScrollView style={[styles.root, { backgroundColor: colors.bgMain }]} contentContainerStyle={styles.content}>
+    <KeyboardSafeScrollView ref={scrollRef} style={[styles.root, { backgroundColor: colors.bgMain }]} contentContainerStyle={styles.content}>
       <LearningNavHeader
         badge="CỤM TỪ & THÀNH NGỮ"
         title="Phrasal Verbs & Collocations"
         subtitle={`${filteredPhrases.length} / ${phrases.length} cụm động từ giao tiếp bản xứ`}
+        hideOnKeyboard={tab === 'flashcard'}
         onBack={() => navigation.goBack()}
       />
 
@@ -165,6 +168,7 @@ export default function PhrasalVerbsScreen({ navigation }) {
           title={`Phrasal Verbs (${selectedCat === 'all' ? 'Tất cả' : selectedCat})`}
           words={filteredPhrases.slice(0, 60)}
           onStatusChange={handleStatusChange}
+          onTypingFocus={() => scrollRef.current?.scrollForTyping?.()}
           onStartQuiz={() => setTab('quiz')}
         />
       ) : tab === 'list' ? (
@@ -219,7 +223,7 @@ export default function PhrasalVerbsScreen({ navigation }) {
           </Text>
         </View>
       )}
-    </ScrollView>
+    </KeyboardSafeScrollView>
   );
 }
 

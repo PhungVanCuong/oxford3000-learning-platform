@@ -1049,6 +1049,144 @@ class ArenaController extends Controller
     }
 
     /**
+     * Host Updates Room Settings While in Waiting Lobby
+     * PUT /api/arena/rooms/{id}/settings
+     */
+    public function updateSettings(Request $request, $id)
+    {
+        $this->closePhpSessionLock();
+
+        $user = $this->resolveCurrentUser($request);
+        if (!$user) {
+            return $this->noCacheJson(['status' => 'error', 'message' => 'Unauthorized'], 401);
+        }
+
+        $room = $this->findRoomByIdOrCode($id);
+        if ((int) $user->id !== (int) $room->host_user_id && !$user->isAdmin()) {
+            return $this->noCacheJson(['status' => 'error', 'message' => 'Chỉ Chủ phòng mới có quyền chỉnh sửa cấu hình phòng.'], 403);
+        }
+
+        if ($room->status !== 'waiting') {
+            return $this->noCacheJson(['status' => 'error', 'message' => 'Chỉ có thể sửa cài đặt khi phòng đang ở trạng thái chờ.'], 422);
+        }
+
+        $validated = $request->validate([
+            'room_name' => 'nullable|string|max:180',
+            'title' => 'nullable|string|max:180',
+            'category' => 'nullable|string|in:vocab_3000,curriculum,grammar,daily,arena_bank,custom',
+            'topic_id' => 'nullable|integer',
+            'cefr_level' => 'nullable|string|max:10',
+            'question_count' => 'nullable|integer|min:3|max:30',
+            'time_per_question' => 'nullable|integer|min:5|max:120',
+            'xp_per_question' => 'nullable|integer|min:5|max:100',
+            'max_players' => 'nullable|integer|min:2|max:100',
+            'is_private' => 'nullable|boolean',
+            'password' => 'nullable|string|max:60',
+        ]);
+
+        $needsRebuild = false;
+
+        DB::transaction(function () use ($room, $validated, &$needsRebuild) {
+            $newName = trim((string) ($validated['room_name'] ?? $validated['title'] ?? ''));
+            if ($newName !== '') {
+                $room->room_name = $newName;
+            }
+
+            if (isset($validated['category']) && $validated['category'] !== $room->category) {
+                $room->category = $validated['category'];
+                $needsRebuild = true;
+            }
+            if (array_key_exists('topic_id', $validated) && $validated['topic_id'] != $room->topic_id) {
+                $room->topic_id = $validated['topic_id'] ?: null;
+                $needsRebuild = true;
+            }
+            if (isset($validated['cefr_level'])) {
+                $lvl = strtoupper(trim($validated['cefr_level'])) ?: 'ALL';
+                if ($lvl !== $room->cefr_level) {
+                    $room->cefr_level = $lvl;
+                    $needsRebuild = true;
+                }
+            }
+            if (isset($validated['question_count']) && (int) $validated['question_count'] !== (int) $room->question_count) {
+                $room->question_count = (int) $validated['question_count'];
+                $needsRebuild = true;
+            }
+            if (isset($validated['time_per_question'])) {
+                $room->time_per_question = (int) $validated['time_per_question'];
+            }
+            if (isset($validated['xp_per_question'])) {
+                $room->xp_per_question = (int) $validated['xp_per_question'];
+            }
+            if (isset($validated['max_players'])) {
+                $room->max_players = (int) $validated['max_players'];
+            }
+            if (array_key_exists('is_private', $validated)) {
+                $room->is_private = (bool) $validated['is_private'];
+                if (!$room->is_private) {
+                    $room->password_hash = null;
+                }
+            }
+            if (array_key_exists('password', $validated)) {
+                $rawPwd = trim((string) ($validated['password'] ?? ''));
+                if ($rawPwd !== '') {
+                    $room->is_private = true;
+                    $room->password_hash = Hash::make($rawPwd);
+                } elseif (isset($validated['is_private']) && !$validated['is_private']) {
+                    $room->password_hash = null;
+                }
+            }
+
+            $room->save();
+
+            if ($needsRebuild) {
+                $this->buildRoomQuestions($room);
+            }
+        });
+
+        return $this->noCacheJson([
+            'status' => 'success',
+            'message' => 'Đã cập nhật cấu hình phòng thi đấu!',
+            'data' => $this->formatRoomState($room->fresh(), $user),
+        ]);
+    }
+
+    /**
+     * Host Transfers Host Role to Another Online Participant
+     * POST /api/arena/rooms/{id}/transfer-host
+     */
+    public function transferHost(Request $request, $id)
+    {
+        $this->closePhpSessionLock();
+
+        $user = $this->resolveCurrentUser($request);
+        $room = $this->findRoomByIdOrCode($id);
+        if (!$user || ((int) $user->id !== (int) $room->host_user_id && !$user->isAdmin())) {
+            return $this->noCacheJson(['status' => 'error', 'message' => 'Chỉ Chủ phòng mới có quyền chuyển quyền chủ phòng.'], 403);
+        }
+
+        $targetId = (int) $request->validate(['user_id' => 'required|integer'])['user_id'];
+        $targetPart = ArenaRoomParticipant::where('room_id', $room->id)
+            ->where('user_id', $targetId)
+            ->where('status', 'online')
+            ->first();
+
+        if (!$targetPart) {
+            return $this->noCacheJson(['status' => 'error', 'message' => 'Người chơi không còn trực tuyến trong phòng.'], 404);
+        }
+
+        $room->host_user_id = $targetId;
+        $room->save();
+        $targetPart->is_ready = true;
+        $targetPart->save();
+
+        return $this->noCacheJson([
+            'status' => 'success',
+            'message' => 'Đã chuyển quyền Chủ phòng thành công!',
+            'data' => $this->formatRoomState($room->fresh(), $user),
+        ]);
+    }
+
+    /**
      * Host Kicks a Player
      * POST /api/arena/rooms/{id}/kick
      */

@@ -13,6 +13,7 @@
     },
     "android": {
       "package": "com.oxvocab.mobile",
+      "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#151e1d"
