@@ -14,6 +14,12 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import BaseModal from '../../components/BaseModal';
 import LearningNavHeader from '../../components/LearningNavHeader';
+import RankBadge from '../../components/RankBadge';
+import StreakFlameBadge from '../../components/StreakFlameBadge';
+import RankRoadmapModal from '../../components/RankRoadmapModal';
+import PublicProfileModal from '../../components/PublicProfileModal';
+import { RANK_TIERS } from '../../utils/rankTiers';
+import { resolveMediaUrl } from '../../utils/mediaUrl';
 import apiClient from '../../services/apiClient';
 import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
@@ -27,9 +33,18 @@ const CATEGORIES = [
 
 const CEFR_OPTIONS = ['ALL', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
 
+const BOARD_TYPES = [
+  { key: 'xp', label: '🌟 Tổng XP' },
+  { key: 'arena', label: '⚔️ Đấu trường' },
+  { key: 'vocab', label: '📚 Từ vựng' },
+  { key: 'streak', label: '🔥 Streak' },
+  { key: 'grammar', label: '📘 Ngữ pháp' },
+];
+
 const PERIOD_TABS = [
-  { key: 'week', label: 'Tuần này' },
-  { key: 'month', label: 'Tháng này' },
+  { key: 'today', label: 'Hôm nay' },
+  { key: 'week', label: 'Tuần' },
+  { key: 'month', label: 'Tháng' },
   { key: 'all', label: 'Tất cả' },
 ];
 
@@ -50,7 +65,9 @@ export default function ArenaScreen({ navigation }) {
   const [loadingRooms, setLoadingRooms] = useState(true);
 
   // Leaderboard state
+  const [lbBoardType, setLbBoardType] = useState('xp');
   const [lbPeriod, setLbPeriod] = useState('all');
+  const [lbTier, setLbTier] = useState('all');
   const [lbSearch, setLbSearch] = useState('');
   const [lbPage, setLbPage] = useState(1);
   const [lbLastPage, setLbLastPage] = useState(1);
@@ -58,6 +75,8 @@ export default function ArenaScreen({ navigation }) {
   const [leaderboard, setLeaderboard] = useState([]);
   const [myRank, setMyRank] = useState(null);
   const [loadingLb, setLoadingLb] = useState(false);
+  const [rankRoadmapOpen, setRankRoadmapOpen] = useState(false);
+  const [publicUserId, setPublicUserId] = useState(null);
 
   // Join & Password modal
   const [joinCode, setJoinCode] = useState('');
@@ -97,12 +116,21 @@ export default function ArenaScreen({ navigation }) {
     setLoadingRooms(false);
   };
 
-  const loadLeaderboard = async (targetPage = lbPage, period = lbPeriod, q = lbSearch) => {
+  const loadLeaderboard = async (
+    targetPage = lbPage,
+    period = lbPeriod,
+    q = lbSearch,
+    boardType = lbBoardType,
+    tier = lbTier
+  ) => {
     setLoadingLb(true);
     try {
-      const res = await apiClient.get('/api/arena/leaderboard', {
+      const res = await apiClient.get('/api/leaderboard', {
         params: {
+          board_type: boardType,
+          type: boardType,
           period,
+          tier: tier !== 'all' ? tier : undefined,
           page: targetPage,
           per_page: 15,
           search: q.trim() || undefined,
@@ -136,8 +164,8 @@ export default function ArenaScreen({ navigation }) {
   }, [roomCategoryFilter]);
 
   useEffect(() => {
-    loadLeaderboard(1, lbPeriod, lbSearch);
-  }, [lbPeriod]);
+    loadLeaderboard(1, lbPeriod, lbSearch, lbBoardType, lbTier);
+  }, [lbPeriod, lbBoardType, lbTier]);
 
   const handleCreateRoom = async () => {
     if (!isAuthenticated) {
@@ -419,9 +447,33 @@ export default function ArenaScreen({ navigation }) {
           ) : null}
         </>
       ) : (
-        /* ================= TAB BẢNG VÀNG CAO THỦ ĐẦY ĐỦ ================= */
-        <View style={{ gap: 11 }}>
-          {/* Bộ lọc thời gian Tuần / Tháng / Tất cả */}
+        /* ================= TAB BẢNG VÀNG CAO THỦ 10 BẬC RANK ================= */
+        <View style={{ gap: 10 }}>
+          {/* 5 Loại BXH */}
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+            {BOARD_TYPES.map((bt) => {
+              const active = lbBoardType === bt.key;
+              return (
+                <TouchableOpacity
+                  key={bt.key}
+                  onPress={() => setLbBoardType(bt.key)}
+                  style={[
+                    styles.catChip,
+                    {
+                      backgroundColor: active ? colors.accent : colors.bgCard,
+                      borderColor: active ? colors.accent : colors.border,
+                    },
+                  ]}
+                >
+                  <Text style={{ fontSize: 12, fontWeight: '800', color: active ? '#FFFFFF' : colors.textPrimary }}>
+                    {bt.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+
+          {/* 4 Mốc thời gian: Hôm nay / Tuần / Tháng / Tất cả */}
           <View style={[styles.periodRow, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
             {PERIOD_TABS.map((p) => (
               <TouchableOpacity
@@ -429,12 +481,56 @@ export default function ArenaScreen({ navigation }) {
                 onPress={() => setLbPeriod(p.key)}
                 style={[styles.periodBtn, { backgroundColor: lbPeriod === p.key ? colors.gold : 'transparent' }]}
               >
-                <Text style={{ fontSize: 12, fontWeight: '900', color: lbPeriod === p.key ? '#151e1d' : colors.textSecondary }}>
+                <Text style={{ fontSize: 11.5, fontWeight: '900', color: lbPeriod === p.key ? '#151e1d' : colors.textSecondary }}>
                   {p.label}
                 </Text>
               </TouchableOpacity>
             ))}
           </View>
+
+          {/* Lọc 10 Bậc Rank + Nút Lộ trình 10 bậc */}
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, alignItems: 'center' }}>
+            <TouchableOpacity
+              onPress={() => setRankRoadmapOpen(true)}
+              style={[styles.catChip, { backgroundColor: colors.goldSoft, borderColor: colors.gold }]}
+            >
+              <Text style={{ fontSize: 11.5, fontWeight: '900', color: colors.goldLight }}>🛡️ 10 Bậc Rank</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => setLbTier('all')}
+              style={[
+                styles.catChip,
+                {
+                  backgroundColor: lbTier === 'all' ? colors.accent : colors.bgCard,
+                  borderColor: lbTier === 'all' ? colors.accent : colors.border,
+                },
+              ]}
+            >
+              <Text style={{ fontSize: 11.5, fontWeight: '800', color: lbTier === 'all' ? '#FFFFFF' : colors.textPrimary }}>
+                Tất cả bậc
+              </Text>
+            </TouchableOpacity>
+            {[...RANK_TIERS].reverse().map((t) => {
+              const active = lbTier === t.key;
+              return (
+                <TouchableOpacity
+                  key={t.key}
+                  onPress={() => setLbTier(t.key)}
+                  style={[
+                    styles.catChip,
+                    {
+                      backgroundColor: active ? t.primary : colors.bgCard,
+                      borderColor: active ? t.secondary : colors.border,
+                    },
+                  ]}
+                >
+                  <Text style={{ fontSize: 11.5, fontWeight: '800', color: active ? '#FFFFFF' : t.secondary }}>
+                    {t.name_vi}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
 
           {/* Tìm kiếm học viên trên Bảng Vàng */}
           <View style={[styles.searchRow, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
@@ -442,17 +538,17 @@ export default function ArenaScreen({ navigation }) {
             <TextInput
               value={lbSearch}
               onChangeText={setLbSearch}
-              onSubmitEditing={() => loadLeaderboard(1, lbPeriod, lbSearch)}
-              placeholder="Tìm tên cao thủ trên bảng xếp hạng..."
+              onSubmitEditing={() => loadLeaderboard(1, lbPeriod, lbSearch, lbBoardType, lbTier)}
+              placeholder="Tìm tên cao thủ (Ấn avatar để xem hồ sơ)..."
               placeholderTextColor={colors.textMuted}
               style={{ flex: 1, fontSize: 13, color: colors.textPrimary }}
             />
-            <TouchableOpacity onPress={() => loadLeaderboard(1, lbPeriod, lbSearch)}>
+            <TouchableOpacity onPress={() => loadLeaderboard(1, lbPeriod, lbSearch, lbBoardType, lbTier)}>
               <Text style={{ fontSize: 12, fontWeight: '800', color: colors.accentLight }}>Tìm</Text>
             </TouchableOpacity>
           </View>
 
-          {/* Podium Top 3 Cao Thủ */}
+          {/* Podium Top 3 Cao Thủ (Ấn vào mở Hồ sơ công khai) */}
           {topThree.length > 0 && lbPage === 1 && !lbSearch.trim() ? (
             <View style={[styles.podiumBox, { backgroundColor: colors.bgCard, borderColor: colors.goldBorder }]}>
               {[
@@ -461,13 +557,27 @@ export default function ArenaScreen({ navigation }) {
                 { item: p3, medal: '🥉', rank: 3, height: 64 },
               ].map((slot) =>
                 slot.item ? (
-                  <View key={slot.rank} style={styles.podiumCol}>
-                    <Text style={{ fontSize: slot.rank === 1 ? 22 : 18 }}>{slot.medal}</Text>
+                  <TouchableOpacity
+                    key={slot.rank}
+                    onPress={() => setPublicUserId(slot.item.user_id || slot.item.id)}
+                    activeOpacity={0.82}
+                    style={styles.podiumCol}
+                  >
+                    <Text style={{ fontSize: slot.rank === 1 ? 20 : 16 }}>{slot.medal}</Text>
+                    <RankBadge rankInfo={slot.item.rank_info} xp={slot.item.xp_points} showLabel={false} size="sm" />
                     <Text style={[styles.podiumName, { color: colors.textPrimary }]} numberOfLines={1}>
                       {slot.item.name}
                     </Text>
-                    <Text style={{ fontSize: 11, fontWeight: '900', color: colors.goldLight }}>
-                      {Number(slot.item.period_xp ?? slot.item.xp_points ?? 0).toLocaleString('vi-VN')} XP
+                    <Text style={{ fontSize: 10.5, fontWeight: '900', color: colors.goldLight }}>
+                      {lbBoardType === 'vocab'
+                        ? `${slot.item.mastered_words || 0} từ`
+                        : lbBoardType === 'streak'
+                        ? `${slot.item.streak_days || 0} ngày`
+                        : lbBoardType === 'arena'
+                        ? `${slot.item.arena_score || 0} đ`
+                        : lbBoardType === 'grammar'
+                        ? `${slot.item.completed_grammars || 0} bài`
+                        : `${Number(slot.item.period_xp ?? slot.item.xp_points ?? 0).toLocaleString('vi-VN')} XP`}
                     </Text>
                     <View
                       style={[
@@ -479,12 +589,12 @@ export default function ArenaScreen({ navigation }) {
                         },
                       ]}
                     >
-                      <Text style={{ fontSize: 16, fontWeight: '900', color: slot.rank === 1 ? colors.goldLight : colors.accentLight }}>
+                      <Text style={{ fontSize: 15, fontWeight: '900', color: slot.rank === 1 ? colors.goldLight : colors.accentLight }}>
                         #{slot.rank}
                       </Text>
-                      <Text style={{ fontSize: 10, color: colors.textSecondary }}>🔥 {slot.item.streak_days || 0}d</Text>
+                      <StreakFlameBadge days={slot.item.streak_days || 0} flameInfo={slot.item.streak_flame} size="sm" showLabel={false} />
                     </View>
-                  </View>
+                  </TouchableOpacity>
                 ) : null
               )}
             </View>
@@ -492,32 +602,38 @@ export default function ArenaScreen({ navigation }) {
 
           {/* Thẻ Thứ Hạng Của Tôi (My Rank Bar) */}
           {myRank ? (
-            <View style={[styles.myRankBar, { backgroundColor: colors.accentSoft, borderColor: colors.accent }]}>
+            <TouchableOpacity
+              onPress={() => setPublicUserId(myRank.user_id || myRank.id)}
+              style={[styles.myRankBar, { backgroundColor: colors.accentSoft, borderColor: colors.accent }]}
+            >
               <View style={[styles.myRankBadge, { backgroundColor: colors.accent }]}>
                 <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '900' }}>#{myRank.rank}</Text>
               </View>
-              <View style={{ flex: 1 }}>
-                <Text style={{ fontSize: 13.5, fontWeight: '900', color: colors.textPrimary }}>
+              <View style={{ flex: 1, gap: 3 }}>
+                <Text style={{ fontSize: 13, fontWeight: '900', color: colors.textPrimary }}>
                   Hạng của bạn: {myRank.name}
                 </Text>
-                <Text style={{ fontSize: 11.5, color: colors.textSecondary }}>
-                  {myRank.tier_badge} {myRank.tier_name} • 🔥 {myRank.streak_days || 0} ngày
-                </Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 5, alignItems: 'center' }}>
+                  <RankBadge rankInfo={myRank.rank_info} xp={myRank.xp_points} size="sm" />
+                  <StreakFlameBadge days={myRank.streak_days || 0} flameInfo={myRank.streak_flame} size="sm" />
+                </View>
               </View>
-              <Text style={{ fontSize: 14, fontWeight: '900', color: colors.goldLight }}>
+              <Text style={{ fontSize: 13.5, fontWeight: '900', color: colors.goldLight }}>
                 {Number(myRank.period_xp ?? myRank.xp_points ?? 0).toLocaleString('vi-VN')} XP
               </Text>
-            </View>
+            </TouchableOpacity>
           ) : null}
 
-          {/* Danh sách xếp hạng phân trang */}
+          {/* Danh sách xếp hạng phân trang (Ấn vào bất kỳ ai mở Hồ sơ công khai) */}
           {loadingLb ? (
             <ActivityIndicator color={colors.accent} size="large" style={{ marginVertical: 18 }} />
           ) : (
             <View style={[styles.card, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
               {leaderboard.map((u, idx) => (
-                <View
+                <TouchableOpacity
                   key={u.user_id || idx}
+                  onPress={() => setPublicUserId(u.user_id || u.id)}
+                  activeOpacity={0.78}
                   style={[
                     styles.lbRow,
                     {
@@ -531,18 +647,27 @@ export default function ArenaScreen({ navigation }) {
                   <Text style={[styles.lbRank, { color: Number(u.rank) <= 3 ? colors.goldLight : colors.textSecondary }]}>
                     #{u.rank || idx + 1}
                   </Text>
-                  <View style={{ flex: 1 }}>
+                  <View style={{ flex: 1, gap: 3 }}>
                     <Text style={[styles.lbName, { color: colors.textPrimary }]} numberOfLines={1}>
                       {u.name} {u.is_current_user ? '(Bạn)' : ''}
                     </Text>
-                    <Text style={{ fontSize: 11, color: colors.textMuted }}>
-                      {u.tier_badge || '🌟'} {u.tier_name} • 🔥 {u.streak_days || 0} ngày • {u.mastered_words || 0} từ
-                    </Text>
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 5, alignItems: 'center' }}>
+                      <RankBadge rankInfo={u.rank_info} xp={u.xp_points} size="sm" />
+                      <StreakFlameBadge days={u.streak_days || 0} flameInfo={u.streak_flame} size="sm" />
+                    </View>
                   </View>
                   <Text style={[styles.lbXp, { color: colors.accentLight }]}>
-                    {Number(u.period_xp ?? u.xp_points ?? 0).toLocaleString('vi-VN')} XP
+                    {lbBoardType === 'vocab'
+                      ? `${u.mastered_words || 0} từ`
+                      : lbBoardType === 'streak'
+                      ? `${u.streak_days || 0} ngày`
+                      : lbBoardType === 'arena'
+                      ? `${u.arena_score || 0} đ`
+                      : lbBoardType === 'grammar'
+                      ? `${u.completed_grammars || 0} bài`
+                      : `${Number(u.period_xp ?? u.xp_points ?? 0).toLocaleString('vi-VN')} XP`}
                   </Text>
-                </View>
+                </TouchableOpacity>
               ))}
             </View>
           )}
@@ -551,7 +676,7 @@ export default function ArenaScreen({ navigation }) {
             <View style={styles.pagerRow}>
               <TouchableOpacity
                 disabled={lbPage <= 1}
-                onPress={() => loadLeaderboard(lbPage - 1, lbPeriod, lbSearch)}
+                onPress={() => loadLeaderboard(lbPage - 1, lbPeriod, lbSearch, lbBoardType, lbTier)}
                 style={[styles.pagerBtn, { backgroundColor: colors.bgCard, borderColor: colors.border, opacity: lbPage <= 1 ? 0.45 : 1 }]}
               >
                 <Text style={{ fontSize: 12, fontWeight: '800', color: colors.textPrimary }}>← Trước</Text>
@@ -561,7 +686,7 @@ export default function ArenaScreen({ navigation }) {
               </Text>
               <TouchableOpacity
                 disabled={lbPage >= lbLastPage}
-                onPress={() => loadLeaderboard(lbPage + 1, lbPeriod, lbSearch)}
+                onPress={() => loadLeaderboard(lbPage + 1, lbPeriod, lbSearch, lbBoardType, lbTier)}
                 style={[styles.pagerBtn, { backgroundColor: colors.bgCard, borderColor: colors.border, opacity: lbPage >= lbLastPage ? 0.45 : 1 }]}
               >
                 <Text style={{ fontSize: 12, fontWeight: '800', color: colors.textPrimary }}>Sau →</Text>
@@ -739,6 +864,18 @@ export default function ArenaScreen({ navigation }) {
           <Text style={styles.modalSubmitText}>Xác nhận vào phòng</Text>
         </TouchableOpacity>
       </BaseModal>
+
+      <PublicProfileModal
+        visible={!!publicUserId}
+        userId={publicUserId}
+        onClose={() => setPublicUserId(null)}
+      />
+
+      <RankRoadmapModal
+        visible={rankRoadmapOpen}
+        onClose={() => setRankRoadmapOpen(false)}
+        currentXp={myRank?.xp_points || 0}
+      />
     </ScrollView>
   );
 }

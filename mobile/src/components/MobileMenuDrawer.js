@@ -16,7 +16,7 @@ import { useAuth } from '../context/AuthContext';
 import { NAV_CATALOG } from '../constants/navCatalog';
 
 export const ROUTE_TO_MOBILE_SCREEN = {
-  '/': 'HomeTab',
+  '/': 'Home',
   '/curriculum': 'CurriculumRoadmap',
   '/phrasal-verbs': 'PhrasalVerbs',
   '/dictation': 'Dictation',

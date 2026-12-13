@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import axios from 'axios'
+import { TTS_EMOTION_PRESETS } from '@/utils/rankTiers'
 
 const VIETNAMESE_REGEX = /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđĐ]/i
 const CLOUD_VI_URI = 'oxvocab_cloud_vi'
@@ -78,8 +79,11 @@ export const useAudioStore = defineStore('audioStore', () => {
   const rawVoices = ref([])
   const enVoice = ref(localStorage.getItem('oxford_voice_uri') || '')
   const viVoice = ref(localStorage.getItem('oxford_vi_voice_uri') || '')
+  const enGender = ref(localStorage.getItem('oxford_en_gender') || 'female')
+  const viGender = ref(localStorage.getItem('oxford_vi_gender') || 'female')
+  const emotionStyle = ref(localStorage.getItem('oxford_emotion_style') || 'cute')
   const speechRate = ref(parseFloat(localStorage.getItem('oxford_speech_rate') || '1.0'))
-  const speechPitch = ref(parseFloat(localStorage.getItem('oxford_speech_pitch') || '1.0'))
+  const speechPitch = ref(parseFloat(localStorage.getItem('oxford_speech_pitch') || '1.05'))
   const speechVolume = ref(parseFloat(localStorage.getItem('oxford_speech_volume') || '1.0'))
   const autoPlay = ref(localStorage.getItem('oxford_audio_autoplay') !== 'false')
   const soundEffects = ref(localStorage.getItem('oxford_audio_sfx') !== 'false')
@@ -138,20 +142,26 @@ export const useAudioStore = defineStore('audioStore', () => {
         const n = (v.name || '').toLowerCase()
         return l.startsWith('vi') || l.includes('vie') || n.includes('vietnam') || n.includes('tiếng việt') || n.includes('hoaimy') || n.includes('namminh')
       })
-      .map(v => ({
-        name: v.name,
-        voiceURI: v.voiceURI,
-        lang: v.lang || 'vi-VN',
-        label: `${v.name} (Native ${v.lang || 'vi-VN'})`
-      }))
+      .map(v => {
+        const n = (v.name || '').toLowerCase()
+        const gender = /namminh|male|an\b|minh/.test(n) && !/hoaimy|female|linh|lan/.test(n) ? 'male' : 'female'
+        return {
+          name: v.name,
+          voiceURI: v.voiceURI,
+          lang: v.lang || 'vi-VN',
+          gender,
+          label: `${v.name} (${gender === 'male' ? 'Nam' : 'Nữ'} • Native ${v.lang || 'vi-VN'})`
+        }
+      })
 
     return [
       ...nativeVi,
       {
-        name: 'OxVocab Cloud Tiếng Việt (Chuẩn Nữ)',
+        name: 'OxVocab Cloud Tiếng Việt (Nữ Dễ Thương)',
         voiceURI: CLOUD_VI_URI,
         lang: 'vi-VN',
-        label: 'OxVocab Cloud Tiếng Việt (Dự phòng chất lượng cao)'
+        gender: 'female',
+        label: 'OxVocab Cloud Tiếng Việt (Nữ dễ thương • Dự phòng)'
       }
     ]
   })
@@ -165,18 +175,37 @@ export const useAudioStore = defineStore('audioStore', () => {
       if (exact) return exact
     }
 
+    const wantMale = (langPrefix === 'vi' ? viGender.value : enGender.value) === 'male'
+
     if (langPrefix === 'vi') {
-      return voices.find(v => {
+      const viList = voices.filter(v => {
         const l = (v.lang || '').toLowerCase()
         const n = (v.name || '').toLowerCase()
         return l.startsWith('vi') || l.includes('vie') || n.includes('vietnam') || n.includes('hoaimy') || n.includes('namminh')
-      }) || null
+      })
+      if (viList.length) {
+        const genderMatch = viList.find(v => {
+          const n = v.name.toLowerCase()
+          const isM = /namminh|male|minh/.test(n) && !/hoaimy|female/.test(n)
+          return wantMale ? isM : !isM
+        })
+        return genderMatch || viList[0]
+      }
+      return null
     }
 
+    const enList = voices.filter(v => v.lang && v.lang.toLowerCase().startsWith('en'))
+    const isMaleName = (name) => {
+      const lower = name.toLowerCase()
+      return (lower.includes('male') && !lower.includes('female')) || /david|guy|george|mark|james|paul|richard|eric|christopher|ryan|andrew|daniel/.test(lower)
+    }
+    const genderFiltered = enList.filter(v => (wantMale ? isMaleName(v.name) : !isMaleName(v.name)))
+    const pool = genderFiltered.length ? genderFiltered : enList
+
     return (
-      voices.find(v => v.lang === 'en-US' && v.name.toLowerCase().includes('google')) ||
-      voices.find(v => v.lang === 'en-US') ||
-      voices.find(v => v.lang && v.lang.toLowerCase().startsWith('en')) ||
+      pool.find(v => v.lang === 'en-US' && /natural|neural|google|aria|jenny|guy|samantha/i.test(v.name)) ||
+      pool.find(v => v.lang === 'en-US') ||
+      pool[0] ||
       null
     )
   }
@@ -185,6 +214,9 @@ export const useAudioStore = defineStore('audioStore', () => {
     try {
       localStorage.setItem('oxford_voice_uri', enVoice.value || '')
       localStorage.setItem('oxford_vi_voice_uri', viVoice.value || '')
+      localStorage.setItem('oxford_en_gender', enGender.value || 'female')
+      localStorage.setItem('oxford_vi_gender', viGender.value || 'female')
+      localStorage.setItem('oxford_emotion_style', emotionStyle.value || 'cute')
       localStorage.setItem('oxford_speech_rate', String(speechRate.value))
       localStorage.setItem('oxford_speech_pitch', String(speechPitch.value))
       localStorage.setItem('oxford_speech_volume', String(speechVolume.value))
@@ -242,10 +274,14 @@ export const useAudioStore = defineStore('audioStore', () => {
         return
       }
 
-      const rate = customRate !== null ? Number(customRate) : Number(speechRate.value || 1.0)
-      const pitch = Number(speechPitch.value || 1.0)
-      const volume = Number(speechVolume.value ?? 1.0)
+      const preset = TTS_EMOTION_PRESETS.find(p => p.key === emotionStyle.value) || TTS_EMOTION_PRESETS[0]
+      const baseRate = customRate !== null ? Number(customRate) : Number(speechRate.value || 1.0)
+      const rate = Math.min(2.0, Math.max(0.5, baseRate * (customRate !== null ? 1 : (preset.rateFactor || 1))))
       const isVi = seg.lang.startsWith('vi')
+      const wantMale = (isVi ? viGender.value : enGender.value) === 'male'
+      const genderPitchOffset = wantMale ? -0.10 : 0.04
+      const pitch = Math.min(1.5, Math.max(0.65, Number(speechPitch.value || 1.0) + (preset.pitchOffset || 0) + genderPitchOffset))
+      const volume = Number(speechVolume.value ?? 1.0)
 
       const chosenURI = forceVoiceURI || (isVi ? viVoice.value : enVoice.value)
       const nativeVoice = chosenURI === CLOUD_VI_URI ? null : findVoiceObject(chosenURI, isVi ? 'vi' : 'en')
@@ -339,8 +375,11 @@ export const useAudioStore = defineStore('audioStore', () => {
       if (data) {
         enVoice.value = data.en_voice || ''
         viVoice.value = data.vi_voice || ''
+        enGender.value = data.en_gender || 'female'
+        viGender.value = data.vi_gender || 'female'
+        emotionStyle.value = data.emotion_style || 'cute'
         speechRate.value = Number(data.speech_rate ?? 1.0)
-        speechPitch.value = Number(data.speech_pitch ?? 1.0)
+        speechPitch.value = Number(data.speech_pitch ?? 1.05)
         speechVolume.value = Number(data.speech_volume ?? 1.0)
         autoPlay.value = data.auto_play !== undefined ? Boolean(data.auto_play) : true
         soundEffects.value = data.sound_effects !== undefined ? Boolean(data.sound_effects) : true
@@ -360,8 +399,11 @@ export const useAudioStore = defineStore('audioStore', () => {
       const res = await axios.put('/api/profile/audio-settings', {
         en_voice: enVoice.value || '',
         vi_voice: viVoice.value || '',
+        en_gender: enGender.value || 'female',
+        vi_gender: viGender.value || 'female',
+        emotion_style: emotionStyle.value || 'cute',
         speech_rate: Number(speechRate.value || 1.0),
-        speech_pitch: Number(speechPitch.value || 1.0),
+        speech_pitch: Number(speechPitch.value || 1.05),
         speech_volume: Number(speechVolume.value ?? 1.0),
         auto_play: Boolean(autoPlay.value),
         sound_effects: Boolean(soundEffects.value),
@@ -377,6 +419,9 @@ export const useAudioStore = defineStore('audioStore', () => {
     viVoices,
     enVoice,
     viVoice,
+    enGender,
+    viGender,
+    emotionStyle,
     speechRate,
     speechPitch,
     speechVolume,

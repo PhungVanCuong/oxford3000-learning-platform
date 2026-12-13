@@ -66,6 +66,9 @@ class ActivityTrackerService
 
             $freshUser->xp_points = (int) ($freshUser->xp_points ?? 0) + $xpAmount;
             $freshUser->streak_days = $newStreak;
+            if (isset($freshUser->longest_streak) || \Illuminate\Support\Facades\Schema::hasColumn('users', 'longest_streak')) {
+                $freshUser->longest_streak = max((int) ($freshUser->longest_streak ?? 0), $newStreak);
+            }
             $freshUser->last_study_date = $today;
             $freshUser->save();
 

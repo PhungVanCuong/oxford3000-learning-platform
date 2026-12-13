@@ -620,4 +620,163 @@ class ActivityController extends Controller
 
         return $days;
     }
+
+    /**
+     * GET /api/profile/full-progress
+     * Full 100% MySQL progress dashboard + Rank 10 tiers + Streak Flame + Check-in state.
+     */
+    public function getFullProgress(Request $request)
+    {
+        if (function_exists('session_write_close')) {
+            @session_write_close();
+        }
+        $user = $this->resolveCurrentUser($request);
+        if (!$user) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Bạn cần đăng nhập để xem tiến độ hồ sơ.',
+            ], 401);
+        }
+
+        $payload = \App\Services\ProfileProgressService::buildForUser($user, false);
+
+        return response()->json([
+            'status' => 'success',
+            'data' => $payload,
+        ])->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+    }
+
+    /**
+     * GET /api/users/{id}/public-profile
+     * Safe public profile when clicking any user's avatar/name on Leaderboard or Arena.
+     * NEVER exposes email, password, phone, or tokens.
+     */
+    public function getPublicProfile(Request $request, $id)
+    {
+        if (function_exists('session_write_close')) {
+            @session_write_close();
+        }
+        $target = User::find((int) $id);
+        if (!$target) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Không tìm thấy học viên này.',
+            ], 404);
+        }
+
+        $payload = \App\Services\ProfileProgressService::buildForUser($target, true);
+
+        return response()->json([
+            'status' => 'success',
+            'data' => $payload,
+        ])->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+    }
+
+    /**
+     * POST /api/activity/checkin
+     * Idempotent Daily Check-in: ignites/grows the streak flame & awards daily XP!
+     */
+    public function dailyCheckin(Request $request)
+    {
+        if (function_exists('session_write_close')) {
+            @session_write_close();
+        }
+        $user = $this->resolveCurrentUser($request);
+        if (!$user) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Vui lòng đăng nhập để điểm danh tích lửa Streak!',
+            ], 401);
+        }
+
+        $nowTz = Carbon::now(ActivityTrackerService::TZ);
+        $todayStr = $nowTz->toDateString();
+        $lastCheckin = $user->last_checkin_date
+            ? Carbon::parse($user->last_checkin_date)->toDateString()
+            : null;
+
+        if ($lastCheckin === $todayStr) {
+            $streakDays = (int) ($user->streak_days ?? 1);
+            return response()->json([
+                'status' => 'success',
+                'already_checked_in' => true,
+                'message' => "Bạn đã điểm danh hôm nay rồi! Chuỗi lửa đang cháy ở ngày thứ {$streakDays}.",
+                'data' => [
+                    'already_checked_in' => true,
+                    'checked_in_today' => true,
+                    'xp_gained' => 0,
+                    'xp_points' => (int) $user->xp_points,
+                    'streak_days' => $streakDays,
+                    'longest_streak' => max($streakDays, (int) ($user->longest_streak ?? 0)),
+                    'rank_info' => \App\Services\RankService::calculate((int) $user->xp_points),
+                    'streak_flame' => \App\Services\RankService::streakFlameInfo($streakDays),
+                ],
+            ])->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+        }
+
+        $baseXp = 25;
+        $tracked = ActivityTrackerService::record($user, 'daily_checkin', $baseXp, [
+            'description' => "Điểm danh hằng ngày ({$todayStr})",
+            'reference_id' => 'checkin_' . $todayStr,
+            'force_log' => true,
+        ]);
+
+        $newStreak = (int) $tracked['streak_days'];
+        $bonusXp = 0;
+        if (in_array($newStreak, [3, 7, 14, 30, 60, 100], true)) {
+            $bonusXp = $newStreak >= 30 ? 50 : ($newStreak >= 7 ? 25 : 10);
+            $tracked = ActivityTrackerService::record($user, 'daily_checkin', $bonusXp, [
+                'description' => "Thưởng mốc Streak {$newStreak} ngày liên tiếp!",
+                'reference_id' => 'streak_milestone_' . $newStreak . '_' . $todayStr,
+                'force_log' => true,
+            ]);
+        }
+
+        $user->last_checkin_date = $todayStr;
+        $user->longest_streak = max((int) ($user->longest_streak ?? 0), $newStreak);
+        $user->save();
+
+        $totalGained = $baseXp + $bonusXp;
+        $rankInfo = \App\Services\RankService::calculate((int) $tracked['xp_points']);
+        $flame = \App\Services\RankService::streakFlameInfo($newStreak);
+
+        $notif = \App\Services\NotificationService::push($user->id, [
+            'category' => 'xp',
+            'level' => 'xp',
+            'title' => "Điểm danh thành công • Chuỗi {$newStreak} ngày!",
+            'message' => "Ngọn lửa {$flame['label']} đã bùng cháy (+{$totalGained} XP). Hạng hiện tại: {$rankInfo['full_name_vi']}.",
+            'xp_amount' => $totalGained,
+            'action_url' => '/profile',
+        ]);
+
+        return response()->json([
+            'status' => 'success',
+            'already_checked_in' => false,
+            'message' => "Điểm danh thành công! +{$totalGained} XP • Chuỗi {$newStreak} ngày ({$flame['label']})",
+            'notification' => $notif,
+            'data' => [
+                'already_checked_in' => false,
+                'checked_in_today' => true,
+                'xp_gained' => $totalGained,
+                'bonus_xp' => $bonusXp,
+                'xp_points' => (int) $tracked['xp_points'],
+                'streak_days' => $newStreak,
+                'longest_streak' => (int) $user->longest_streak,
+                'rank_info' => $rankInfo,
+                'streak_flame' => $flame,
+                'notification' => $notif,
+            ],
+        ])->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+    }
+
+    /**
+     * GET /api/rank/tiers
+     */
+    public function getRankTiers()
+    {
+        return response()->json([
+            'status' => 'success',
+            'data' => \App\Services\RankService::allTiers(),
+        ]);
+    }
 }

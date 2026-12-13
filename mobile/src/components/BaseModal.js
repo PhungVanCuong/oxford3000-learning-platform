@@ -4,11 +4,13 @@ import {
   Modal,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../context/ThemeContext';
 
@@ -20,14 +22,29 @@ export default function BaseModal({
   children,
   footer = null,
   maxWidth = 520,
+  scrollable = true,
 }) {
   const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
 
   return (
-    <Modal visible={Boolean(visible)} transparent animationType="fade" onRequestClose={onClose}>
+    <Modal
+      visible={Boolean(visible)}
+      transparent
+      statusBarTranslucent
+      animationType="fade"
+      onRequestClose={onClose}
+    >
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={[styles.backdrop, { backgroundColor: colors.bgOverlay }]}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        style={[
+          styles.backdrop,
+          {
+            backgroundColor: colors.bgOverlay,
+            paddingTop: Math.max(insets.top + 12, 24),
+            paddingBottom: Math.max(insets.bottom + 12, 20),
+          },
+        ]}
       >
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
         <View
@@ -40,7 +57,7 @@ export default function BaseModal({
             },
           ]}
         >
-          {(title || onClose) ? (
+          {title || onClose ? (
             <View style={[styles.header, { borderBottomColor: colors.border }]}>
               <View style={styles.titleWrap}>
                 {title ? (
@@ -66,7 +83,18 @@ export default function BaseModal({
             </View>
           ) : null}
 
-          <View style={styles.body}>{children}</View>
+          {scrollable ? (
+            <ScrollView
+              style={styles.bodyScroll}
+              contentContainerStyle={styles.bodyContent}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}
+            >
+              {children}
+            </ScrollView>
+          ) : (
+            <View style={styles.bodyContent}>{children}</View>
+          )}
 
           {footer ? <View style={[styles.footer, { borderTopColor: colors.border }]}>{footer}</View> : null}
         </View>
@@ -80,49 +108,43 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    padding: 16,
+    paddingHorizontal: 14,
   },
   dialog: {
     width: '100%',
     borderRadius: 20,
     borderWidth: 1,
     overflow: 'hidden',
-    maxHeight: '88%',
+    maxHeight: '92%',
+    flexShrink: 1,
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 18,
-    paddingVertical: 14,
+    paddingHorizontal: 16,
+    paddingVertical: 13,
     borderBottomWidth: 1,
-    gap: 12,
+    gap: 10,
+    flexShrink: 0,
   },
-  titleWrap: {
-    flex: 1,
-  },
-  title: {
-    fontSize: 16,
-    fontWeight: '800',
-  },
-  subtitle: {
-    fontSize: 12,
-    marginTop: 2,
-  },
+  titleWrap: { flex: 1 },
+  title: { fontSize: 15.5, fontWeight: '900' },
+  subtitle: { fontSize: 12, marginTop: 2 },
   closeBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  body: {
-    padding: 18,
-  },
+  bodyScroll: { flexShrink: 1 },
+  bodyContent: { padding: 15 },
   footer: {
-    paddingHorizontal: 18,
+    paddingHorizontal: 16,
     paddingVertical: 12,
     borderTopWidth: 1,
+    flexShrink: 0,
   },
 });

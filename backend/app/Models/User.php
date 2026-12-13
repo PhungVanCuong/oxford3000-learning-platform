@@ -20,10 +20,14 @@ class User extends Authenticatable
         'role',
         'permissions_json',
         'avatar_url',
+        'bio',
+        'phone',
         'birth_date',
         'xp_points',
         'streak_days',
+        'longest_streak',
         'last_study_date',
+        'last_checkin_date',
         'words_per_day',
         'is_locked',
         'theme_mode',
@@ -129,6 +133,16 @@ class User extends Authenticatable
     public function grammarProgress(): HasMany
     {
         return $this->hasMany(UserGrammarProgress::class);
+    }
+
+    public function curriculumProgress(): HasMany
+    {
+        return $this->hasMany(CurriculumUserProgress::class, 'user_id');
+    }
+
+    public function learningHistories(): HasMany
+    {
+        return $this->hasMany(LearningHistory::class, 'user_id');
     }
 
     public function quizHistories(): HasMany

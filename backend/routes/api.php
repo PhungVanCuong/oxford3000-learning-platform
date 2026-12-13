@@ -48,7 +48,11 @@ Route::post('/auth/profile', [AuthController::class, 'updateProfile']);
 Route::post('/auth/logout', [AuthController::class, 'logout']);
 Route::get('/profile/audio-settings', [AudioSettingController::class, 'show']);
 Route::put('/profile/audio-settings', [AudioSettingController::class, 'update']);
-Route::get('/tts/speak', [AudioSettingController::class, 'speakFallback']);
+Route::get('/profile/full-progress', [ActivityController::class, 'getFullProgress']);
+Route::get('/users/{id}/public-profile', [ActivityController::class, 'getPublicProfile']);
+Route::post('/activity/checkin', [ActivityController::class, 'dailyCheckin']);
+Route::get('/rank/tiers', [ActivityController::class, 'getRankTiers']);
+Route::match(['get', 'post'], '/tts/speak', [AudioSettingController::class, 'speakFallback']);
 
 // 1.1 Google OAuth 2.0 Endpoints
 Route::get('/auth/google/url', [GoogleAuthController::class, 'getAuthUrl']);
@@ -74,7 +78,8 @@ Route::get('/grammars/{id}', [GrammarController::class, 'show']);
 Route::post('/grammars/{id}/quiz', [GrammarController::class, 'submitQuiz']);
 Route::get('/grammars/quiz/{id}', [GrammarController::class, 'getQuestions']);
 
-// 4.1 Classroom Quiz Arena (Đấu trường Trắc nghiệm Trực tiếp)
+// 4.1 Classroom Quiz Arena & 10-Tier Leaderboard (Đấu trường & BXH Liên Server)
+Route::get('/leaderboard', [ArenaController::class, 'leaderboard']);
 Route::get('/arena/leaderboard', [ArenaController::class, 'leaderboard']);
 Route::get('/arena/rooms', [ArenaController::class, 'index']);
 Route::post('/arena/rooms', [ArenaController::class, 'store']);

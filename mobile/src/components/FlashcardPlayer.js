@@ -305,13 +305,25 @@ export default function FlashcardPlayer({
         </View>
       ) : null}
 
-      {/* Khung thẻ 3D — tự nâng gọn lên trên bàn phím khi gõ Active Recall */}
-      <View style={[styles.cardStage, compactForKeyboard ? { height: 292 } : null]}>
+      {/* Khung thẻ 3D — khi mở bàn phím chuyển sang chế độ gõ linh hoạt (không position:absolute, không overflow:hidden cắt chữ) */}
+      <View
+        style={[
+          styles.cardStage,
+          compactForKeyboard
+            ? {
+                height: undefined,
+                minHeight: 240,
+                overflow: 'visible',
+              }
+            : null,
+        ]}
+      >
         {/* ================= MẶT TRƯỚC ================= */}
         <Animated.View
-          pointerEvents={isFlipped ? 'none' : 'auto'}
+          pointerEvents={isFlipped || compactForKeyboard ? 'none' : 'auto'}
           style={[
             styles.cardFace,
+            compactForKeyboard ? { display: 'none' } : null,
             {
               opacity: frontOpacity,
               zIndex: isFlipped ? 0 : 2,
@@ -448,60 +460,156 @@ export default function FlashcardPlayer({
 
         {/* ================= MẶT SAU: NGHĨA TIẾNG VIỆT & BẢN DỊCH ================= */}
         <Animated.View
-          pointerEvents={isFlipped ? 'auto' : 'none'}
+          pointerEvents={isFlipped || compactForKeyboard ? 'auto' : 'none'}
           style={[
             styles.cardFace,
-            styles.cardBackAbsolute,
-            {
-              opacity: backOpacity,
-              zIndex: isFlipped ? 2 : 0,
-              backgroundColor: backBg,
-              borderColor: backBorder,
-              transform: [{ perspective: 1000 }, { rotateY: backRotateY }],
-            },
+            compactForKeyboard
+              ? {
+                  position: 'relative',
+                  top: undefined,
+                  bottom: undefined,
+                  left: undefined,
+                  right: undefined,
+                  height: undefined,
+                  overflow: 'visible',
+                  opacity: 1,
+                  zIndex: 5,
+                  backgroundColor: backBg,
+                  borderColor: colors.accent,
+                  borderWidth: 1.5,
+                  transform: [],
+                }
+              : [
+                  styles.cardBackAbsolute,
+                  {
+                    opacity: backOpacity,
+                    zIndex: isFlipped ? 2 : 0,
+                    backgroundColor: backBg,
+                    borderColor: backBorder,
+                    transform: [{ perspective: 1000 }, { rotateY: backRotateY }],
+                  },
+                ],
           ]}
         >
-          <View style={styles.backInner}>
-            {/* Header Mặt Sau */}
-            <View style={styles.faceHeader}>
-              <View style={[styles.backBadge, { backgroundColor: colors.accent }]}>
-                <Text style={styles.backBadgeText}>MẶT SAU • NGHĨA VIỆT</Text>
+          <View style={[styles.backInner, compactForKeyboard ? { flex: 0 } : null]}>
+            {/* Header Mặt Sau — gọn đẹp, rõ nút Nghe & Đóng bàn phím khi đang gõ */}
+            {compactForKeyboard ? (
+              <View style={[styles.faceHeader, { borderBottomWidth: 1, borderBottomColor: backBorder, paddingBottom: 8, marginBottom: 4 }]}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flex: 1, flexWrap: 'wrap' }}>
+                  {cefrBadge ? (
+                    <View style={[styles.backBadge, { backgroundColor: colors.accent }]}>
+                      <Text style={styles.backBadgeText}>{cefrBadge}</Text>
+                    </View>
+                  ) : null}
+                  {posText ? (
+                    <View style={[styles.backToolChip, { backgroundColor: backSurface, borderColor: backBorder }]}>
+                      <Text style={[styles.backToolText, { color: backTextSecondary }]}>{posText.toUpperCase()}</Text>
+                    </View>
+                  ) : null}
+                  <Text style={{ fontSize: 11.5, fontWeight: '800', color: backTextSecondary }}>
+                    Thẻ {safeIndex + 1}/{normalizedWords.length}
+                  </Text>
+                </View>
+                <View style={styles.faceTools}>
+                  <TouchableOpacity
+                    onPress={() => speakWord(wordText, 'en-US')}
+                    style={[styles.backToolChip, { backgroundColor: colors.accent, borderColor: colors.accent }]}
+                  >
+                    <Ionicons name="volume-high" size={13} color="#FFFFFF" />
+                    <Text style={[styles.backToolText, { color: '#FFFFFF' }]}>Nghe</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => Keyboard.dismiss()}
+                    style={[styles.backToolChip, { backgroundColor: backSurface, borderColor: backBorder }]}
+                  >
+                    <Ionicons name="chevron-down" size={13} color={backTextPrimary} />
+                    <Text style={[styles.backToolText, { color: backTextPrimary }]}>Đóng</Text>
+                  </TouchableOpacity>
+                </View>
               </View>
-              <View style={styles.faceTools}>
-                <TouchableOpacity
-                  onPress={() => handleCopy(meaningVi || wordText)}
-                  style={[styles.backToolChip, { backgroundColor: backSurface, borderColor: backBorder }]}
-                >
-                  <Ionicons name="copy-outline" size={12} color={backTextPrimary} />
-                  <Text style={[styles.backToolText, { color: backTextPrimary }]}>Copy</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  onPress={() => openQuickLookup(meaningVi || wordText)}
-                  style={[styles.backToolChip, { backgroundColor: '#fbbf24', borderColor: '#fbbf24' }]}
-                >
-                  <Ionicons name="search" size={12} color="#151e1d" />
-                  <Text style={[styles.backToolText, { color: '#151e1d' }]}>Tra</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  onPress={handleToggleFlip}
-                  style={[styles.backToolChip, { backgroundColor: backSurface, borderColor: backBorder }]}
-                >
-                  <Ionicons name="return-up-back" size={12} color={backTextPrimary} />
-                  <Text style={[styles.backToolText, { color: backTextPrimary }]}>Lật</Text>
-                </TouchableOpacity>
+            ) : (
+              <View style={styles.faceHeader}>
+                <View style={[styles.backBadge, { backgroundColor: colors.accent }]}>
+                  <Text style={styles.backBadgeText}>MẶT SAU • NGHĨA VIỆT</Text>
+                </View>
+                <View style={styles.faceTools}>
+                  <TouchableOpacity
+                    onPress={() => handleCopy(meaningVi || wordText)}
+                    style={[styles.backToolChip, { backgroundColor: backSurface, borderColor: backBorder }]}
+                  >
+                    <Ionicons name="copy-outline" size={12} color={backTextPrimary} />
+                    <Text style={[styles.backToolText, { color: backTextPrimary }]}>Copy</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => openQuickLookup(meaningVi || wordText)}
+                    style={[styles.backToolChip, { backgroundColor: '#fbbf24', borderColor: '#fbbf24' }]}
+                  >
+                    <Ionicons name="search" size={12} color="#151e1d" />
+                    <Text style={[styles.backToolText, { color: '#151e1d' }]}>Tra</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={handleToggleFlip}
+                    style={[styles.backToolChip, { backgroundColor: backSurface, borderColor: backBorder }]}
+                  >
+                    <Ionicons name="return-up-back" size={12} color={backTextPrimary} />
+                    <Text style={[styles.backToolText, { color: backTextPrimary }]}>Lật</Text>
+                  </TouchableOpacity>
+                </View>
               </View>
-            </View>
+            )}
 
-            {/* Nội dung cuộn Mặt Sau */}
+            {/* Nội dung Mặt Sau — không bị cắt chữ khi đang mở bàn phím */}
             <ScrollView
               ref={backScrollRef}
-              style={styles.faceScroll}
-              contentContainerStyle={styles.backScrollContent}
+              style={compactForKeyboard ? { flexGrow: 0 } : styles.faceScroll}
+              contentContainerStyle={[
+                styles.backScrollContent,
+                compactForKeyboard ? { paddingVertical: 8, gap: 8 } : null,
+              ]}
               keyboardShouldPersistTaps="handled"
               nestedScrollEnabled
               showsVerticalScrollIndicator={false}
             >
-              <Pressable onPress={handleToggleFlip} style={{ width: '100%', alignItems: 'center', gap: 8 }}>
+              {compactForKeyboard ? (
+                <View style={{ width: '100%', alignItems: 'center', gap: 6 }}>
+                  <Text style={[styles.viCaption, { color: backTextSecondary }]}>
+                    GÕ LẠI TỪ TIẾNG ANH CHO NGHĨA NÀY:
+                  </Text>
+                  <Text
+                    style={[
+                      styles.viMeaning,
+                      {
+                        color: backMeaningColor,
+                        fontSize: 19,
+                        lineHeight: 26,
+                        flexWrap: 'wrap',
+                        width: '100%',
+                        textAlign: 'center',
+                      },
+                    ]}
+                  >
+                    {meaningVi || 'Chưa có nghĩa tiếng Việt cho thẻ này'}
+                  </Text>
+                  <Text style={{ fontSize: 12, color: backTextSecondary, fontWeight: '700' }}>
+                    Gợi ý: {wordText ? `${wordText.charAt(0).toUpperCase()}${' •'.repeat(Math.max(0, Math.min(12, wordText.length - 1)))} (${wordText.length} ký tự)` : ''}
+                    {ipaText ? `  ${ipaText}` : ''}
+                  </Text>
+                  {exampleVi ? (
+                    <Text
+                      style={{
+                        fontSize: 12,
+                        color: backTextPrimary,
+                        textAlign: 'center',
+                        opacity: 0.9,
+                        lineHeight: 17,
+                      }}
+                    >
+                      🇻🇳 {exampleVi}
+                    </Text>
+                  ) : null}
+                </View>
+              ) : (
+                <Pressable onPress={handleToggleFlip} style={{ width: '100%', alignItems: 'center', gap: 8 }}>
                 {/* Nhắc lại từ gốc + IPA + Loa */}
                 <View style={styles.backWordRefRow}>
                   <Text style={[styles.backWordRef, { color: backTextPrimary }]} numberOfLines={1}>
@@ -600,8 +708,9 @@ export default function FlashcardPlayer({
                   </View>
                 ) : null}
               </Pressable>
+              )}
 
-              {/* Ô gõ lại từ tiếng Anh — tách khỏi Pressable để KHÔNG bị lật ngược thẻ */}
+              {/* Ô gõ lại từ tiếng Anh — giữ nguyên 1 instance duy nhất để KHÔNG mất focus khi chuyển layout */}
               <View style={styles.typingContainer}>
                 <View style={styles.typingRow}>
                   <TextInput
@@ -627,11 +736,14 @@ export default function FlashcardPlayer({
                       {
                         backgroundColor: colors.bgMain,
                         color: colors.textPrimary,
+                        borderWidth: isTypingFocused ? 1.8 : 1,
                         borderColor:
                           typingState === 'correct'
                             ? colors.accent
                             : typingState === 'wrong'
                             ? colors.danger
+                            : isTypingFocused
+                            ? colors.accent
                             : backBorder,
                       },
                     ]}

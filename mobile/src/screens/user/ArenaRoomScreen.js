@@ -16,6 +16,7 @@ import * as Haptics from 'expo-haptics';
 import KeyboardSafeScrollView from '../../components/KeyboardSafeScrollView';
 import LearningNavHeader from '../../components/LearningNavHeader';
 import BaseModal from '../../components/BaseModal';
+import PublicProfileModal from '../../components/PublicProfileModal';
 import apiClient from '../../services/apiClient';
 import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
@@ -45,6 +46,7 @@ export default function ArenaRoomScreen({ route, navigation }) {
 
   // Host Room Settings Editor Modal
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [publicUserId, setPublicUserId] = useState(null);
   const [savingSettings, setSavingSettings] = useState(false);
   const [editForm, setEditForm] = useState({
     room_name: '',
@@ -293,14 +295,18 @@ export default function ArenaRoomScreen({ route, navigation }) {
 
             {participants.map((p) => (
               <View key={p.id} style={[styles.playerRow, { borderBottomColor: colors.border }]}>
-                <View style={{ flex: 1 }}>
+                <TouchableOpacity
+                  onPress={() => setPublicUserId(p.user_id)}
+                  activeOpacity={0.78}
+                  style={{ flex: 1 }}
+                >
                   <Text style={[styles.playerName, { color: colors.textPrimary }]}>
                     {p.tier_badge || '🌟'} {p.name} {p.is_host ? '👑' : ''}
                   </Text>
                   <Text style={[styles.playerMeta, { color: colors.textSecondary }]}>
-                    {Number(p.xp || 0).toLocaleString('vi-VN')} XP • {p.is_ready ? 'Đã sẵn sàng' : 'Đang chờ'}
+                    {Number(p.xp || 0).toLocaleString('vi-VN')} XP • {p.is_ready ? 'Đã sẵn sàng' : 'Đang chờ'} • Chạm xem hồ sơ
                   </Text>
-                </View>
+                </TouchableOpacity>
 
                 <View style={[styles.readyPill, { backgroundColor: p.is_ready ? colors.accentSoft : colors.bgSurface }]}>
                   <Text style={{ fontSize: 11, fontWeight: '800', color: p.is_ready ? colors.accentLight : colors.textMuted }}>
@@ -606,6 +612,12 @@ export default function ArenaRoomScreen({ route, navigation }) {
           </TouchableOpacity>
         </ScrollView>
       </BaseModal>
+
+      <PublicProfileModal
+        visible={!!publicUserId}
+        userId={publicUserId}
+        onClose={() => setPublicUserId(null)}
+      />
     </KeyboardSafeScrollView>
   );
 }

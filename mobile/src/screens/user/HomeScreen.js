@@ -14,9 +14,12 @@ import { Ionicons } from '@expo/vector-icons';
 import apiClient from '../../services/apiClient';
 import { useTheme } from '../../context/ThemeContext';
 import { useAuth } from '../../context/AuthContext';
+import { useToast } from '../../hooks/useToast';
 import { NAV_CATALOG } from '../../constants/navCatalog';
 import { ROUTE_TO_MOBILE_SCREEN } from '../../components/MobileMenuDrawer';
 import HomeLearningVisual from '../../components/HomeLearningVisuals';
+import RankBadge from '../../components/RankBadge';
+import StreakFlameBadge from '../../components/StreakFlameBadge';
 
 const QUICK_SHORTCUTS = [
   { label: 'Lộ trình 25 CĐ', icon: 'map', color: '#10b981', screen: 'CurriculumRoadmap' },
@@ -81,26 +84,55 @@ const ICON_BY_ID = {
 
 export default function HomeScreen({ navigation }) {
   const { colors } = useTheme();
-  const { user, isAuthenticated } = useAuth();
+  const { user, isAuthenticated, fetchMe } = useAuth();
+  const toast = useToast();
 
   const [dashboard, setDashboard] = useState(null);
   const [searchText, setSearchText] = useState('');
   const [refreshing, setRefreshing] = useState(false);
+  const [checkingIn, setCheckingIn] = useState(false);
 
   const loadDashboard = async () => {
     try {
-      const [statsRes, dashRes] = await Promise.all([
+      const [statsRes, dashRes, fullRes] = await Promise.all([
         apiClient.get('/api/user/study-stats').catch(() => null),
         apiClient.get('/api/user/daily-dashboard').catch(() => null),
+        isAuthenticated ? apiClient.get('/api/profile/full-progress').catch(() => null) : Promise.resolve(null),
       ]);
       const st = statsRes?.data?.data || {};
       const dl = dashRes?.data?.data?.summary || {};
+      const fp = fullRes?.data?.data || null;
       setDashboard({
-        xp_points: dl.total_xp ?? st.user?.total_xp ?? 0,
-        streak_days: dl.streak_days ?? st.user?.streak_days ?? 1,
-        mastered_count: dl.mastered_words ?? st.course_progress?.completed_lessons ?? 0,
+        xp_points: fp?.user?.xp_points ?? dl.total_xp ?? st.user?.total_xp ?? 0,
+        streak_days: fp?.user?.streak_days ?? dl.streak_days ?? st.user?.streak_days ?? 0,
+        mastered_count: fp?.summary?.mastered_words_total ?? dl.mastered_words ?? st.course_progress?.completed_lessons ?? 0,
+        checked_in_today: Boolean(fp?.checkin?.checked_in_today),
+        rank_info: fp?.rank_info || null,
+        streak_flame: fp?.streak_flame || null,
+        daily_goal_percent: fp?.checkin?.daily_goal_percent ?? 0,
+        today_xp: fp?.checkin?.today_xp ?? 0,
+        daily_xp_goal: fp?.checkin?.daily_xp_goal ?? 100,
       });
     } catch {}
+  };
+
+  const handleQuickCheckin = async () => {
+    if (!isAuthenticated) {
+      navigation.navigate('Login');
+      return;
+    }
+    if (checkingIn || dashboard?.checked_in_today) return;
+    setCheckingIn(true);
+    try {
+      const res = await apiClient.post('/api/activity/checkin');
+      toast.success(res.data?.message || 'Điểm danh thành công! +25 XP');
+      await fetchMe();
+      await loadDashboard();
+    } catch (err) {
+      toast.error(err?.response?.data?.message || 'Không thể điểm danh lúc này.');
+    } finally {
+      setCheckingIn(false);
+    }
   };
 
   useEffect(() => {
@@ -119,12 +151,12 @@ export default function HomeScreen({ navigation }) {
   };
 
   const openCatalogItem = (item) => {
-    const screen = ROUTE_TO_MOBILE_SCREEN[item.to] || 'HomeTab';
+    const screen = ROUTE_TO_MOBILE_SCREEN[item.to] || 'Home';
     navigation.navigate(screen);
   };
 
-  const streakDays = Number(user?.streak_days ?? dashboard?.streak_days ?? 1);
-  const xpPoints = Number(user?.xp_points ?? dashboard?.xp_points ?? 0);
+  const streakDays = Number(dashboard?.streak_days ?? user?.streak_days ?? 0);
+  const xpPoints = Number(dashboard?.xp_points ?? user?.xp_points ?? 0);
   const masteredCount = Number(dashboard?.mastered_count ?? 0);
 
   return (
@@ -152,6 +184,10 @@ export default function HomeScreen({ navigation }) {
             <Text style={styles.heroSubtitle} numberOfLines={2}>
               Thẻ 3D song ngữ, Nghe chép, Luyện nói AI & Đấu trường trực tuyến.
             </Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 5, marginTop: 3 }}>
+              <RankBadge xp={xpPoints} rankInfo={dashboard?.rank_info} size="sm" />
+              <StreakFlameBadge days={streakDays} flameInfo={dashboard?.streak_flame} size="sm" />
+            </View>
           </View>
           <Image source={require('../../assets/hero.png')} style={styles.heroImg} resizeMode="contain" />
         </View>
@@ -163,8 +199,8 @@ export default function HomeScreen({ navigation }) {
           </View>
           <View style={styles.heroStatDivider} />
           <View style={styles.heroStatItem}>
-            <Text style={styles.heroStatVal}>🔥 {streakDays} ngày</Text>
-            <Text style={styles.heroStatLbl}>Streak học</Text>
+            <Text style={styles.heroStatVal}>{dashboard?.today_xp ?? 0}/{dashboard?.daily_xp_goal ?? 100}</Text>
+            <Text style={styles.heroStatLbl}>XP Hôm nay</Text>
           </View>
           <View style={styles.heroStatDivider} />
           <View style={styles.heroStatItem}>
@@ -175,20 +211,41 @@ export default function HomeScreen({ navigation }) {
 
         <View style={styles.heroActions}>
           <TouchableOpacity
-            onPress={() => navigation.navigate('CefrVocabulary')}
+            onPress={handleQuickCheckin}
+            disabled={checkingIn || dashboard?.checked_in_today}
             activeOpacity={0.85}
-            style={styles.heroPrimaryBtn}
+            style={[
+              styles.heroPrimaryBtn,
+              dashboard?.checked_in_today ? { backgroundColor: 'rgba(52,211,153,0.22)', borderWidth: 1, borderColor: 'rgba(52,211,153,0.5)' } : null,
+            ]}
           >
-            <Ionicons name="play" size={15} color="#151e1d" />
-            <Text style={styles.heroPrimaryText} numberOfLines={1}>Học Thẻ 3D</Text>
+            <Ionicons
+              name={dashboard?.checked_in_today ? 'checkmark-circle' : 'flame'}
+              size={15}
+              color={dashboard?.checked_in_today ? '#34D399' : '#151e1d'}
+            />
+            <Text
+              style={[styles.heroPrimaryText, dashboard?.checked_in_today ? { color: '#FFFFFF' } : null]}
+              numberOfLines={1}
+            >
+              {dashboard?.checked_in_today ? 'Đã điểm danh' : 'Điểm danh +25'}
+            </Text>
           </TouchableOpacity>
           <TouchableOpacity
-            onPress={() => navigation.navigate('Arena')}
+            onPress={() => navigation.navigate('CefrVocabulary')}
             activeOpacity={0.85}
             style={styles.heroSecBtn}
           >
-            <Ionicons name="trophy-outline" size={15} color="#FFFFFF" />
-            <Text style={styles.heroSecText} numberOfLines={1}>Đấu trường</Text>
+            <Ionicons name="play" size={14} color="#FFFFFF" />
+            <Text style={styles.heroSecText} numberOfLines={1}>Học Thẻ 3D</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => navigation.navigate('Profile')}
+            activeOpacity={0.85}
+            style={[styles.heroSecBtn, { flex: 0.7 }]}
+          >
+            <Ionicons name="bar-chart-outline" size={14} color="#FFFFFF" />
+            <Text style={styles.heroSecText} numberOfLines={1}>Tiến độ</Text>
           </TouchableOpacity>
         </View>
       </LinearGradient>

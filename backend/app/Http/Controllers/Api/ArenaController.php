@@ -61,12 +61,14 @@ class ArenaController extends Controller
 
     private function getTierInfo(int $xp): array
     {
-        if ($xp >= 5000) return ['name' => 'Đại Cao Thủ', 'badge' => '💎', 'class' => 'tier-grandmaster', 'key' => 'grandmaster'];
-        if ($xp >= 3000) return ['name' => 'Kim Cương', 'badge' => '💠', 'class' => 'tier-diamond', 'key' => 'diamond'];
-        if ($xp >= 1500) return ['name' => 'Bạch Kim', 'badge' => '🏅', 'class' => 'tier-platinum', 'key' => 'platinum'];
-        if ($xp >= 800)  return ['name' => 'Vàng', 'badge' => '🌟', 'class' => 'tier-gold', 'key' => 'gold'];
-        if ($xp >= 300)  return ['name' => 'Bạc', 'badge' => '🥈', 'class' => 'tier-silver', 'key' => 'silver'];
-        return ['name' => 'Đồng', 'badge' => '🥉', 'class' => 'tier-bronze', 'key' => 'bronze'];
+        $r = \App\Services\RankService::calculate($xp);
+        return [
+            'name' => $r['full_name_vi'],
+            'badge' => $r['badge_emoji'],
+            'class' => 'tier-' . $r['tier_key'],
+            'key' => $r['tier_key'],
+            'rank_info' => $r,
+        ];
     }
 
     private function findRoomByIdOrCode($idOrCode): ArenaRoom
@@ -441,18 +443,27 @@ class ArenaController extends Controller
     }
 
     /**
-     * Bảng Vàng Cao Thủ (Leaderboard với Phân trang SQL & Period Filter)
-     * GET /api/arena/leaderboard?period=week|month|all&type=all_xp&page=1&per_page=20
+     * Bảng Xếp Hạng Đa Bộ Lọc & 10 Bậc Rank Chuẩn LMHT
+     * GET /api/leaderboard & GET /api/arena/leaderboard
+     * Params: board_type (xp|arena|vocab|streak|grammar), period (today|week|month|all), tier (all|iron..challenger), search, page, per_page
      */
     public function leaderboard(Request $request)
     {
         $this->closePhpSessionLock();
         $this->cleanupPresence();
 
-        $type = $request->query('type', 'all_xp'); // all_xp | streak | arena | words
-        $period = $request->query('period', 'all'); // all | week | month
+        $rawType = strtolower(trim((string) ($request->query('board_type', $request->query('type', 'xp')))));
+        $type = match ($rawType) {
+            'all_xp', 'xp' => 'xp',
+            'words', 'vocab', 'vocabulary' => 'vocab',
+            'arena' => 'arena',
+            'streak' => 'streak',
+            'grammar', 'quiz' => 'grammar',
+            default => 'xp',
+        };
+        $period = strtolower(trim((string) $request->query('period', 'all'))); // today | week | month | all
         $search = trim((string) $request->query('search', ''));
-        $tierFilter = trim((string) $request->query('tier', ''));
+        $tierFilter = strtolower(trim((string) $request->query('tier', 'all')));
         $perPageParam = $request->query('per_page', '20');
         $page = max(1, (int) $request->query('page', 1));
         $getAll = $request->query('all') === 'true' || $perPageParam === 'all';
@@ -460,49 +471,82 @@ class ArenaController extends Controller
         $currentUser = $this->resolveCurrentUser($request);
 
         $periodStart = null;
-        if ($period === 'week') {
+        if ($period === 'today') {
+            $periodStart = Carbon::now(ActivityTrackerService::TZ)->toDateString();
+        } elseif ($period === 'week') {
             $periodStart = Carbon::now(ActivityTrackerService::TZ)->startOfWeek(Carbon::MONDAY)->toDateString();
         } elseif ($period === 'month') {
             $periodStart = Carbon::now(ActivityTrackerService::TZ)->startOfMonth()->toDateString();
         }
 
         $query = User::select([
-            'id', 'name', 'email', 'avatar_url', 'role', 'xp_points', 'streak_days', 'last_study_date', 'created_at'
+            'id', 'name', 'avatar_url', 'role', 'xp_points', 'streak_days', 'longest_streak', 'last_study_date', 'created_at'
         ])
         ->withSum('arenaRoomParticipants as arena_score', 'score')
+        ->withSum('arenaRoomParticipants as arena_correct', 'correct_count')
+        ->withSum('arenaRoomParticipants as arena_wrong', 'wrong_count')
         ->withCount('arenaRoomParticipants as arena_matches')
         ->withCount(['vocabularyProgress as mastered_words' => function ($q) {
             $q->where('status', 'mastered');
+        }])
+        ->withCount(['curriculumProgress as curriculum_words' => function ($q) {
+            $q->whereIn('status', ['remembered', 'mastered']);
+        }])
+        ->withCount(['grammarProgress as completed_grammars' => function ($q) {
+            $q->where('is_completed', true);
         }]);
 
         if ($periodStart !== null) {
             $query->withSum(['dailyActivities as period_xp' => function ($q) use ($periodStart) {
                 $q->where('activity_date', '>=', $periodStart);
-            }], 'xp_earned');
+            }], 'xp_earned')
+            ->withSum(['dailyActivities as period_words' => function ($q) use ($periodStart) {
+                $q->where('activity_date', '>=', $periodStart);
+            }], 'words_learned')
+            ->withSum(['dailyActivities as period_quizzes' => function ($q) use ($periodStart) {
+                $q->where('activity_date', '>=', $periodStart);
+            }], 'quizzes_completed')
+            ->withSum(['dailyActivities as period_arena' => function ($q) use ($periodStart) {
+                $q->where('activity_date', '>=', $periodStart);
+            }], 'arena_matches');
         }
 
         if ($search !== '') {
-            $query->where(function ($q) use ($search) {
-                $q->where('name', 'like', "%{$search}%")
-                  ->orWhere('email', 'like', "%{$search}%");
-            });
+            $query->where('name', 'like', "%{$search}%");
         }
 
         if ($tierFilter !== '' && $tierFilter !== 'all') {
-            if ($tierFilter === 'grandmaster') $query->where('xp_points', '>=', 5000);
-            elseif ($tierFilter === 'diamond') $query->whereBetween('xp_points', [3000, 4999]);
-            elseif ($tierFilter === 'platinum') $query->whereBetween('xp_points', [1500, 2999]);
-            elseif ($tierFilter === 'gold') $query->whereBetween('xp_points', [800, 1499]);
-            elseif ($tierFilter === 'silver') $query->whereBetween('xp_points', [300, 799]);
-            elseif ($tierFilter === 'bronze') $query->where('xp_points', '<', 300);
+            $bounds = \App\Services\RankService::getTierBounds($tierFilter);
+            if ($bounds !== null) {
+                [$minXp, $maxXp] = $bounds;
+                if ($maxXp === null) {
+                    $query->where('xp_points', '>=', $minXp);
+                } else {
+                    $query->whereBetween('xp_points', [$minXp, $maxXp]);
+                }
+            }
         }
 
         if ($type === 'streak') {
             $query->orderByDesc('streak_days')->orderByDesc('xp_points');
         } elseif ($type === 'arena') {
-            $query->orderByDesc('arena_score')->orderByDesc('xp_points');
-        } elseif ($type === 'words') {
-            $query->orderByDesc('mastered_words')->orderByDesc('xp_points');
+            if ($periodStart !== null) {
+                $query->orderByDesc('period_arena')->orderByDesc('arena_score')->orderByDesc('xp_points');
+            } else {
+                $query->orderByDesc('arena_score')->orderByDesc('arena_matches')->orderByDesc('xp_points');
+            }
+        } elseif ($type === 'vocab') {
+            if ($periodStart !== null) {
+                $query->orderByDesc('period_words')->orderByDesc('mastered_words')->orderByDesc('xp_points');
+            } else {
+                $query->orderByRaw('(COALESCE(mastered_words, 0) + COALESCE(curriculum_words, 0)) DESC')->orderByDesc('xp_points');
+            }
+        } elseif ($type === 'grammar') {
+            if ($periodStart !== null) {
+                $query->orderByDesc('period_quizzes')->orderByDesc('completed_grammars')->orderByDesc('xp_points');
+            } else {
+                $query->orderByDesc('completed_grammars')->orderByDesc('xp_points');
+            }
         } elseif ($periodStart !== null) {
             $query->orderByDesc('period_xp')->orderByDesc('xp_points');
         } else {
@@ -535,34 +579,49 @@ class ArenaController extends Controller
         $leaderboard = $users->map(function ($u, $idx) use ($currentUser, $startRank, $periodStart) {
             $totalXp = (int) ($u->xp_points ?? 0);
             $displayXp = $periodStart !== null ? (int) ($u->period_xp ?? 0) : $totalXp;
-            $tier = $this->getTierInfo($totalXp);
+            $rankInfo = \App\Services\RankService::calculate($totalXp);
+            $streakDays = (int) ($u->streak_days ?? 0);
+            $streakFlame = \App\Services\RankService::streakFlameInfo($streakDays);
             $rankNum = $startRank + $idx;
+            $arenaCorrect = (int) ($u->arena_correct ?? 0);
+            $arenaWrong = (int) ($u->arena_wrong ?? 0);
+            $arenaAcc = ($arenaCorrect + $arenaWrong) > 0
+                ? round(($arenaCorrect / ($arenaCorrect + $arenaWrong)) * 100, 1)
+                : 0.0;
+            $totalVocab = (int) ($u->mastered_words ?? 0) + (int) ($u->curriculum_words ?? 0);
 
             return [
                 'rank' => $rankNum,
-                'trend' => $u->streak_days > 5 ? (($u->id % 3) - 1) : 0,
+                'trend' => $streakDays > 5 ? (($u->id % 3) - 1) : 0,
                 'user_id' => $u->id,
+                'id' => $u->id,
                 'name' => $u->name,
-                'email' => $u->email,
                 'avatar_url' => $u->avatar_url ?: ('https://api.dicebear.com/7.x/bottts/svg?seed=' . urlencode($u->name)),
                 'role' => $u->role,
                 'xp_points' => $totalXp,
                 'period_xp' => $displayXp,
-                'streak_days' => (int) ($u->streak_days ?? 0),
+                'streak_days' => $streakDays,
+                'longest_streak' => max($streakDays, (int) ($u->longest_streak ?? 0)),
+                'streak_flame' => $streakFlame,
                 'arena_score' => (int) ($u->arena_score ?? 0),
                 'arena_matches' => (int) ($u->arena_matches ?? 0),
-                'mastered_words' => (int) ($u->mastered_words ?? 0),
-                'tier_name' => $tier['name'],
-                'tier_badge' => $tier['badge'],
-                'tier_class' => $tier['class'],
-                'tier_key' => $tier['key'],
+                'arena_accuracy' => $arenaAcc,
+                'mastered_words' => $totalVocab,
+                'period_words' => $periodStart !== null ? (int) ($u->period_words ?? 0) : $totalVocab,
+                'completed_grammars' => (int) ($u->completed_grammars ?? 0),
+                'period_quizzes' => $periodStart !== null ? (int) ($u->period_quizzes ?? 0) : (int) ($u->completed_grammars ?? 0),
+                'tier_name' => $rankInfo['full_name_vi'],
+                'tier_badge' => $rankInfo['badge_emoji'],
+                'tier_class' => 'tier-' . $rankInfo['tier_key'],
+                'tier_key' => $rankInfo['tier_key'],
+                'rank_info' => $rankInfo,
                 'is_current_user' => $currentUser && ((int) $currentUser->id === (int) $u->id),
                 'server_cluster' => 'Global VN-01',
             ];
         })->values();
 
         // Top 3 unfiltered for Podium on page 1
-        $topThree = $page === 1 && $search === '' && ($tierFilter === '' || $tierFilter === 'all')
+        $topThree = $page === 1 && $search === ''
             ? $leaderboard->take(3)->values()
             : collect();
 
@@ -573,52 +632,63 @@ class ArenaController extends Controller
                 $myRank = $inPage;
             } else {
                 $higherCount = User::where('xp_points', '>', $currentUser->xp_points ?? 0)->count();
-                $tier = $this->getTierInfo((int) ($currentUser->xp_points ?? 0));
+                $totalXp = (int) ($currentUser->xp_points ?? 0);
+                $rankInfo = \App\Services\RankService::calculate($totalXp);
+                $streakDays = (int) ($currentUser->streak_days ?? 0);
                 $myRank = [
                     'rank' => $higherCount + 1,
                     'user_id' => $currentUser->id,
+                    'id' => $currentUser->id,
                     'name' => $currentUser->name,
-                    'email' => $currentUser->email,
                     'avatar_url' => $currentUser->avatar_url ?: ('https://api.dicebear.com/7.x/bottts/svg?seed=' . urlencode($currentUser->name)),
                     'role' => $currentUser->role,
-                    'xp_points' => (int) ($currentUser->xp_points ?? 0),
+                    'xp_points' => $totalXp,
                     'period_xp' => $periodStart !== null
                         ? (int) UserDailyActivity::where('user_id', $currentUser->id)->where('activity_date', '>=', $periodStart)->sum('xp_earned')
-                        : (int) ($currentUser->xp_points ?? 0),
-                    'streak_days' => (int) ($currentUser->streak_days ?? 0),
+                        : $totalXp,
+                    'streak_days' => $streakDays,
+                    'streak_flame' => \App\Services\RankService::streakFlameInfo($streakDays),
                     'arena_score' => (int) ArenaRoomParticipant::where('user_id', $currentUser->id)->sum('score'),
                     'arena_matches' => (int) ArenaRoomParticipant::where('user_id', $currentUser->id)->count(),
-                    'mastered_words' => (int) $currentUser->vocabularyProgress()->where('status', 'mastered')->count(),
-                    'tier_name' => $tier['name'],
-                    'tier_badge' => $tier['badge'],
-                    'tier_class' => $tier['class'],
-                    'tier_key' => $tier['key'],
+                    'mastered_words' => (int) $currentUser->vocabularyProgress()->where('status', 'mastered')->count()
+                        + (int) $currentUser->curriculumProgress()->whereIn('status', ['remembered', 'mastered'])->count(),
+                    'completed_grammars' => (int) $currentUser->grammarProgress()->where('is_completed', true)->count(),
+                    'tier_name' => $rankInfo['full_name_vi'],
+                    'tier_badge' => $rankInfo['badge_emoji'],
+                    'tier_class' => 'tier-' . $rankInfo['tier_key'],
+                    'tier_key' => $rankInfo['tier_key'],
+                    'rank_info' => $rankInfo,
                     'is_current_user' => true,
                     'server_cluster' => 'Global VN-01',
                 ];
             }
         }
 
-        $tierCounts = [
-            'grandmaster' => User::where('xp_points', '>=', 5000)->count(),
-            'diamond' => User::whereBetween('xp_points', [3000, 4999])->count(),
-            'platinum' => User::whereBetween('xp_points', [1500, 2999])->count(),
-            'gold' => User::whereBetween('xp_points', [800, 1499])->count(),
-            'silver' => User::whereBetween('xp_points', [300, 799])->count(),
-            'bronze' => User::where('xp_points', '<', 300)->count(),
-        ];
+        $tierCounts = [];
+        foreach (\App\Services\RankService::allTiers() as $t) {
+            $q = User::query();
+            if ($t['max'] === null) {
+                $q->where('xp_points', '>=', $t['min']);
+            } else {
+                $q->whereBetween('xp_points', [$t['min'], $t['max']]);
+            }
+            $tierCounts[$t['key']] = $q->count();
+        }
 
         return $this->noCacheJson([
             'status' => 'success',
             'data' => [
                 'type' => $type,
+                'board_type' => $type,
                 'period' => $period,
+                'tier' => $tierFilter,
                 'scope' => 'cross_server',
                 'server_cluster' => 'Global VN-01',
                 'season_title' => 'Mùa 1 - 2026: Chiến Thần Tri Thức Liên Server',
                 'leaderboard' => $leaderboard,
                 'top_three' => $topThree,
                 'my_rank' => $myRank,
+                'rank_tiers' => \App\Services\RankService::allTiers(),
                 'total_learners' => $totalUsers,
                 'total_system_xp' => $totalSystemXp,
                 'open_rooms_count' => $openRoomsCount,

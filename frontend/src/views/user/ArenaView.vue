@@ -146,16 +146,28 @@
                 </button>
               </div>
 
-              <!-- Tier Dropdown -->
+              <!-- Tier Dropdown (10 Bậc Rank Chuẩn LMHT) -->
               <select v-model="selectedTier" @change="changePage(1)" class="form-select form-select-sm fs-8 rounded-pill border-0 bg-body-tertiary flex-grow-1 flex-sm-grow-0" style="width: auto;">
-                <option value="all">Tất cả cấp bậc</option>
-                <option value="grandmaster">💎 Đại Cao Thủ (≥5000 XP)</option>
-                <option value="diamond">💠 Kim Cương (3000-4999 XP)</option>
-                <option value="platinum">🏅 Bạch Kim (1500-2999 XP)</option>
-                <option value="gold">🌟 Vàng (800-1499 XP)</option>
-                <option value="silver">🥈 Bạc (300-799 XP)</option>
-                <option value="bronze">🥉 Đồng (<300 XP)</option>
+                <option value="all">Tất cả 10 bậc Rank</option>
+                <option value="challenger">⚡ Thách Đấu (≥80.000 XP)</option>
+                <option value="grandmaster">🔥 Đại Cao Thủ (50k–79.9k)</option>
+                <option value="master">👑 Cao Thủ (32k–49.9k)</option>
+                <option value="diamond">💠 Kim Cương (20k–31.9k)</option>
+                <option value="emerald">❇️ Lục Bảo (12k–19.9k)</option>
+                <option value="platinum">🏅 Bạch Kim (7k–11.9k)</option>
+                <option value="gold">🌟 Vàng (3.5k–6.9k)</option>
+                <option value="silver">🥈 Bạc (1.5k–3.4k)</option>
+                <option value="bronze">🥉 Đồng (500–1.499)</option>
+                <option value="iron">🛡️ Sắt (0–499)</option>
               </select>
+
+              <button
+                type="button"
+                @click="showRankRoadmap = true"
+                class="btn btn-sm btn-outline-teal rounded-pill px-2.5 py-1 fs-8 fw-bold shrink-0 text-nowrap"
+              >
+                <i class="bi bi-shield-fill-check me-1"></i>10 Bậc Rank
+              </button>
 
               <!-- View All Toggle -->
               <button
@@ -194,8 +206,8 @@
                   <span v-else class="text-muted fs-8 font-monospace">—</span>
                 </div>
 
-                <!-- Card Body: Avatar & Tên học viên -->
-                <div class="d-flex align-items-center gap-3 mb-3">
+                <!-- Card Body: Avatar & Tên học viên (Click mở Hồ sơ công khai) -->
+                <div class="d-flex align-items-center gap-3 mb-3 cursor-pointer" style="cursor: pointer;" @click="openPublicProfile(topThreePodium[1].user_id)">
                   <div class="avatar-ring ring-silver shrink-0 position-relative">
                     <img :src="topThreePodium[1].avatar_url" class="rounded-circle avatar-core" />
                     <span class="mini-rank-dot dot-silver">2</span>
@@ -204,9 +216,7 @@
                     <div class="fw-bold fs-6 text-dark-emphasis text-truncate mb-1" :title="topThreePodium[1].name">
                       {{ topThreePodium[1].name }}
                     </div>
-                    <span class="badge rounded-pill fs-8" :class="topThreePodium[1].tier_class">
-                      {{ topThreePodium[1].tier_badge }} {{ topThreePodium[1].tier_name }}
-                    </span>
+                    <RankBadge :rank-info="topThreePodium[1].rank_info" :xp="topThreePodium[1].xp_points" size="sm" />
                   </div>
                 </div>
 
@@ -231,8 +241,8 @@
                   </span>
                 </div>
 
-                <!-- Card Body: Avatar lớn có vương miện & viền vàng óng -->
-                <div class="d-flex align-items-center gap-3 mb-3">
+                <!-- Card Body: Avatar lớn có vương miện (Click mở Hồ sơ công khai) -->
+                <div class="d-flex align-items-center gap-3 mb-3 cursor-pointer" style="cursor: pointer;" @click="openPublicProfile(topThreePodium[0].user_id)">
                   <div class="avatar-ring ring-gold shrink-0 position-relative">
                     <div class="crown-icon">👑</div>
                     <img :src="topThreePodium[0].avatar_url" class="rounded-circle avatar-core-gold" />
@@ -242,9 +252,7 @@
                     <div class="fw-black fs-5 text-dark-emphasis text-truncate mb-1" :title="topThreePodium[0].name">
                       {{ topThreePodium[0].name }}
                     </div>
-                    <span class="badge rounded-pill fs-8" :class="topThreePodium[0].tier_class">
-                      {{ topThreePodium[0].tier_badge }} {{ topThreePodium[0].tier_name }}
-                    </span>
+                    <RankBadge :rank-info="topThreePodium[0].rank_info" :xp="topThreePodium[0].xp_points" size="sm" />
                   </div>
                 </div>
 
@@ -270,8 +278,8 @@
                   <span v-else class="text-muted fs-8 font-monospace">—</span>
                 </div>
 
-                <!-- Card Body: Avatar & Tên học viên -->
-                <div class="d-flex align-items-center gap-3 mb-3">
+                <!-- Card Body: Avatar & Tên học viên (Click mở Hồ sơ công khai) -->
+                <div class="d-flex align-items-center gap-3 mb-3 cursor-pointer" style="cursor: pointer;" @click="openPublicProfile(topThreePodium[2].user_id)">
                   <div class="avatar-ring ring-bronze shrink-0 position-relative">
                     <img :src="topThreePodium[2].avatar_url" class="rounded-circle avatar-core" />
                     <span class="mini-rank-dot dot-bronze">3</span>
@@ -280,9 +288,7 @@
                     <div class="fw-bold fs-6 text-dark-emphasis text-truncate mb-1" :title="topThreePodium[2].name">
                       {{ topThreePodium[2].name }}
                     </div>
-                    <span class="badge rounded-pill fs-8" :class="topThreePodium[2].tier_class">
-                      {{ topThreePodium[2].tier_badge }} {{ topThreePodium[2].tier_name }}
-                    </span>
+                    <RankBadge :rank-info="topThreePodium[2].rank_info" :xp="topThreePodium[2].xp_points" size="sm" />
                   </div>
                 </div>
 
@@ -385,25 +391,21 @@
                       <span v-else class="text-muted fs-8 font-monospace">—</span>
                     </td>
 
-                    <!-- User Name & Avatar & Subtitle on Mobile -->
+                    <!-- User Name & Avatar (Click mở Hồ sơ công khai) -->
                     <td>
-                      <div class="d-flex align-items-center gap-2">
-                        <img :src="u.avatar_url" class="rounded-circle border-0 shrink-0" style="width: 32px; height: 32px; object-fit: cover;" />
+                      <div class="d-flex align-items-center gap-2" style="cursor: pointer;" @click="openPublicProfile(u.user_id)" title="Xem hồ sơ công khai">
+                        <img :src="u.avatar_url" class="rounded-circle border border-success-subtle shrink-0" style="width: 34px; height: 34px; object-fit: cover;" />
                         <div class="min-w-0">
                           <div class="fw-bold text-dark-emphasis d-flex align-items-center gap-1 fs-7 text-truncate">
-                            <span class="text-truncate">{{ u.name }}</span>
+                            <span class="text-truncate text-decoration-underline-hover">{{ u.name }}</span>
                             <span v-if="u.is_current_user" class="badge bg-teal text-white rounded-pill shrink-0" style="font-size: 8px;">Bạn</span>
                             <span v-if="u.role === 'admin'" class="badge bg-danger-subtle text-danger rounded-pill shrink-0" style="font-size: 8px;">Admin</span>
                             <span v-else-if="u.role === 'tutor'" class="badge bg-info-subtle text-info rounded-pill shrink-0" style="font-size: 8px;">Trợ giảng</span>
                           </div>
-                          <!-- Mobile sub-info: Cấp bậc + Chuỗi ngày (hiển thị trực tiếp dưới tên học viên trên mobile) -->
+                          <!-- Mobile sub-info -->
                           <div class="d-flex align-items-center gap-1.5 mt-0.5 d-md-none">
-                            <span class="badge rounded-pill px-1.5 py-0" :class="u.tier_class" style="font-size: 10px;">
-                              {{ u.tier_badge }} {{ u.tier_name }}
-                            </span>
-                            <span v-if="u.streak_days > 0" class="text-danger fw-bold" style="font-size: 10px;">
-                              <i class="bi bi-fire"></i> {{ u.streak_days }}d
-                            </span>
+                            <RankBadge :rank-info="u.rank_info" :xp="u.xp_points" size="sm" />
+                            <StreakFlameBadge :days="u.streak_days" :flame-info="u.streak_flame" size="sm" />
                           </div>
                         </div>
                       </div>
@@ -411,16 +413,12 @@
 
                     <!-- Tier (Desktop only) -->
                     <td class="text-center d-none d-md-table-cell">
-                      <span class="badge rounded-pill fs-8" :class="u.tier_class">
-                        {{ u.tier_badge }} {{ u.tier_name }}
-                      </span>
+                      <RankBadge :rank-info="u.rank_info" :xp="u.xp_points" size="sm" />
                     </td>
 
-                    <!-- Streak (Desktop only) -->
+                    <!-- Streak Flame (Desktop only) -->
                     <td class="text-center d-none d-lg-table-cell">
-                      <span class="fw-bold text-danger">
-                        <i class="bi bi-fire"></i> {{ u.streak_days }} ngày
-                      </span>
+                      <StreakFlameBadge :days="u.streak_days" :flame-info="u.streak_flame" size="sm" />
                     </td>
 
                     <!-- Mastered Words (Desktop only) -->
@@ -783,6 +781,20 @@
         </div>
       </div>
     </Teleport>
+
+    <!-- Public Profile Modal (Click any Avatar/Name on Leaderboard) -->
+    <PublicProfileModal
+      :visible="publicProfileOpen"
+      :user-id="publicProfileUserId"
+      @close="publicProfileOpen = false"
+    />
+
+    <!-- 10-Tier Rank Roadmap Modal -->
+    <RankRoadmapModal
+      :visible="showRankRoadmap"
+      :current-xp="myRankData?.xp_points || 0"
+      @close="showRankRoadmap = false"
+    />
   </div>
 </template>
 
@@ -793,6 +805,10 @@ import axios from 'axios'
 import * as bootstrap from 'bootstrap'
 import { useToast } from '@/composables/useToast'
 import BasePagination from '@/components/BasePagination.vue'
+import RankBadge from '@/components/RankBadge.vue'
+import StreakFlameBadge from '@/components/StreakFlameBadge.vue'
+import PublicProfileModal from '@/components/PublicProfileModal.vue'
+import RankRoadmapModal from '@/components/RankRoadmapModal.vue'
 
 const router = useRouter()
 const route = useRoute()
@@ -814,7 +830,7 @@ const isVerifyingPassword = ref(false)
 
 // Leaderboard States
 const isLoadingLeaderboard = ref(false)
-const currentLeaderboardType = ref('all_xp')
+const currentLeaderboardType = ref('xp')
 const leaderboardData = ref([])
 const myRankData = ref(null)
 const totalLearners = ref(0)
@@ -830,19 +846,30 @@ const selectedPeriod = ref('all')
 const openRoomsCount = ref(0)
 const showCreateModal = ref(false)
 const showPasswordModal = ref(false)
+const showRankRoadmap = ref(false)
+const publicProfileOpen = ref(false)
+const publicProfileUserId = ref(null)
 const roomsPagination = ref({ page: 1, per_page: 12, total: 0 })
 
+const openPublicProfile = (uid) => {
+  if (!uid) return
+  publicProfileUserId.value = uid
+  publicProfileOpen.value = true
+}
+
 const periodFilters = [
-  { id: 'all', label: 'Tất cả' },
+  { id: 'today', label: 'Hôm nay' },
   { id: 'week', label: 'Tuần này' },
-  { id: 'month', label: 'Tháng này' }
+  { id: 'month', label: 'Tháng này' },
+  { id: 'all', label: 'Tất cả' }
 ]
 
 const leaderboardFilters = [
-  { type: 'all_xp', label: '🌟 Tổng XP', icon: 'bi-stars' },
-  { type: 'streak', label: '🔥 Chuỗi Ngày', icon: 'bi-fire' },
+  { type: 'xp', label: '🌟 Tổng XP & Rank', icon: 'bi-stars' },
   { type: 'arena', label: '⚔️ Đấu Trường', icon: 'bi-controller' },
-  { type: 'words', label: '📚 Từ Nắm Vững', icon: 'bi-book-half' }
+  { type: 'vocab', label: '📚 Vua Từ Vựng', icon: 'bi-book-half' },
+  { type: 'streak', label: '🔥 Chăm Chỉ', icon: 'bi-fire' },
+  { type: 'grammar', label: '📘 Ngữ Pháp', icon: 'bi-journal-check' }
 ]
 
 const categories = [
@@ -939,6 +966,7 @@ const loadLeaderboard = async () => {
   isLoadingLeaderboard.value = true
   try {
     const params = {
+      board_type: currentLeaderboardType.value,
       type: currentLeaderboardType.value,
       period: selectedPeriod.value,
       search: searchQuery.value,
@@ -947,7 +975,7 @@ const loadLeaderboard = async () => {
       page: currentPage.value,
       per_page: viewAll.value ? 'all' : perPage.value
     }
-    const res = await axios.get('/api/arena/leaderboard', { params })
+    const res = await axios.get('/api/leaderboard', { params })
     const payload = res.data.data
     const serverList = payload.leaderboard || []
     

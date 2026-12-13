@@ -18,14 +18,37 @@
             </div>
             <h2 class="fw-black mb-0 fs-3">{{ authStore.userName }}</h2>
             <div class="text-white-50 fs-7 mt-0.5">{{ authStore.userEmail }}</div>
-            <span class="badge mt-1" :class="authStore.isAdmin ? 'bg-danger text-white' : 'bg-success text-white'" style="font-size: 11px;">
-              {{ authStore.isAdmin ? 'Quản trị viên (Admin)' : 'Học viên' }}
-            </span>
+            <div class="d-flex flex-wrap align-items-center gap-2 mt-1.5">
+              <span class="badge" :class="authStore.isAdmin ? 'bg-danger text-white' : 'bg-success text-white'" style="font-size: 11px;">
+                {{ authStore.isAdmin ? 'Quản trị viên (Admin)' : 'Học viên' }}
+              </span>
+              <RankBadge :xp="authStore.user?.xp_points ?? 0" :rank-info="fullProgress?.rank_info" size="sm" />
+              <StreakFlameBadge :days="authStore.user?.streak_days ?? 0" :flame-info="fullProgress?.streak_flame" :compact="false" size="sm" />
+            </div>
           </div>
         </div>
 
         <!-- Action Buttons -->
         <div class="d-flex flex-wrap align-items-center gap-2">
+          <button
+            type="button"
+            @click="handleDailyCheckin"
+            :disabled="isCheckingIn || fullProgress?.checkin?.checked_in_today"
+            class="btn rounded-pill px-3 py-2 fw-bold fs-7 d-flex align-items-center gap-1.5 shadow-sm"
+            :class="fullProgress?.checkin?.checked_in_today ? 'btn-outline-light' : 'btn-warning text-dark'"
+          >
+            <i class="bi" :class="fullProgress?.checkin?.checked_in_today ? 'bi-check-circle-fill text-success' : 'bi-fire'"></i>
+            <span>{{ fullProgress?.checkin?.checked_in_today ? 'Đã điểm danh hôm nay' : (isCheckingIn ? 'Đang điểm danh...' : 'Điểm danh +25 XP') }}</span>
+          </button>
+
+          <button
+            type="button"
+            @click="showRankRoadmap = true"
+            class="btn btn-outline-light rounded-pill px-3 py-2 fw-semibold fs-7 d-flex align-items-center gap-1"
+          >
+            <i class="bi bi-shield-fill-check text-info"></i>
+            <span>10 Bậc Rank</span>
+          </button>
           <router-link
             to="/stats"
             class="btn btn-outline-light rounded-pill px-3 py-2 fw-semibold fs-7 d-flex align-items-center gap-1"
@@ -364,6 +387,80 @@
       </div>
     </div>
 
+    <!-- 2.5 FULL PROGRESS OVERVIEW & 10-TIER RANK BAR (SYNCED 1-1 WITH MOBILE) -->
+    <div v-if="fullProgress" class="card p-3.5 p-md-4 rounded-4 shadow-sm border bg-card-custom mb-4">
+      <div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-2 mb-3">
+        <div>
+          <div class="d-flex align-items-center gap-2 mb-1">
+            <span class="badge bg-teal-dark text-white rounded-pill px-2.5 py-1 fs-8">TỔNG QUAN TIẾN ĐỘ</span>
+            <h5 class="fw-bold mb-0 text-teal">RANK 10 BẬC, LỬA STREAK &amp; THANH TIẾN ĐỘ TOÀN HỆ THỐNG</h5>
+          </div>
+          <div class="text-muted fs-7">
+            Cập nhật trực tiếp từ MySQL • Hạng toàn hệ thống: <strong>#{{ fullProgress.user?.global_rank }}</strong> • Kỷ lục Streak: <strong>{{ fullProgress.user?.longest_streak }} ngày</strong>
+          </div>
+        </div>
+        <button type="button" @click="showRankRoadmap = true" class="btn btn-sm btn-outline-teal rounded-pill px-3 fw-bold fs-8">
+          <i class="bi bi-trophy-fill me-1"></i>Xem 10 bậc Rank
+        </button>
+      </div>
+
+      <!-- Rank bar -->
+      <div class="p-3 rounded-4 mb-3 border" style="background: rgba(16, 185, 129, 0.06);">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
+          <RankBadge :rank-info="fullProgress.rank_info" size="lg" />
+          <div class="text-end">
+            <div class="fw-black text-teal fs-5">{{ (fullProgress.rank_info?.current_points || 0).toLocaleString('vi-VN') }} XP</div>
+            <div class="text-muted fs-8" v-if="fullProgress.rank_info?.points_to_next > 0">
+              Còn <strong>{{ fullProgress.rank_info.points_to_next.toLocaleString('vi-VN') }} XP</strong> để thăng mốc tiếp theo
+            </div>
+            <div class="text-warning fs-8 fw-bold" v-else>Đỉnh cao Thách Đấu</div>
+          </div>
+        </div>
+        <div class="progress" style="height: 10px; border-radius: 999px;">
+          <div
+            class="progress-bar"
+            :style="{
+              width: `${fullProgress.rank_info?.progress_percent || 0}%`,
+              background: `linear-gradient(90deg, ${fullProgress.rank_info?.primary_color || '#059669'}, ${fullProgress.rank_info?.secondary_color || '#34D399'})`,
+            }"
+          ></div>
+        </div>
+      </div>
+
+      <!-- All 7 Progress Bars -->
+      <div class="row g-3 mb-3">
+        <div v-for="bar in fullProgress.progress_bars" :key="bar.key" class="col-12 col-md-6">
+          <div class="p-2.5 rounded-3 border bg-body-tertiary bg-opacity-50">
+            <div class="d-flex justify-content-between align-items-center fs-8 mb-1">
+              <span class="fw-bold">{{ bar.label }}</span>
+              <span class="fw-bold" :style="{ color: bar.color }">{{ bar.completed }}/{{ bar.total }} {{ bar.unit }} ({{ bar.percent }}%)</span>
+            </div>
+            <div class="progress" style="height: 7px; border-radius: 999px;">
+              <div class="progress-bar" :style="{ width: `${bar.percent}%`, backgroundColor: bar.color }"></div>
+            </div>
+            <div v-if="bar.extra" class="text-muted mt-1" style="font-size: 11px;">{{ bar.extra }}</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- CEFR A1-C2 Progress Grid -->
+      <div v-if="fullProgress.cefr_progress?.length" class="pt-2 border-top">
+        <div class="fw-bold fs-7 mb-2">Tiến độ Từ vựng theo bậc CEFR (A1 → C2)</div>
+        <div class="row g-2">
+          <div v-for="c in fullProgress.cefr_progress" :key="c.level" class="col-4 col-md-2">
+            <div class="p-2 rounded-3 border text-center bg-body-tertiary bg-opacity-50">
+              <div class="fw-black text-teal">{{ c.level }}</div>
+              <div class="text-muted" style="font-size: 11px;">{{ c.completed }}/{{ c.total }}</div>
+              <div class="progress mt-1" style="height: 5px;">
+                <div class="progress-bar bg-success" :style="{ width: `${c.percent}%` }"></div>
+              </div>
+              <div class="fw-bold mt-1" style="font-size: 11px;">{{ c.percent }}%</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- STUDIO ÂM THANH & GIỌNG ĐỌC ĐỒNG BỘ MYSQL (VOICE & AUDIO SETTINGS) -->
     <div class="card p-3.5 p-md-4 rounded-4 shadow-sm border bg-card-custom mb-4">
       <div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-2 mb-3">
@@ -400,6 +497,13 @@
           </button>
           <button
             type="button"
+            @click="testAiDialogVoice"
+            class="btn btn-sm btn-outline-info rounded-pill px-3 py-1.5 fw-bold fs-8 ox-nowrap-btn"
+          >
+            <i class="bi bi-chat-dots-fill me-1"></i>Thử Hội thoại AI
+          </button>
+          <button
+            type="button"
             @click="saveAudioSettingsToDb"
             :disabled="audioStore.isSaving"
             class="btn btn-sm btn-teal text-white rounded-pill px-3.5 py-1.5 fw-bold fs-8 shadow-sm ox-nowrap-btn"
@@ -407,6 +511,63 @@
             <span v-if="audioStore.isSaving" class="spinner-border spinner-border-sm me-1"></span>
             <i v-else class="bi bi-cloud-check-fill me-1"></i>
             Lưu âm thanh
+          </button>
+        </div>
+      </div>
+
+      <!-- Gender Toggles (EN & VI Male / Female) -->
+      <div class="row g-2.5 mb-3">
+        <div class="col-12 col-md-6">
+          <div class="p-2.5 rounded-3 border d-flex align-items-center justify-content-between gap-2">
+            <span class="fs-8 fw-bold">Giới tính giọng Tiếng Anh:</span>
+            <div class="btn-group btn-group-sm">
+              <button type="button" class="btn fw-bold" :class="audioStore.enGender === 'female' ? 'btn-teal text-white' : 'btn-outline-secondary'" @click="audioStore.enGender = 'female'; audioStore.persistToLocalStorage()">👩 Nữ (Dễ thương)</button>
+              <button type="button" class="btn fw-bold" :class="audioStore.enGender === 'male' ? 'btn-teal text-white' : 'btn-outline-secondary'" @click="audioStore.enGender = 'male'; audioStore.persistToLocalStorage()">👨 Nam (Trầm ấm)</button>
+            </div>
+          </div>
+        </div>
+        <div class="col-12 col-md-6">
+          <div class="p-2.5 rounded-3 border d-flex align-items-center justify-content-between gap-2">
+            <span class="fs-8 fw-bold">Giới tính giọng Tiếng Việt:</span>
+            <div class="btn-group btn-group-sm">
+              <button type="button" class="btn fw-bold" :class="audioStore.viGender === 'female' ? 'btn-teal text-white' : 'btn-outline-secondary'" @click="audioStore.viGender = 'female'; audioStore.persistToLocalStorage()">👩 Nữ (Dễ nghe)</button>
+              <button type="button" class="btn fw-bold" :class="audioStore.viGender === 'male' ? 'btn-teal text-white' : 'btn-outline-secondary'" @click="audioStore.viGender = 'male'; audioStore.persistToLocalStorage()">👨 Nam (Rõ nét)</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 6 Emotion / Style Cards -->
+      <div class="mb-3">
+        <label class="form-label fs-7 fw-bold mb-1.5">Cảm xúc &amp; Phong cách giọng đọc (6 chế độ):</label>
+        <div class="row g-2">
+          <div v-for="emo in TTS_EMOTION_PRESETS" :key="emo.key" class="col-6 col-md-4 col-lg-2">
+            <button
+              type="button"
+              @click="selectEmotionPreset(emo)"
+              class="w-100 h-100 p-2 rounded-3 border text-start transition-all"
+              :style="audioStore.emotionStyle === emo.key ? { borderColor: emo.color, background: `${emo.color}1F` } : { background: 'transparent' }"
+            >
+              <div class="fw-bold fs-8">{{ emo.badge }} {{ emo.label }}</div>
+              <div class="text-muted mt-0.5" style="font-size: 10.5px; line-height: 1.3;">{{ emo.desc }}</div>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Quick 9 Speed Presets (0.5x - 2.0x) -->
+      <div class="mb-3">
+        <label class="form-label fs-7 fw-bold mb-1.5">Chọn nhanh tốc độ đọc (9 mức):</label>
+        <div class="d-flex flex-wrap gap-1.5">
+          <button
+            v-for="spd in TTS_SPEED_OPTIONS"
+            :key="spd"
+            type="button"
+            @click="audioStore.speechRate = spd; audioStore.persistToLocalStorage()"
+            class="btn btn-sm rounded-pill px-2.5 py-1 fw-bold fs-8"
+            :class="Math.abs(Number(audioStore.speechRate) - spd) < 0.03 ? 'btn-teal text-white' : 'btn-outline-secondary'"
+          >
+            {{ spd }}x
           </button>
         </div>
       </div>
@@ -465,14 +626,14 @@
           <input
             type="range"
             min="0.5"
-            max="1.75"
+            max="2.0"
             step="0.05"
             v-model.number="audioStore.speechRate"
             @input="audioStore.persistToLocalStorage()"
             class="form-range"
           />
           <div class="d-flex justify-content-between fs-9 text-muted">
-            <span>0.5x Chậm</span><span>1.0x Chuẩn</span><span>1.75x Nhanh</span>
+            <span>0.5x Chậm</span><span>1.0x Chuẩn</span><span>2.0x Siêu nhanh</span>
           </div>
         </div>
 
@@ -978,6 +1139,11 @@
         </div>
       </div>
     </div>
+    <RankRoadmapModal
+      :visible="showRankRoadmap"
+      :current-xp="authStore.user?.xp_points ?? 0"
+      @close="showRankRoadmap = false"
+    />
   </div>
 </template>
 
@@ -990,6 +1156,10 @@ import { useHistoryStore } from '@/stores/historyStore'
 import { useSpeech } from '@/composables/useSpeech'
 import { useToast } from '@/composables/useToast'
 import BasePagination from '@/components/BasePagination.vue'
+import RankBadge from '@/components/RankBadge.vue'
+import StreakFlameBadge from '@/components/StreakFlameBadge.vue'
+import RankRoadmapModal from '@/components/RankRoadmapModal.vue'
+import { TTS_EMOTION_PRESETS, TTS_SPEED_OPTIONS } from '@/utils/rankTiers'
 import { NAV_CATALOG, DEFAULT_HEADER_NAV_IDS, MAX_HEADER_NAV_ITEMS, MIN_HEADER_NAV_ITEMS, sanitizeHeaderNavIds, buildOrderedMoreItems } from '@/constants/navCatalog'
 import axios from 'axios'
 
@@ -1003,6 +1173,51 @@ const toast = useToast()
 const testEnglishVoice = () => speech.testVoice(null, 'en')
 const testVietnameseVoice = () => speech.testVoice(null, 'vi')
 const testBilingualVoice = () => speech.testVoice(null, 'bilingual')
+const testAiDialogVoice = () =>
+  speech.testVoice(
+    'Xin chào! Hôm nay chúng ta học cụm từ "break the ice", nghĩa là phá vỡ sự ngại ngùng ban đầu. Ví dụ: She told a funny story to break the ice!',
+    'bilingual'
+  )
+
+const selectEmotionPreset = (emo) => {
+  audioStore.emotionStyle = emo.key
+  audioStore.speechPitch = Math.min(1.4, Math.max(0.7, Number((1.0 + (emo.pitchOffset || 0)).toFixed(2))))
+  audioStore.persistToLocalStorage()
+}
+
+const fullProgress = ref(null)
+const showRankRoadmap = ref(false)
+const isCheckingIn = ref(false)
+
+const fetchFullProgress = async () => {
+  try {
+    const res = await axios.get('/api/profile/full-progress')
+    if (res.data?.data) {
+      fullProgress.value = res.data.data
+    }
+  } catch (_) {}
+}
+
+const handleDailyCheckin = async () => {
+  if (isCheckingIn.value) return
+  isCheckingIn.value = true
+  try {
+    const res = await axios.post('/api/activity/checkin')
+    const data = res.data?.data
+    if (data?.already_checked_in) {
+      toast.info(res.data.message || 'Bạn đã điểm danh hôm nay rồi!')
+    } else {
+      toast.success(res.data?.message || 'Điểm danh thành công! Ngọn lửa Streak đã bùng cháy!')
+    }
+    await authStore.fetchMe()
+    await fetchFullProgress()
+    fetchDailyDashboard()
+  } catch (err) {
+    toast.error(err?.response?.data?.message || 'Không thể điểm danh lúc này.')
+  } finally {
+    isCheckingIn.value = false
+  }
+}
 
 const saveAudioSettingsToDb = async () => {
   const ok = await audioStore.saveAudioSettings()
@@ -1375,6 +1590,7 @@ onMounted(async () => {
   }
 
   audioStore.fetchAudioSettings()
+  fetchFullProgress()
   fetchDailyDashboard()
   fetchXpLogs(1)
 
