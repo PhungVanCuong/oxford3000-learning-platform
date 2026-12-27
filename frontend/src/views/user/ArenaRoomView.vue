@@ -159,7 +159,12 @@
                   class="p-3 rounded-4 border d-flex align-items-center justify-content-between gap-2 transition-all"
                   :class="p.is_current_user ? 'ox-player-self' : 'bg-body-tertiary'"
                 >
-                  <div class="d-flex align-items-center gap-2.5 min-w-0">
+                  <div
+                    class="d-flex align-items-center gap-2.5 min-w-0"
+                    style="cursor: pointer;"
+                    title="Xem hồ sơ công khai"
+                    @click="openPublicProfile(p.user_id)"
+                  >
                     <div class="position-relative shrink-0">
                       <img
                         :src="p.avatar_url"
@@ -523,8 +528,18 @@
               :class="idx === 0 ? 'ox-podium-1 shadow' : idx === 1 ? 'ox-podium-2' : 'ox-podium-3'"
             >
               <div class="fs-2 mb-1">{{ idx === 0 ? '👑' : idx === 1 ? '🥈' : '🥉' }}</div>
-              <img :src="p.avatar_url" class="rounded-circle border border-3 border-warning mb-2" style="width: 64px; height: 64px;" />
-              <div class="fw-black fs-6 text-dark-emphasis">{{ p.name }}</div>
+              <img
+                :src="p.avatar_url"
+                class="rounded-circle border border-3 border-warning mb-2"
+                style="width: 64px; height: 64px; cursor: pointer;"
+                title="Xem hồ sơ công khai"
+                @click="openPublicProfile(p.user_id)"
+              />
+              <div
+                class="fw-black fs-6 text-dark-emphasis"
+                style="cursor: pointer;"
+                @click="openPublicProfile(p.user_id)"
+              >{{ p.name }}</div>
               <div class="fs-8 text-muted mb-2">
                 Đúng {{ p.correct_count }}/{{ room.question_count }} câu ({{ calcAccuracy(p) }}%) • TB {{ ((p.avg_response_ms || 0) / 1000).toFixed(1) }}s
               </div>
@@ -555,7 +570,12 @@
               <tr v-for="(p, idx) in participants" :key="p.user_id" :class="p.is_current_user ? 'table-active' : ''">
                 <td class="col-stt fw-black">#{{ idx + 1 }}</td>
                 <td>
-                  <div class="d-flex align-items-center gap-2">
+                  <div
+                    class="d-flex align-items-center gap-2"
+                    style="cursor: pointer;"
+                    title="Xem hồ sơ công khai"
+                    @click="openPublicProfile(p.user_id)"
+                  >
                     <img :src="p.avatar_url" class="rounded-circle" style="width: 30px; height: 30px;" />
                     <span class="fw-bold text-dark-emphasis">{{ p.name }}</span>
                     <span v-if="p.is_current_user" class="badge bg-teal text-white rounded-pill fs-9">Bạn</span>
@@ -590,6 +610,13 @@
         </div>
       </div>
     </div>
+
+    <!-- Public Profile Modal (Click Avatar/Name in Arena Room) -->
+    <PublicProfileModal
+      :visible="publicProfileOpen"
+      :user-id="publicProfileUserId"
+      @close="publicProfileOpen = false"
+    />
   </div>
 </template>
 
@@ -600,12 +627,21 @@ import axios from 'axios'
 import { useAuthStore } from '@/stores/authStore'
 import { useAudioStore } from '@/stores/audioStore'
 import { useToast } from '@/composables/useToast'
+import PublicProfileModal from '@/components/PublicProfileModal.vue'
 
 const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
 const audioStore = useAudioStore()
 const toast = useToast()
+
+const publicProfileOpen = ref(false)
+const publicProfileUserId = ref(null)
+const openPublicProfile = (uid) => {
+  if (!uid) return
+  publicProfileUserId.value = uid
+  publicProfileOpen.value = true
+}
 
 const roomCodeParam = computed(() => String(route.params.idOrCode || route.params.id || '').trim().toUpperCase())
 

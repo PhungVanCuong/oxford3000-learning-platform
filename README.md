@@ -67,7 +67,7 @@
   - Mặt trước nền Emerald Dark sang trọng hiển thị từ tiếng Anh, phiên âm IPA Mỹ, từ loại, bậc CEFR, trạng thái ghi nhớ, nút nghe US/UK, câu ví dụ song ngữ (chạm từng từ để tra nhanh), nút Copy và Tra nhanh.
   - Mặt sau dịu mắt chuẩn tương phản **WCAG AA** (Dark Mode: `#102A24` / Light Mode: `#F1F7F5` — không chói trắng), hiển thị đầy đủ **Nghĩa tiếng Việt**, định nghĩa phụ, **Mẫu câu/Cấu trúc (`pattern`)**, **Bản dịch câu ví dụ song ngữ Anh–Việt**, danh sách ví dụ thực tế, và **ô Gõ lại từ (Active Recall) + nút Xem kết quả** mà không làm lật ngược thẻ.
   - **Cơ chế Cập nhật Lạc quan + Hàng đợi tuần tự (`useCardStatusQueue`)**: Bấm liên tục `Đã nhớ` / `Cần ôn` chuyển thẻ tức thì mà không bao giờ giật lùi về thẻ đầu tiên, đồng thời đồng bộ an toàn toàn bộ tiến độ & XP xuống MySQL.
-  - Trên Android/iOS (Expo Go), áp dụng nội suy 3D `perspective: 1000` kết hợp `rotateY` + `frontOpacity`/`backOpacity` + `zIndex` để lật mượt 100% không bị trắng/mất mặt sau.
+  - Trên Android/iOS (Expo Go), áp dụng nội suy 3D `perspective: 1000` kết hợp `rotateY` + `frontOpacity`/`backOpacity` + `zIndex` để lật mượt 100% không bị trắng/mất mặt sau, và tự động chuyển sang **Chế độ Gõ Từ Linh Hoạt phía trên bàn phím** (`overflow: visible`, giữ nguyên focus `TextInput`) để không bao giờ bị cắt chữ khi mở bàn phím.
 - **Lộ trình 25 Chủ đề IELTS (`CurriculumRoadmap` & `CurriculumStageDetail`)**: 25 chủ đề chuyên sâu x 10 chặng/chủ đề (~5.000 thuật ngữ & Collocations), tích hợp 5 tab Studio: *Thẻ 3D, Danh sách, Nghe & Viết, Luyện nói AI, Trắc nghiệm mở chặng*.
 - **Từ vựng phân tầng CEFR 6 bậc A1–C2 (`CefrVocabulary`)**: Đầy đủ **4.922 từ vựng** (A1: 890 từ / 45 bài, A2: 792 từ / 40 bài, B1: 688 từ / 34 bài, B2: 530 từ / 27 bài, C1: 1.300 từ / 65 bài, C2: 722 từ / 36 bài) đồng bộ trực tiếp với bản chỉnh sửa/bổ sung từ Admin (`/api/cefr/overrides`).
 - **Học theo ngày (`DailyStudy`)**: Phân bổ kho **Oxford 3000™** linh hoạt theo nhịp độ 15 hoặc 20 từ/ngày (150–200 ngày) kèm Thẻ 3D, Danh sách, Nghe viết, Luyện nói và Quiz ngày.
@@ -86,18 +86,26 @@
   - Trên Web: Bôi đen bất kỳ từ/cụm từ tiếng Anh hoặc tiếng Việt có dấu nào ở bất kỳ đâu -> bật popup tra nhanh tức thì.
   - Trên Mobile: Chạm trực tiếp vào từ trong thẻ/câu ví dụ hoặc tra trong màn hình Từ điển.
   - Tự động tìm từ điển cục bộ + MySQL; nếu chưa có sẽ gọi **AI Gemini (`/api/ai/translate`)** dịch chi tiết đầy đủ ngữ cảnh, ghi chú ngữ pháp và cho phép lưu 1 chạm vào Sổ tay cá nhân.
-- **Gia sư AI Chatbot đa lượt theo ngữ cảnh (`AiAssistantModal`)**:
+- **Gia sư AI Chatbot đa lượt theo ngữ cảnh (`AiAssistantModal` trên Web & Tab giữa `AiChatScreen` trên Mobile)**:
   - Hỗ trợ tạo/lưu/xem lại/xóa nhiều phiên hội thoại trong MySQL (`ai_chat_sessions`, `ai_chat_messages`).
-  - Tự động truyền ngữ cảnh trang đang học (`page_context`), kéo thả cố định trên viewport bằng `<Teleport to="body">`, không bị trôi khi cuộn trang hay đè lên thanh Menu Mobile.
-- **Sổ tay Từ vựng Cá nhân (`VocabularyNotebook`) & Ôn tập Ngắt quãng SRS (`ReviewSpacedRepetition`)**: Lưu từ cá nhân đồng bộ tài khoản, ôn lại bằng Thẻ 3D và lịch trình Spaced Repetition 4 mức độ (*Quên / Khó / Nhớ / Rất dễ*).
+  - Trên Web: kéo thả cố định trên viewport bằng `<Teleport to="body">`, không bị trôi khi cuộn trang hay đè lên thanh Menu Mobile.
+  - Trên Mobile: tích hợp trực tiếp vào **Tab giữa nổi bật `AI Chat`** trên thanh Bottom Tab Bar 5 tab cố định (gỡ bỏ bong bóng tròn nổi, giữ nguyên thanh Menu đáy xuyên suốt mọi màn hình con trong Nested Tab Stacks).
+- **Hệ thống Rank 10 Bậc chuẩn LMHT, BXH Đa Bộ Lọc & Hồ Sơ Công Khai (Web + Mobile)**:
+  - Đủ **10 bậc Rank** (`Iron → Bronze → Silver → Gold → Platinum → Emerald → Diamond` chia đoàn `IV → I`, cùng `Master → Grandmaster → Challenger` tính điểm `LP`) kèm **Huy hiệu Cánh Giáp SVG sắc nét (`RankBadge`)** và **Modal Lộ trình 10 bậc Rank (`RankRoadmapModal`)**.
+  - **Bảng Xếp Hạng đa bộ lọc (`/api/leaderboard`)**: lọc 5 chế độ (`Tổng XP`, `Đấu trường`, `Từ vựng`, `Chuỗi ngày`, `Ngữ pháp`), 4 mốc thời gian (`Hôm nay`, `Tuần`, `Tháng`, `Tất cả`), lọc 10 bậc Rank, tìm kiếm & phân trang SQL.
+  - **Xem Hồ Sơ Công Khai (`PublicProfileModal` / `/api/users/{id}/public-profile`)**: bấm vào Avatar/Tên bất kỳ trên BXH hoặc phòng Đấu trường để xem ngay hạng Rank, ngọn lửa Streak, 7 thanh tiến độ học tập, CEFR A1–C2 và thành tích (tuyệt đối ẩn email/mật khẩu/thông tin riêng tư).
+- **Điểm Danh Tích Lửa Streak Tiến Hóa 7 Cấp & Tổng Quan Hoạt Động (`/api/activity/checkin`, `/api/profile/full-progress`)**:
+  - Điểm danh hằng ngày 1 chạm nhận `+25 XP` (kèm thưởng mốc 3/7/14/30/60/100 ngày), nuôi **Ngọn Lửa Streak 7 cấp độ** từ Tia Lửa Khởi Đầu → Lửa Rực Cháy → Siêu Tân Tinh → **Lửa Xanh Plasma (30+ ngày)** → **Hỏa Thần Huyền Thoại (60+ ngày)**.
+- **Sổ tay Từ vựng Cá nhân (`VocabularyNotebook`) & Ôn tập Ngắt quãng SRS (`ReviewSpacedRepetition`)**: Lưu & chỉnh sửa từ cá nhân đồng bộ tài khoản, ôn lại bằng Thẻ 3D và lịch trình Spaced Repetition 4 mức độ (*Quên / Khó / Nhớ / Rất dễ*).
 - **Đấu trường Trắc nghiệm Real-time Xuyên Nền Tảng (`Arena` & `ArenaRoom`)**:
-  - Người chơi trên **Web** và **Mobile App** vào chung 1 phòng bằng mã phòng 6 ký tự (hỗ trợ phòng công khai & phòng riêng có mật khẩu).
-  - Bộ đề đồng nhất cho mọi người chơi (`arena_room_questions`), heartbeat 1.5s gọi `session_write_close()` chống khóa chéo, sẵn sàng/đếm ngược/kick/chat phòng chờ, bảng xếp hạng Live Podium & Bảng Vàng phân trang theo Tuần / Tháng / Tất cả.
+  - Người chơi trên **Web** và **Mobile App** vào chung 1 phòng bằng mã phòng 6 ký tự (hỗ trợ phòng công khai & phòng riêng có mật khẩu, sửa cấu hình phòng trực tiếp & chuyển quyền chủ phòng).
+  - Bộ đề đồng nhất cho mọi người chơi (`arena_room_questions`), heartbeat 1.5s gọi `session_write_close()` chống khóa chéo, sẵn sàng/đếm ngược/kick/chat phòng chờ, bảng xếp hạng Live Podium.
 - **Trung tâm Thông báo Real-time (`NotificationBell`), Toast & Lịch sử học tập 6 nhóm (`HistoryStudy`)**:
   - Lưu chi tiết 100% bài đã làm (`learning_histories.detail_payload` JSON) cho Thẻ 3D, Nghe chép, Luyện viết, Ngữ pháp, Quiz và Đấu trường kèm Modal xem lại từng câu đúng/sai.
   - Gom nhóm thông báo thẻ 3D thông minh chống spam, hỗ trợ lọc tab (`Tất cả`, `Chưa đọc`, `XP & Bài học`, `Chỉnh sửa`, `Hệ thống`), tải cuốn chiếu phân trang và đẩy thông báo Broadcast từ Admin.
-- **Thống kê Năng suất (`ActivityStats`), Cây Tri Thức (`KnowledgeTree`) & Hồ sơ Giọng đọc (`Profile`)**:
-  - Biểu đồ hoạt động 7/30 ngày, **GitHub Heatmap 365 ngày**, nhật ký XP (`user_xp_logs`), Cây Tri Thức 30 cấp độ, và cấu hình giọng đọc Anh–Việt/tốc độ/cao độ/âm lượng đồng bộ theo tài khoản (`user_audio_settings`) + fallback TTS tiếng Việt (`/api/tts/speak`).
+- **Studio Giọng Đọc Song Ngữ Đa Cảm Xúc & Thống Kê Năng Suất (`Profile`, `ActivityStats`, `KnowledgeTree`)**:
+  - Tùy chỉnh riêng **giới tính Nam/Nữ** cho cả Tiếng Anh & Tiếng Việt, **6 cảm xúc** (*Dễ thương, Vui vẻ, Gia sư chuẩn, Ấm áp, Chậm luyện nghe, Nhanh phản xạ*), **9 mức tốc độ (`0.5x–2.0x`)**, cao độ & âm lượng đồng bộ MySQL (`user_audio_settings`) + proxy cache TTS (`/api/tts/speak`) + Smart Bilingual Segmenter.
+  - Đầy đủ 7 thanh tiến độ học tập, CEFR A1–C2, biểu đồ 7/30 ngày, **GitHub Heatmap 365 ngày**, nhật ký XP (`user_xp_logs`) và Cây Tri Thức 30 cấp độ.
 
 ---
 
