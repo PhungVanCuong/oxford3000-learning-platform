@@ -409,8 +409,8 @@
       <div class="d-block d-md-none mb-3">
         <!-- Compact Greeting Card -->
         <div class="card p-3 rounded-4 border-0 text-white shadow-sm overflow-hidden mb-2.5" style="background: linear-gradient(135deg, #064e40 0%, #087F75 100%);">
-          <!-- Row 1: Avatar + Greeting + Role Badge -->
-          <div class="d-flex align-items-center justify-content-between mb-2.5">
+          <!-- Row 1: Avatar + Greeting + Check-in Button -->
+          <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
             <div class="d-flex align-items-center gap-2 min-w-0">
               <img :src="authStore.userAvatar" class="rounded-circle border border-2 border-white shadow-xs shrink-0" style="width: 40px; height: 40px; object-fit: cover;" />
               <div class="min-w-0">
@@ -418,9 +418,24 @@
                 <div class="fw-black fs-6 text-white text-truncate">{{ authStore.userName }}</div>
               </div>
             </div>
-            <span class="badge rounded-pill px-2.5 py-1 fs-9 fw-bold shrink-0 shadow-2xs" style="background: rgba(255,255,255,0.2); color: #5eead4;">
-              {{ authStore.isAdmin ? '👑 Admin' : '⭐ Học viên' }}
+            <button
+              type="button"
+              @click="handleHomeCheckin"
+              :disabled="isCheckingIn || checkedInToday"
+              class="btn btn-sm rounded-pill px-2.5 py-1 fw-bold fs-9 shrink-0 shadow-2xs"
+              :class="checkedInToday ? 'btn-outline-light' : 'btn-warning text-dark'"
+            >
+              <i class="bi me-1" :class="checkedInToday ? 'bi-check-circle-fill text-success' : 'bi-fire'"></i>
+              <span>{{ checkedInToday ? 'Đã điểm danh' : 'Điểm danh +25' }}</span>
+            </button>
+          </div>
+
+          <!-- Row 1.5: 10-Tier Rank Crest + Evolving Streak Flame -->
+          <div class="d-flex flex-wrap align-items-center gap-1.5 mb-2">
+            <span style="cursor: pointer;" @click="showRankRoadmap = true">
+              <RankBadge :xp="userXp" :rank-info="homeRankInfo" size="sm" />
             </span>
+            <StreakFlameBadge :days="currentStreak" :flame-info="homeStreakFlame" size="sm" :compact="false" />
           </div>
 
           <!-- Row 2: 3 Mini Stats in 1 Compact Row (Streak, XP, Tree Level) -->
@@ -536,15 +551,22 @@
             </div>
           </div>
 
-          <!-- Right Quick Pill: Accurate Streak & Role -->
-          <div class="bg-black bg-opacity-25 backdrop-blur p-4 rounded-4 border border-white-50 text-center shadow" style="min-width: 210px;">
-            <div class="fs-1 fw-black text-warning mb-1">
-              🔥 {{ currentStreak }} ngày
+          <!-- Right Quick Card: 10-Tier Rank Crest + Evolving Streak Flame + 1-Click Check-in -->
+          <div class="bg-black bg-opacity-25 backdrop-blur p-3.5 rounded-4 border border-white-50 text-center shadow d-flex flex-column align-items-center gap-2" style="min-width: 245px;">
+            <div style="cursor: pointer;" @click="showRankRoadmap = true" title="Xem lộ trình 10 bậc Rank">
+              <RankBadge :xp="userXp" :rank-info="homeRankInfo" size="md" />
             </div>
-            <div class="fs-7 text-white-50 fw-semibold mb-2">Chuỗi ngày học liên tục</div>
-            <div class="badge bg-success-subtle text-success border border-success-subtle px-3 py-1 rounded-pill">
-              {{ authStore.isAdmin ? 'Quản trị viên (Admin)' : 'Học viên Oxford' }}
-            </div>
+            <StreakFlameBadge :days="currentStreak" :flame-info="homeStreakFlame" size="md" :compact="false" />
+            <button
+              type="button"
+              @click="handleHomeCheckin"
+              :disabled="isCheckingIn || checkedInToday"
+              class="btn btn-sm rounded-pill px-3 py-1.5 fw-bold fs-8 w-100 shadow-xs"
+              :class="checkedInToday ? 'btn-outline-light' : 'btn-warning text-dark'"
+            >
+              <i class="bi me-1" :class="checkedInToday ? 'bi-check-circle-fill text-success' : 'bi-fire'"></i>
+              <span>{{ checkedInToday ? 'Đã điểm danh hôm nay' : (isCheckingIn ? 'Đang điểm danh...' : 'Điểm danh tích lửa +25 XP') }}</span>
+            </button>
           </div>
         </div>
       </div>
@@ -903,6 +925,12 @@
           </div>
         </div>
       </div>
+
+      <RankRoadmapModal
+        :visible="showRankRoadmap"
+        :current-xp="userXp"
+        @close="showRankRoadmap = false"
+      />
     </div>
   </div>
 </template>
@@ -915,12 +943,44 @@ import { useDailyStudyStore } from '@/stores/dailyStudyStore'
 import { useGoogleAuth } from '@/composables/useGoogleAuth'
 import { useToast } from '@/composables/useToast'
 import LearningContentCards from '@/components/LearningContentCards.vue'
+import RankBadge from '@/components/RankBadge.vue'
+import StreakFlameBadge from '@/components/StreakFlameBadge.vue'
+import RankRoadmapModal from '@/components/RankRoadmapModal.vue'
 import confetti from 'canvas-confetti'
 
 const authStore = useAuthStore()
 const dailyStore = useDailyStudyStore()
 const toast = useToast()
 const { isLoggingIn: isGoogleLoggingIn, openGoogleLoginPopup } = useGoogleAuth()
+
+const showRankRoadmap = ref(false)
+const checkedInToday = ref(false)
+const isCheckingIn = ref(false)
+const homeRankInfo = ref(null)
+const homeStreakFlame = ref(null)
+
+const handleHomeCheckin = async () => {
+  if (isCheckingIn.value || checkedInToday.value) return
+  isCheckingIn.value = true
+  try {
+    const res = await axios.post('/api/activity/checkin')
+    const data = res.data?.data
+    checkedInToday.value = true
+    if (data?.rank_info) homeRankInfo.value = data.rank_info
+    if (data?.streak_flame) homeStreakFlame.value = data.streak_flame
+    if (data?.already_checked_in) {
+      toast.info(res.data?.message || 'Bạn đã điểm danh hôm nay rồi!')
+    } else {
+      toast.success(res.data?.message || 'Điểm danh thành công! +25 XP')
+      confetti({ particleCount: 45, spread: 60, origin: { y: 0.7 } })
+    }
+    await authStore.fetchMe()
+  } catch (err) {
+    toast.error(err?.response?.data?.message || 'Không thể điểm danh lúc này.')
+  } finally {
+    isCheckingIn.value = false
+  }
+}
 
 const handleGoogleLogin = () => {
   openGoogleLoginPopup()
@@ -1133,15 +1193,21 @@ onMounted(async () => {
     loadHomeStudyStats(activeStatsFilter.value)
 
     try {
-      const [treeRes, heatRes] = await Promise.all([
+      const [treeRes, heatRes, progRes] = await Promise.all([
         axios.get('/api/user/tree-state'),
-        axios.get(`/api/user/contribution-heatmap?year=${new Date().getFullYear()}`)
+        axios.get(`/api/user/contribution-heatmap?year=${new Date().getFullYear()}`),
+        axios.get('/api/profile/full-progress').catch(() => null),
       ])
       if (treeRes.data?.data) {
         quickWatered.value = !!treeRes.data.data.watered_today
       }
       if (heatRes.data?.data?.total_contributions !== undefined) {
         totalHeatmapContributions.value = heatRes.data.data.total_contributions
+      }
+      if (progRes?.data?.data) {
+        checkedInToday.value = !!progRes.data.data.checkin?.checked_in_today
+        homeRankInfo.value = progRes.data.data.rank_info || null
+        homeStreakFlame.value = progRes.data.data.streak_flame || null
       }
     } catch (e) {
       const lastWatered = localStorage.getItem('ox_last_watered_date')
