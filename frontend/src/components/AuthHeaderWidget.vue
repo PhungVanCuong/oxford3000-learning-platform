@@ -102,7 +102,7 @@
                 </span>
               </div>
               <div class="text-secondary text-truncate fs-8 mb-1.5">{{ authStore.userEmail }}</div>
-              <div>
+              <div class="d-flex flex-wrap align-items-center gap-1.5">
                 <span
                   class="badge px-2.5 py-1 rounded-pill fw-semibold"
                   :style="authStore.isAdmin ? 'background-color: #fee2e2; color: #dc2626; border: 1px solid #fca5a5;' : 'background-color: #d1fae5; color: #059669; border: 1px solid #6ee7b7;'"
@@ -110,6 +110,8 @@
                 >
                   {{ authStore.isAdmin ? 'Quản trị viên (Admin)' : 'Học viên Oxford' }}
                 </span>
+                <RankBadge :xp="authStore.user?.xp_points ?? 0" size="sm" />
+                <StreakFlameBadge :days="authStore.user?.streak_days ?? 0" size="sm" />
               </div>
             </div>
 
@@ -220,8 +222,9 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/authStore'
-import { useGoogleAuth } from '@/composables/useGoogleAuth'
 import { useToast } from '@/composables/useToast'
+import RankBadge from '@/components/RankBadge.vue'
+import StreakFlameBadge from '@/components/StreakFlameBadge.vue'
 
 const props = defineProps({
   isAdminView: {
@@ -233,7 +236,6 @@ const props = defineProps({
 const router = useRouter()
 const authStore = useAuthStore()
 const toast = useToast()
-const { isLoggingIn, openGoogleLoginPopup } = useGoogleAuth()
 
 const isDropdownOpen = ref(false)
 const dropdownRef = ref(null)
@@ -262,17 +264,6 @@ const userAvatarUrl = computed(() => {
 
 const handleAvatarError = (e) => {
   e.target.src = `https://ui-avatars.com/api/?name=${encodeURIComponent(authStore.userName || 'U')}&background=00b074&color=fff`
-}
-
-/**
- * Đăng nhập qua Popup Google không tải lại trang
- */
-const handleGoogleLogin = () => {
-  openGoogleLoginPopup({
-    onSuccess: (user) => {
-      // Toast thành công đã được useGoogleAuth bắn ra
-    }
-  })
 }
 
 /**

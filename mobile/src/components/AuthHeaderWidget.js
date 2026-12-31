@@ -31,10 +31,14 @@ export default function AuthHeaderWidget({ onPressProfile, onPressLogin }) {
 
   return (
     <View style={styles.row}>
-      <View style={[styles.xpBadge, { backgroundColor: colors.goldSoft, borderColor: colors.goldBorder }]}>
+      <TouchableOpacity
+        onPress={onPressProfile}
+        activeOpacity={0.85}
+        style={[styles.xpBadge, { backgroundColor: colors.goldSoft, borderColor: colors.goldBorder }]}
+      >
         <Ionicons name="flash" size={13} color={colors.goldLight} />
         <Text style={[styles.xpText, { color: colors.goldLight }]}>{xp.toLocaleString('vi-VN')} XP</Text>
-      </View>
+      </TouchableOpacity>
 
       <TouchableOpacity
         onPress={onPressProfile}
