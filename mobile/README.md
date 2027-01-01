@@ -8,16 +8,21 @@
 
 ## ✨ Tính Năng Nổi Bật (23 Màn Hình User + 11 Mô-đun Admin)
 
-- **Đồng bộ 1-1 Kho Dữ Liệu & Thẻ 3D Song Ngữ**:
+- **Đồng bộ 1-1 Kho Dữ Liệu & Thẻ 3D Song Ngữ An Toàn Bàn Phím**:
   - Đầy đủ **4.922 từ CEFR (A1–C2)**, **25 Chủ đề IELTS × 10 chặng**, **Oxford 3000 theo ngày (15/20 từ)**, **945 Phrasal Verbs**, **44 Âm IPA**, **12 Thì Ngữ pháp (Quiz 3 mức Dễ/Vừa/Khó)**, **293 câu Nghe chép chính tả** và **Luyện viết 4 dòng kẻ HiDPI + AI chấm câu**.
-  - Thẻ 3D dùng nội suy `perspective: 1000` + `rotateY` + `opacity` + `zIndex` tương thích hoàn hảo Android/iOS, hiển thị đầy đủ nghĩa tiếng Việt, mẫu câu, ví dụ song ngữ Anh–Việt và ô gõ kiểm tra Active Recall.
+  - Thẻ 3D dùng nội suy `perspective: 1000` + `rotateY` + `opacity` + `zIndex` tương thích hoàn hảo Android/iOS, tự động chuyển sang **Chế độ Gõ Từ Linh Hoạt (`overflow: visible`, giữ nguyên focus `TextInput`)** phía trên bàn phím để không bao giờ cắt chữ khi nhập Active Recall.
   - Cập nhật lạc quan + hàng đợi tuần tự (`useCardStatusQueue`) chống nhảy ngược về thẻ 1 khi bấm nhanh.
-- **Điều Hướng Chuẩn Web Mobile**:
-  - Thanh Bottom Navigation 5 mục (*Trang chủ \| Lộ trình \| Ôn tập \| Đấu trường \| Menu*) + Drawer trượt chứa đủ 17 học phần & nút chuyển nhanh sang Cổng Quản trị.
+- **Điều Hướng Cố Định 5 Tab & Safe Area Chuẩn Di Động**:
+  - Thanh Bottom Navigation 5 mục cố định xuyên suốt mọi màn hình con (*Trang chủ \| Lộ trình \| **AI Chat (Tab giữa nổi bật)** \| Đấu trường \| Menu*), gỡ bỏ bong bóng tròn nổi, chuẩn `SafeAreaInsets` chống tràn thanh trạng thái & thanh đa nhiệm.
+  - Drawer trượt (`MobileMenuDrawer`) hiển thị Huy hiệu Rank 10 bậc, Lửa Streak tiến hóa, đủ 17 học phần và nút chuyển nhanh sang Cổng Quản trị Admin.
+- **Rank 10 Bậc Chuẩn LMHT, Điểm Danh Lửa Streak & Hồ Sơ Công Khai**:
+  - Huy hiệu cánh giáp SVG 10 bậc (`Iron → Challenger`), điểm danh hằng ngày `+25 XP` nuôi ngọn lửa Streak 7 cấp độ (tới Lửa Xanh Plasma & Hỏa Thần Huyền Thoại), BXH đa bộ lọc (5 chế độ × 4 mốc thời gian × 10 bậc Rank) và chạm Avatar bất kỳ để mở Hồ sơ công khai.
+- **Studio Giọng Đọc Song Ngữ Biểu Cảm Anh–Việt**:
+  - Tùy chọn Nam/Nữ riêng cho Anh & Việt, 6 cảm xúc (*Dễ thương, Vui vẻ, Gia sư chuẩn, Ấm áp, Chậm luyện nghe, Nhanh phản xạ*), 9 mức tốc độ (`0.5x–2.0x`), 4 nút nghe thử đồng bộ MySQL.
 - **Cổng Quản Trị Admin Đầy Đủ 11 Mô-đun (`AdminShell` + `AdminDrawer`)**:
   - Dashboard KPIs, Lộ trình 25 Chủ đề, Học viên + Lịch sử + Broadcast, Phân quyền RBAC, Kho 3000 từ & AI, Từ vựng CEFR, Ngữ pháp, Phrasal Verbs, Đấu trường & Ngân hàng đề, Bài Nghe & Viết, Cấu hình Hệ thống AI & Audio.
-- **Đấu Trường Xuyên Nền Tảng (Web + Mobile)**: Chơi trực tiếp cùng người dùng Web theo mã phòng 6 ký tự, heartbeat 1.5s, bảng vàng phân trang.
-- **Trợ Lý AI & Tra Nhanh Song Ngữ Anh ↔ Việt**: Chạm bất kỳ từ nào để tra tức thì + AI Gemini dịch & Gia sư AI đa lượt theo ngữ cảnh.
+- **Đấu Trường Xuyên Nền Tảng (Web + Mobile)**: Chơi trực tiếp cùng người dùng Web theo mã phòng 6 ký tự, chỉnh sửa cấu hình phòng trực tiếp, chuyển quyền chủ phòng, heartbeat 1.5s, bảng vàng phân trang.
+- **Gia Sư AI (`AiChatScreen`) & Tra Nhanh Song Ngữ Anh ↔ Việt**: Chạm bất kỳ từ nào để tra tức thì + AI Gemini dịch & Gia sư AI đa lượt theo ngữ cảnh có nút Nghe song ngữ & chỉnh tốc độ trực tiếp.
 
 ---
 

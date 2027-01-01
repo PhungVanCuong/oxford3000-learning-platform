@@ -14,6 +14,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../context/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import { NAV_CATALOG } from '../constants/navCatalog';
+import RankBadge from './RankBadge';
+import StreakFlameBadge from './StreakFlameBadge';
 
 export const ROUTE_TO_MOBILE_SCREEN = {
   '/': 'Home',
@@ -119,7 +121,11 @@ export default function MobileMenuDrawer({
 
           {/* Profile card hoặc Guest CTA */}
           {isAuthenticated ? (
-            <View style={[styles.profileCard, { backgroundColor: colors.bgCard, borderColor: colors.border }]}>
+            <TouchableOpacity
+              onPress={() => go('Profile')}
+              activeOpacity={0.85}
+              style={[styles.profileCard, { backgroundColor: colors.bgCard, borderColor: colors.border }]}
+            >
               <View style={styles.profileTop}>
                 <View style={[styles.avatarCircle, { backgroundColor: colors.accent }]}>
                   <Text style={styles.avatarLetter}>
@@ -134,25 +140,18 @@ export default function MobileMenuDrawer({
                     {user?.email || ''}
                   </Text>
                 </View>
+                <Ionicons name="chevron-forward" size={16} color={colors.textMuted} />
               </View>
               <View style={[styles.profileBadges, { borderTopColor: colors.border }]}>
+                <RankBadge xp={Number(user?.xp_points ?? 0)} size="sm" />
+                <StreakFlameBadge days={Number(user?.streak_days ?? 0)} size="sm" />
                 <View style={[styles.miniPill, { backgroundColor: colors.goldSoft }]}>
                   <Text style={[styles.miniPillText, { color: colors.goldLight }]}>
                     ⚡ {Number(user?.xp_points ?? 0).toLocaleString('vi-VN')} XP
                   </Text>
                 </View>
-                <View style={[styles.miniPill, { backgroundColor: colors.dangerSoft }]}>
-                  <Text style={[styles.miniPillText, { color: colors.danger }]}>
-                    🔥 {Number(user?.streak_days ?? 0)} ngày
-                  </Text>
-                </View>
-                <View style={[styles.miniPill, { backgroundColor: colors.accentSoft }]}>
-                  <Text style={[styles.miniPillText, { color: colors.accentLight }]}>
-                    {isAdmin ? 'Admin' : isStaff ? 'Staff' : 'Học viên'}
-                  </Text>
-                </View>
               </View>
-            </View>
+            </TouchableOpacity>
           ) : (
             <View style={styles.guestRow}>
               <TouchableOpacity
